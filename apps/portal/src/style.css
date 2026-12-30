@@ -599,6 +599,23 @@ input:focus-visible {
   color: var(--ink-muted);
 }
 
+@media (max-height: 450px) {
+  .player-topbar {
+    min-height: 36px;
+    padding-top: max(4px, env(safe-area-inset-top));
+    padding-bottom: 4px;
+  }
+
+  .player-back {
+    padding: 4px 10px;
+    font-size: 0.78rem;
+  }
+
+  .player-title {
+    font-size: 0.84rem;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .game-card,
   .thumb-img {

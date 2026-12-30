@@ -268,5 +268,12 @@ test('publish-local validates slugs, handles broken symlinks via lstatSync, and 
   assert.equal(approved.has('brasil-solarpunk-2030'), true);
   assert.equal(approved.has('unapproved-wip'), false);
 
+  // Symlinks inside candidate dist directories are strictly rejected
+  const badDist = path.join(tmp, 'dist-symlink');
+  fs.mkdirSync(badDist, { recursive: true });
+  fs.writeFileSync(path.join(badDist, 'index.html'), 'hi');
+  fs.symlinkSync('/etc/passwd', path.join(badDist, 'leak.txt'));
+  assert.throws(() => atomicSwap(path.join(tmp, 'pub/games/bad-game'), badDist, 'r1'), /symlink/i);
+
   fs.rmSync(tmp, { recursive: true, force: true });
 });

@@ -42,7 +42,7 @@ jobs:
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - name: Enforce mandatory workspace script contracts (fail on missing)
@@ -56,6 +56,21 @@ jobs:
           pnpm --filter './packages/*' --filter '!@galera/config' run lint
           pnpm --filter './packages/*' --filter '!@galera/config' run typecheck
           pnpm --filter './packages/*' --filter '!@galera/config' run test
+      - name: Build, lint, format, typecheck, test & smoke apps (@galera/server + @galera/portal)
+        run: |
+          pnpm exec playwright install --with-deps chromium --only-shell
+          pnpm --filter @galera/server run build
+          pnpm --filter @galera/server run format:check
+          pnpm --filter @galera/server run lint
+          pnpm --filter @galera/server run typecheck
+          pnpm --filter @galera/server run test
+          pnpm --filter @galera/server run smoke
+          pnpm --filter @galera/portal run build
+          pnpm --filter @galera/portal run format:check
+          pnpm --filter @galera/portal run lint
+          pnpm --filter @galera/portal run typecheck
+          pnpm --filter @galera/portal run test
+          pnpm --filter @galera/portal run smoke
       - name: Verify new games (format, lint, typecheck, test, build, smoke)
         run: |
           NEW_GAMES=$(node -e "
@@ -64,7 +79,6 @@ jobs:
             process.stdout.write(dirs.join(' '));
           ")
           if [ -n "$NEW_GAMES" ]; then
-            pnpm exec playwright install --with-deps chromium --only-shell
             for g in $NEW_GAMES; do
               pnpm --dir "games/$g" run format:check
               pnpm --dir "games/$g" run lint

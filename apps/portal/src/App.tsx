@@ -23,7 +23,9 @@ export function App() {
   const [query, setQuery] = useState('');
   const [engineFilter, setEngineFilter] = useState<'all' | 'phaser' | 'three'>('all');
   const [activeGame, setActiveGame] = useState<CatalogGame | null>(null);
-  const [drawerGame, setDrawerGame] = useState<CatalogGame | null>(null);
+  const [drawerTarget, setDrawerTarget] = useState<{ shelf: 'library' | 'preview'; slug: string } | null>(
+    null,
+  );
   const [drawerOpen, setDrawerOpen] = useState(false);
   const playerRef = useRef<HTMLDivElement | null>(null);
 
@@ -75,8 +77,14 @@ export function App() {
     return all[dayIndex];
   }, [catalog]);
 
+  const drawerGame = useMemo(() => {
+    if (!drawerTarget || !catalog) return null;
+    const list = drawerTarget.shelf === 'library' ? catalog.library : catalog.preview;
+    return list.find((g) => g.slug === drawerTarget.slug) ?? null;
+  }, [catalog, drawerTarget]);
+
   const openQaDrawer = (game: CatalogGame | null) => {
-    setDrawerGame(game);
+    setDrawerTarget(game ? { shelf: game.shelf, slug: game.slug } : null);
     setDrawerOpen(true);
   };
 
@@ -167,7 +175,7 @@ export function App() {
           </div>
         </section>
 
-        {dailySpotlight && shelf === 'library' && !query && (
+        {dailySpotlight && shelf === 'library' && !query && engineFilter === 'all' && (
           <section className="spotlight-strip" aria-label="Destaque Diário">
             <div className="spotlight-text">
               <span className="spotlight-badge">
@@ -300,6 +308,7 @@ export function App() {
           className="player-overlay"
           ref={playerRef}
           role="dialog"
+          aria-modal="true"
           aria-label={`Jogando ${activeGame.title}`}
         >
           <div className="player-topbar">
@@ -336,6 +345,7 @@ export function App() {
         <div
           className="drawer-backdrop"
           role="dialog"
+          aria-modal="true"
           aria-label="Painel Studio QA e Fábrica"
           onClick={(e) => {
             if (e.target === e.currentTarget) setDrawerOpen(false);

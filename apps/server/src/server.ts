@@ -3,7 +3,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { buildCatalog } from './catalog.js';
-import { ArcadeDb, getUtcDayKey } from './db.js';
+import { ArcadeDb, SOLARPUNK_VALID_MAPS, getUtcDayKey, isValidIsoDate } from './db.js';
 
 export interface ArcadeServerOptions {
   host?: string;
@@ -44,22 +44,40 @@ const MIME: Record<string, string> = {
   '.wasm': 'application/wasm',
   '.sh': 'text/plain; charset=utf-8',
   '.txt': 'text/plain; charset=utf-8',
+  '.log': 'text/plain; charset=utf-8',
 };
 
+const SAFE_QA_ARTIFACT_EXTS = new Set(['.png', '.jpg', '.jpeg', '.webp', '.json', '.txt', '.log']);
+
 function safeJoin(rootDir: string, relPath: string): string | null {
+  let rootReal: string;
+  try {
+    rootReal = fs.realpathSync(rootDir);
+  } catch {
+    return null;
+  }
   const normalized = path.posix.normalize(`/${relPath}`).replace(/^\/+/, '');
-  const full = path.resolve(rootDir, normalized);
-  const rootResolved = path.resolve(rootDir);
-  if (full !== rootResolved && !full.startsWith(rootResolved + path.sep)) return null;
-  return full;
+  const candidate = path.resolve(rootReal, normalized);
+  if (candidate !== rootReal && !candidate.startsWith(rootReal + path.sep)) return null;
+
+  let targetReal: string;
+  try {
+    targetReal = fs.realpathSync(candidate);
+  } catch {
+    return null;
+  }
+  if (targetReal !== rootReal && !targetReal.startsWith(rootReal + path.sep)) return null;
+  return targetReal;
 }
 
 function sendJson(res: http.ServerResponse, status: number, body: unknown, headOnly = false) {
+  if (res.headersSent || res.writableEnded) return;
   const payload = JSON.stringify(body);
   res.writeHead(status, {
     'Content-Type': 'application/json; charset=utf-8',
     'Content-Length': Buffer.byteLength(payload),
     'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
   });
   res.end(headOnly ? undefined : payload);
 }
@@ -73,15 +91,37 @@ function sendFile(res: http.ServerResponse, filePath: string, cacheControl = 'no
       'Content-Type': MIME[ext] || 'application/octet-stream',
       'Content-Length': stat.size,
       'Cache-Control': cacheControl,
+      'X-Content-Type-Options': 'nosniff',
     });
     if (headOnly) {
       res.end();
       return true;
     }
-    fs.createReadStream(filePath).pipe(res);
+    const stream = fs.createReadStream(filePath);
+    stream.on('error', () => {
+      if (!res.headersSent) {
+        sendJson(res, 404, { error: 'Not found' });
+      } else if (!res.writableEnded) {
+        res.destroy();
+      }
+    });
+    res.on('close', () => {
+      if (!stream.destroyed) stream.destroy();
+    });
+    stream.pipe(res);
     return true;
   } catch {
     return false;
+  }
+}
+
+function assertJsonContentType(req: http.IncomingMessage) {
+  const ct = String(req.headers['content-type'] || '')
+    .split(';')[0]
+    .trim()
+    .toLowerCase();
+  if (ct !== 'application/json') {
+    throw new HttpError(415, 'Content-Type must be application/json');
   }
 }
 
@@ -89,6 +129,7 @@ async function readJsonBody(
   req: http.IncomingMessage,
   maxBytes = 64 * 1024,
 ): Promise<Record<string, unknown>> {
+  assertJsonContentType(req);
   const chunks: Buffer[] = [];
   let total = 0;
   for await (const chunk of req) {
@@ -111,6 +152,15 @@ async function readJsonBody(
   }
 }
 
+function parseOptionalDayParam(urlObj: URL): string | undefined {
+  const raw = urlObj.searchParams.get('day');
+  if (raw === null) return undefined;
+  if (!isValidIsoDate(raw)) {
+    throw new HttpError(400, 'Invalid calendar date');
+  }
+  return raw;
+}
+
 export function createArcadeServer(options: ArcadeServerOptions = {}) {
   const host = options.host ?? process.env.GALERA_HUB_HOST ?? '0.0.0.0';
   const port = options.port ?? Number(process.env.GALERA_HUB_PORT ?? 5173);
@@ -124,6 +174,7 @@ export function createArcadeServer(options: ArcadeServerOptions = {}) {
 
   const db = new ArcadeDb(dbPath);
   const startedAt = Date.now();
+  let stopped = false;
 
   const server = http.createServer(async (req, res) => {
     try {
@@ -135,7 +186,12 @@ export function createArcadeServer(options: ArcadeServerOptions = {}) {
         return sendJson(res, 404, { error: 'Not found' }, headOnly);
       }
       const urlObj = new URL(rawUrl, `http://${req.headers.host || 'localhost'}`);
-      const pathname = decodeURIComponent(urlObj.pathname);
+      let pathname: string;
+      try {
+        pathname = decodeURIComponent(urlObj.pathname);
+      } catch {
+        return sendJson(res, 400, { error: 'Malformed URL' }, headOnly);
+      }
       if (/(?:^|\/)\.\.(?:\/|$)/.test(pathname)) {
         return sendJson(res, 404, { error: 'Not found' }, headOnly);
       }
@@ -175,7 +231,7 @@ export function createArcadeServer(options: ArcadeServerOptions = {}) {
         const gameId = scoreMatch[1];
         if (isRead) {
           const mode = urlObj.searchParams.get('mode') === 'daily' ? 'daily' : 'normal';
-          const day = urlObj.searchParams.get('day') ?? undefined;
+          const day = parseOptionalDayParam(urlObj);
           return sendJson(
             res,
             200,
@@ -191,13 +247,19 @@ export function createArcadeServer(options: ArcadeServerOptions = {}) {
         }
         if (method === 'POST') {
           const body = await readJsonBody(req);
+          if (typeof body.score !== 'number' || !Number.isFinite(body.score)) {
+            throw new HttpError(400, 'score must be a finite number');
+          }
+          if (body.day !== undefined && !isValidIsoDate(body.day)) {
+            throw new HttpError(400, 'Invalid calendar date');
+          }
           const playerKey = String(req.headers['x-player-key'] || body.playerKey || 'local-player');
           try {
             const row = db.submitScore({
               gameId,
               playerKey,
               nickname: typeof body.nickname === 'string' ? body.nickname : undefined,
-              score: Number(body.score),
+              score: body.score,
               mode: body.mode === 'daily' ? 'daily' : 'normal',
               day: typeof body.day === 'string' ? body.day : undefined,
             });
@@ -211,7 +273,7 @@ export function createArcadeServer(options: ArcadeServerOptions = {}) {
       const dailyMatch = pathname.match(/^\/api\/daily\/([a-z0-9-]+)$/);
       if (dailyMatch && isRead) {
         const gameId = dailyMatch[1];
-        const day = urlObj.searchParams.get('day') ?? getUtcDayKey();
+        const day = parseOptionalDayParam(urlObj) ?? getUtcDayKey();
         return sendJson(
           res,
           200,
@@ -224,60 +286,136 @@ export function createArcadeServer(options: ArcadeServerOptions = {}) {
         );
       }
 
-      // Solarpunk D1 API local compatibility routes (/api/runs, /api/daily, /api/world)
+      // --- Brasil Solarpunk 2030 local API compatibility routes ---
       if (pathname === '/api/runs') {
-        const key = String(req.headers['x-player-key'] || '');
-        if (!key) return sendJson(res, 200, { runs: [] }, headOnly);
+        const key = String(req.headers['x-player-key'] || '').trim();
+        if (!key) {
+          throw new HttpError(400, 'Missing x-player-key header');
+        }
         if (isRead) {
           return sendJson(res, 200, { runs: db.getSolarpunkRuns(key) }, headOnly);
         }
         if (method === 'POST') {
           const body = await readJsonBody(req);
-          const runs = Array.isArray(body.runs) ? (body.runs as Array<Record<string, unknown>>) : [];
-          return sendJson(res, 200, { ok: true, stored: db.saveSolarpunkRuns(key, runs) });
+          if (!Array.isArray(body.runs)) {
+            throw new HttpError(400, 'runs array required');
+          }
+          const stored = db.saveSolarpunkRuns(key, body.runs);
+          return sendJson(res, 200, { ok: true, stored });
         }
       }
 
       if (pathname === '/api/daily') {
-        const day = urlObj.searchParams.get('day') ?? getUtcDayKey();
         if (isRead) {
-          return sendJson(
-            res,
-            200,
-            {
-              day,
-              top: db.getTopScores('brasil-solarpunk-2030', { mode: 'daily', day, limit: 10 }),
-              yesterdayTop: [],
-              caller: null,
-            },
-            headOnly,
-          );
+          const day = parseOptionalDayParam(urlObj) ?? getUtcDayKey();
+          const limitRaw = urlObj.searchParams.get('limit');
+          const limitNum = limitRaw !== null ? Number(limitRaw) : 10;
+          const limit = Number.isFinite(limitNum) ? Math.max(1, Math.min(20, Math.floor(limitNum))) : 10;
+          const rawKey = String(req.headers['x-player-key'] || '').trim();
+          const includeYesterday = urlObj.searchParams.get('includeYesterday') === '1';
+          const payload = db.getSolarpunkDailyLeaderboard({
+            day,
+            limit,
+            playerKey: rawKey || null,
+            includeYesterday,
+          });
+          return sendJson(res, 200, payload, headOnly);
         }
         if (method === 'POST') {
-          const body = await readJsonBody(req);
-          const key = String(req.headers['x-player-key'] || body.playerKey || 'local-player');
+          const body = await readJsonBody(req, 16 * 1024);
+          const key = String(
+            req.headers['x-player-key'] || (typeof body.playerKey === 'string' ? body.playerKey : ''),
+          ).trim();
+          if (!key) {
+            throw new HttpError(400, 'Missing x-player-key');
+          }
+          if (typeof body.score !== 'number' || !Number.isFinite(body.score)) {
+            throw new HttpError(400, 'score must be a finite number');
+          }
+          if (body.day !== undefined && !isValidIsoDate(body.day)) {
+            throw new HttpError(400, 'Invalid calendar date');
+          }
+          let result;
           try {
-            const entry = db.submitScore({
-              gameId: 'brasil-solarpunk-2030',
+            result = db.submitSolarpunkDaily({
               playerKey: key,
-              score: Number(body.score ?? 0),
-              mode: 'daily',
-              day: typeof body.day === 'string' ? body.day : day,
+              day: typeof body.day === 'string' ? body.day : undefined,
+              map: typeof body.map === 'string' ? body.map : undefined,
+              score: body.score,
+              timeSec: typeof body.timeSec === 'number' ? body.timeSec : undefined,
+              pct: typeof body.pct === 'number' ? body.pct : undefined,
+              problems: typeof body.problems === 'number' ? body.problems : undefined,
+              defeated: typeof body.defeated === 'number' ? body.defeated : undefined,
+              laws: typeof body.laws === 'number' ? body.laws : undefined,
+              completed: typeof body.completed === 'boolean' ? body.completed : undefined,
+              nicknameSeed: typeof body.nicknameSeed === 'number' ? body.nicknameSeed : undefined,
             });
-            return sendJson(res, 200, { ok: true, accepted: true, entry });
           } catch (err) {
             throw new HttpError(400, err instanceof Error ? err.message : 'Invalid daily score');
           }
+
+          if (result.duplicate) {
+            return sendJson(res, 409, {
+              ok: false,
+              error: 'already submitted',
+              duplicate: true,
+              day: result.day,
+              nickname: result.nickname,
+              score: result.score,
+              rank: result.rank,
+              total: result.total,
+            });
+          }
+          return sendJson(res, 201, {
+            ok: true,
+            day: result.day,
+            nickname: result.nickname,
+            score: result.score,
+            rank: result.rank,
+            total: result.total,
+          });
         }
       }
 
-      if (pathname === '/api/world' && isRead) {
-        return sendJson(res, 200, { ok: true, activePlayers: 1, hotspots: [] }, headOnly);
+      if (pathname === '/api/world/state' && isRead) {
+        const map = urlObj.searchParams.get('map') ?? 'goiania';
+        if (!SOLARPUNK_VALID_MAPS.has(map)) {
+          throw new HttpError(400, 'Invalid map');
+        }
+        return sendJson(res, 200, db.getSolarpunkWorldState(map), headOnly);
       }
 
-      // --- QA Artifacts (contact sheets, motion strips, JSON) ---
+      if (pathname === '/api/world/presence' && method === 'POST') {
+        const key = String(req.headers['x-player-key'] || '').trim();
+        if (!key) throw new HttpError(400, 'Missing x-player-key');
+        const body = await readJsonBody(req, 8 * 1024);
+        const map = typeof body.map === 'string' ? body.map : '';
+        if (!SOLARPUNK_VALID_MAPS.has(map)) {
+          throw new HttpError(400, 'Invalid map');
+        }
+        const result = db.upsertSolarpunkWorldPresence({
+          playerKey: key,
+          map,
+          nicknameSeed: typeof body.nicknameSeed === 'number' ? body.nicknameSeed : undefined,
+          tier: typeof body.tier === 'number' ? body.tier : undefined,
+          gearRarity: typeof body.gearRarity === 'string' ? body.gearRarity : undefined,
+          cosmetic: typeof body.cosmetic === 'string' ? body.cosmetic : undefined,
+          emoteId: typeof body.emoteId === 'number' ? body.emoteId : undefined,
+          x: typeof body.x === 'number' ? body.x : undefined,
+          y: typeof body.y === 'number' ? body.y : undefined,
+          nodesDelta: typeof body.nodesDelta === 'number' ? body.nodesDelta : undefined,
+          cleared: body.cleared === true,
+        });
+        return sendJson(res, 200, result);
+      }
+
+      // --- QA Artifacts (contact sheets, motion strips, JSON/logs only; no HTML/SVG/JS) ---
       if (pathname.startsWith('/qa-artifacts/') && isRead) {
         const rel = pathname.slice('/qa-artifacts/'.length);
+        const ext = path.extname(rel).toLowerCase();
+        if (!SAFE_QA_ARTIFACT_EXTS.has(ext)) {
+          return sendJson(res, 404, { error: 'Artifact not found' }, headOnly);
+        }
         const full = safeJoin(path.join(repoRoot, 'docs/factory-logs'), rel);
         if (full && sendFile(res, full, 'no-cache', headOnly)) return;
         return sendJson(res, 404, { error: 'Artifact not found' }, headOnly);
@@ -288,7 +426,10 @@ export function createArcadeServer(options: ArcadeServerOptions = {}) {
       if (shelfMatch && isRead) {
         const [, shelfDir, slug, tail] = shelfMatch;
         if (!tail) {
-          res.writeHead(302, { Location: `/${shelfDir}/${slug}/${urlObj.search}` });
+          res.writeHead(302, {
+            Location: `/${shelfDir}/${slug}/${urlObj.search}`,
+            'X-Content-Type-Options': 'nosniff',
+          });
           res.end();
           return;
         }
@@ -298,8 +439,10 @@ export function createArcadeServer(options: ArcadeServerOptions = {}) {
         const cache =
           rel.startsWith('build/') || rel.startsWith('assets/') ? 'public, max-age=300' : 'no-cache';
         if (full && sendFile(res, full, cache, headOnly)) return;
-        if (!path.extname(rel) && sendFile(res, path.join(gameRoot, 'index.html'), 'no-cache', headOnly))
-          return;
+        if (!path.extname(rel)) {
+          const fallbackIndex = safeJoin(gameRoot, 'index.html');
+          if (fallbackIndex && sendFile(res, fallbackIndex, 'no-cache', headOnly)) return;
+        }
         return sendJson(res, 404, { error: 'Game asset not found' }, headOnly);
       }
 
@@ -338,6 +481,10 @@ export function createArcadeServer(options: ArcadeServerOptions = {}) {
 
       sendJson(res, 404, { error: 'Not found' }, headOnly);
     } catch (err) {
+      if (res.headersSent || res.writableEnded) {
+        if (!res.writableEnded) res.end();
+        return;
+      }
       if (err instanceof HttpError) {
         return sendJson(res, err.status, { error: err.message });
       }
@@ -365,6 +512,9 @@ export function createArcadeServer(options: ArcadeServerOptions = {}) {
       return actualUrl;
     },
     async stop() {
+      if (stopped) return;
+      stopped = true;
+      server.closeIdleConnections?.();
       await new Promise<void>((resolve) => server.close(() => resolve()));
       db.close();
     },

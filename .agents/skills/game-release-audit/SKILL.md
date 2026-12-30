@@ -37,7 +37,7 @@ Dispatch a cross-provider review to **Codex (`providerInstanceId: "codex"`, `mod
 
 Keep Blind Critic (Step 0/quality-loop) and Codex technical review (Step 3) strictly separate from Robin's independent release verdict:
 1. Perform final rebase onto `origin/main` and run the complete verification suite (`packages/*` build/test, candidate `format:check`, `lint`, `typecheck`, `test`, `build`, `smoke`, plus Solarpunk & Alex canaries whenever `packages/*` or `apps/*` changed).
-2. Send `t3_thread_send` to Robin (`6583eb3b-b51c-4f1b-8e26-dfb84bf66a2c`) containing: game slug, full `candidateSha`, reviewed `baseSha`, committed candidate branch/location, QA/evidence paths (`docs/factory-logs/<slug>/cycle-<N>/`), and check outputs.
+2. Record the review request (`node tooling/factory/cli.mjs request-robin <item-id> --candidate-sha <sha> --base-sha <base> --branch <branch> --evidence <path>`) to generate a unique `requestId`, then send `t3_thread_send` to Robin (`6583eb3b-b51c-4f1b-8e26-dfb84bf66a2c`) containing: `itemId`, `requestId`, game slug, full `candidateSha`, reviewed `baseSha`, committed candidate branch/location, QA/evidence paths (`docs/factory-logs/<slug>/cycle-<N>/`), and check outputs.
 3. Transition state to `waiting_for_robin` and **release the factory lease lock while pending**.
 4. **Fail closed:** Missing, rejected, expired (changed `candidateSha` or `baseSha`), or unavailable Robin approval blocks shipping. Never self-approve or time out to pass.
 
@@ -48,7 +48,7 @@ Keep Blind Critic (Step 0/quality-loop) and Codex technical review (Step 3) stri
 2. After fast-forward merge, verify live `HEAD === candidateSha` before publishing:
    `node tooling/factory/cli.mjs promote-check <item-id> --stage pre-deploy --candidate-sha <sha> --base-sha <base> --robin-thread-read .git/galera-factory/robin-read.json`
 3. Cloudflare deploys are paused for new games; do NOT invoke `wrangler deploy`. Preserve all existing Solarpunk live URLs, save keys, and `solarpunk-v*` tag prefixes.
-4. Build and atomically publish into the local Tailscale Arcade Hub (`Library` shelf):
+4. Push `main` first (`git push origin main`) so local `Library` never diverges ahead of `origin/main`, then build and atomically publish into the local Tailscale Arcade Hub (`Library` shelf):
    `node tooling/factory/publish-local.mjs game <slug> --restart` (or `all --restart` for portal/server updates).
-5. Push `main` and run live HTTP + Playwright smoke checks against `http://127.0.0.1:5173/games/<slug>/` and `/api/catalog`.
+5. Run live HTTP + Playwright smoke checks against `http://127.0.0.1:5173/games/<slug>/` and `/api/catalog`.
 6. On live smoke failure: roll back via `node tooling/factory/publish-local.mjs rollback games <slug> --restart`, verify rollback health, revert `main` so git and local production stay reconciled, label issue `needs-human`, and do not mark shipped.

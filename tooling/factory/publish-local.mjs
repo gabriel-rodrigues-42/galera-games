@@ -26,12 +26,38 @@ function lstatExists(p) {
   }
 }
 
+export function copyDirNoSymlinks(srcDir, destDir) {
+  const rootStat = fs.lstatSync(srcDir);
+  if (rootStat.isSymbolicLink() || !rootStat.isDirectory()) {
+    throw new Error(`Refusing to publish non-directory or symlink root: ${srcDir}`);
+  }
+  fs.mkdirSync(destDir, { recursive: true });
+  for (const ent of fs.readdirSync(srcDir, { withFileTypes: true })) {
+    const srcPath = path.join(srcDir, ent.name);
+    const dstPath = path.join(destDir, ent.name);
+    const st = fs.lstatSync(srcPath);
+    if (st.isSymbolicLink()) {
+      throw new Error(`Refusing to publish symlink inside build artifact: ${srcPath}`);
+    }
+    if (st.isDirectory()) {
+      copyDirNoSymlinks(srcPath, dstPath);
+    } else if (st.isFile()) {
+      fs.copyFileSync(srcPath, dstPath);
+    }
+  }
+}
+
 export function atomicSwap(targetBaseDir, sourceDistDir, releaseId) {
   const releasesDir = path.join(targetBaseDir, 'releases');
   const destDir = path.join(releasesDir, releaseId);
   fs.mkdirSync(releasesDir, { recursive: true });
   fs.rmSync(destDir, { recursive: true, force: true });
-  fs.cpSync(sourceDistDir, destDir, { recursive: true });
+  try {
+    copyDirNoSymlinks(sourceDistDir, destDir);
+  } catch (err) {
+    fs.rmSync(destDir, { recursive: true, force: true });
+    throw err;
+  }
 
   const currentLink = path.join(targetBaseDir, 'current');
   const prevLink = path.join(targetBaseDir, 'previous');
@@ -68,9 +94,28 @@ export function unpublishPreview(publishedRoot, slug) {
   return true;
 }
 
+export function resolveFactoryStatePath(repoRoot = ROOT) {
+  if (process.env.GALERA_FACTORY_STATE_DIR) {
+    return path.join(path.resolve(process.env.GALERA_FACTORY_STATE_DIR), 'state.json');
+  }
+  try {
+    const gitCommonDir = execFileSync('git', ['rev-parse', '--git-common-dir'], {
+      cwd: repoRoot,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim();
+    if (gitCommonDir) {
+      return path.resolve(repoRoot, gitCommonDir, 'galera-factory', 'state.json');
+    }
+  } catch {
+    /* fallback when repoRoot is not a git worktree */
+  }
+  return path.join(repoRoot, '.git/galera-factory/state.json');
+}
+
 export function getApprovedLibrarySlugs(repoRoot = ROOT) {
   const approved = new Set(FLAGSHIP_SLUGS);
-  const statePath = path.join(repoRoot, '.git/galera-factory/state.json');
+  const statePath = resolveFactoryStatePath(repoRoot);
   try {
     const parsed = JSON.parse(fs.readFileSync(statePath, 'utf8'));
     for (const item of parsed.items ?? []) {
@@ -133,7 +178,9 @@ function main() {
     for (const ent of fs.readdirSync(gamesDir, { withFileTypes: true })) {
       if (!ent.isDirectory() || !SLUG_RE.test(ent.name)) continue;
       if (!approvedSlugs.has(ent.name)) {
-        console.log(`Skipping unapproved WIP game "${ent.name}" during 'all' (use 'preview ${ent.name}' until Robin approves)`);
+        console.log(
+          `Skipping unapproved WIP game "${ent.name}" during 'all' (use 'preview ${ent.name}' until Robin approves)`,
+        );
         continue;
       }
       const distDir = path.join(gamesDir, ent.name, 'dist');
@@ -175,7 +222,9 @@ function main() {
     }
     console.log('Rolled back ->', target);
   } else if (cmd !== 'portal' && cmd !== 'server') {
-    throw new Error(`Unknown command "${cmd}". Expected all|portal|server|game|preview|unpublish-preview|rollback`);
+    throw new Error(
+      `Unknown command "${cmd}". Expected all|portal|server|game|preview|unpublish-preview|rollback`,
+    );
   }
 
   if (flags.restart) {

@@ -31,6 +31,7 @@ function checkDir(parentRel, requiredScripts, skipNames = new Set()) {
 }
 
 checkDir('games', REQUIRED_GAME_SCRIPTS);
+checkDir('apps', REQUIRED_GAME_SCRIPTS);
 checkDir('packages', REQUIRED_PACKAGE_SCRIPTS, new Set(['@galera/config']));
 
 if (failures.length > 0) {

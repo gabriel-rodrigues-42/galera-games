@@ -62,10 +62,10 @@ Keep the heartbeat fresh (`node tooling/factory/cli.mjs lock heartbeat --owner "
      This fails closed unless `origin/main === baseSha` and the latest Robin message matches exact `ROBIN_VERDICT: APPROVED`, `ROBIN_ITEM_ID`, `ROBIN_REQUEST_ID`, `ROBIN_CANDIDATE_SHA`, and `ROBIN_BASE_SHA`.
   2. Fast-forward merge to `main`, then immediately re-verify deployed HEAD before publishing:
      `node tooling/factory/cli.mjs promote-check <item-id> --stage pre-deploy --candidate-sha <sha> --base-sha <base> --robin-thread-read .git/galera-factory/robin-read.json`
-  3. Build on `main` and publish atomically into the local Tailscale Arcade Hub `Library` shelf:
+  3. Push `main` first (`git push origin main`) so `origin/main` never lags behind local production, then build on `main` and publish atomically into the local Tailscale Arcade Hub `Library` shelf:
      `node tooling/factory/publish-local.mjs game <slug> --restart`
      (or `all --restart` for portal/server updates). Do NOT invoke `wrangler deploy`.
-  4. Push `main` and run live HTTP + Playwright smoke checks against `http://127.0.0.1:5173/games/<slug>/` and `/api/catalog`.
+  4. Run live HTTP + Playwright smoke checks against `http://127.0.0.1:5173/games/<slug>/` and `/api/catalog`.
   5. **Rollback & Reconciliation on Live Failure:** Run `node tooling/factory/publish-local.mjs rollback games <slug> --restart`, verify the rollback URL is healthy, revert/reconcile `main` so git matches live local production, quarantine the issue as `needs-human`, and do **NOT** mark `shipped` or close the Issue.
   6. Only after the game appears cleanly on the `Library` shelf AND live smoke passes, mark `shipped` and close the GitHub Issue.
 

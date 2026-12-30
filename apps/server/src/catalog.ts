@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { ArcadeDb } from './db.js';
@@ -48,6 +49,9 @@ export interface FactoryBacklogSummary {
   items: Array<{ id: string; title: string; phase: number; kind: string; status: string; stage: string }>;
 }
 
+const SLUG_RE = /^[a-z0-9-]+$/;
+const HEX_COLOR_RE = /^#[0-9a-fA-F]{3,8}$/;
+
 const FLAGSHIP_META: Record<
   string,
   Omit<CatalogGame, 'shelf' | 'playUrl' | 'totalPlays' | 'topScore' | 'dailyBest' | 'qa'>
@@ -88,10 +92,66 @@ const FLAGSHIP_META: Record<
 
 function readJsonSafe<T>(filePath: string, fallback: T): T {
   try {
-    return JSON.parse(fs.readFileSync(filePath, 'utf8')) as T;
+    const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return fallback;
+    return parsed as T;
   } catch {
     return fallback;
   }
+}
+
+function safeStr(value: unknown, maxLen = 160): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const trimmed = value.trim();
+  if (!trimmed) return undefined;
+  return trimmed.slice(0, maxLen);
+}
+
+function safeBool(value: unknown): boolean | undefined {
+  return typeof value === 'boolean' ? value : undefined;
+}
+
+function safeEngine(value: unknown): 'phaser' | 'three' | undefined {
+  return value === 'phaser' || value === 'three' ? value : undefined;
+}
+
+export function resolveSafeAssetUrl(raw: unknown, prefix: string, fallback: string): string {
+  const s = safeStr(raw, 256);
+  if (!s) return fallback;
+  if (
+    s.startsWith('//') ||
+    /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(s) ||
+    s.includes('..') ||
+    s.includes('\\') ||
+    /[\r\n\0]/.test(s)
+  ) {
+    return fallback;
+  }
+  if (s.startsWith('/')) {
+    return s.startsWith(`${prefix}/`) ? s : fallback;
+  }
+  const normalized = path.posix.normalize(`/${s}`).replace(/^\/+/, '');
+  if (!normalized || normalized.startsWith('..')) return fallback;
+  return `${prefix}/${normalized}`;
+}
+
+export function resolveFactoryStatePath(repoRoot: string): string {
+  if (process.env.GALERA_FACTORY_STATE_DIR) {
+    return path.join(path.resolve(process.env.GALERA_FACTORY_STATE_DIR), 'state.json');
+  }
+  try {
+    const gitCommonDir = execFileSync('git', ['rev-parse', '--git-common-dir'], {
+      cwd: repoRoot,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim();
+    if (gitCommonDir) {
+      return path.resolve(repoRoot, gitCommonDir, 'galera-factory', 'state.json');
+    }
+  } catch {
+    /* fallback when repoRoot is not a git worktree */
+  }
+  return path.join(repoRoot, '.git/galera-factory/state.json');
 }
 
 function findLatestQA(repoRoot: string, slug: string, isFlagship: boolean): GameQASummary {
@@ -128,27 +188,36 @@ function findLatestQA(repoRoot: string, slug: string, isFlagship: boolean): Game
   }
   const cDir = path.join(logsBase, `cycle-${latest}`);
   const report = readJsonSafe<{
-    candidateSha?: string;
-    viewports?: Array<{ name: string; fpsAvg?: number }>;
+    candidateSha?: unknown;
+    viewports?: Array<{ name?: unknown; fpsAvg?: unknown }>;
   } | null>(path.join(cDir, 'qa-report.json'), null);
-  const audit = readJsonSafe<{ score?: number; robinStatus?: GameQASummary['robinStatus'] } | null>(
+  const audit = readJsonSafe<{ score?: unknown; robinStatus?: unknown } | null>(
     path.join(cDir, 'blind-audit.json'),
     null,
   );
-  const desktopVp = report?.viewports?.find((v) => v.name === 'desktop');
+  const desktopVp = Array.isArray(report?.viewports)
+    ? report.viewports.find((v) => v && v.name === 'desktop')
+    : undefined;
 
   const relUrl = (filename: string) =>
     fs.existsSync(path.join(cDir, filename)) ? `/qa-artifacts/${slug}/cycle-${latest}/${filename}` : null;
 
+  const validRobinStatuses = new Set(['approved', 'waiting_for_robin', 'in_qa', 'flagship']);
+  const auditStatus =
+    typeof audit?.robinStatus === 'string' && validRobinStatuses.has(audit.robinStatus)
+      ? (audit.robinStatus as GameQASummary['robinStatus'])
+      : null;
+
   return {
-    score: typeof audit?.score === 'number' ? audit.score : null,
+    score: typeof audit?.score === 'number' && Number.isFinite(audit.score) ? audit.score : null,
     cycle: latest,
-    robinStatus: audit?.robinStatus ?? (isFlagship ? 'flagship' : 'in_qa'),
-    candidateSha: report?.candidateSha ?? null,
+    robinStatus: auditStatus ?? (isFlagship ? 'flagship' : 'in_qa'),
+    candidateSha: safeStr(report?.candidateSha, 64) ?? null,
     contactSheetUrl: relUrl('contact-sheet.png'),
     motionStripDesktopUrl: relUrl('motion-strip-desktop.png'),
     motionStripMobileUrl: relUrl('motion-strip-mobile.png'),
-    fpsAvg: typeof desktopVp?.fpsAvg === 'number' ? desktopVp.fpsAvg : null,
+    fpsAvg:
+      typeof desktopVp?.fpsAvg === 'number' && Number.isFinite(desktopVp.fpsAvg) ? desktopVp.fpsAvg : null,
   };
 }
 
@@ -160,11 +229,12 @@ function scanShelf(publishedRoot: string, repoRoot: string, shelf: ShelfKind, db
   for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
     if (!ent.isDirectory() && !ent.isSymbolicLink()) continue;
     const slug = ent.name;
+    if (!SLUG_RE.test(slug)) continue;
     const currentDir = path.join(dir, slug, 'current');
     if (!fs.existsSync(path.join(currentDir, 'index.html'))) continue;
 
     const prefix = shelf === 'library' ? `/games/${slug}` : `/preview/${slug}`;
-    const metaJson = readJsonSafe<Partial<CatalogGame> | null>(
+    const metaJson = readJsonSafe<Record<string, unknown> | null>(
       path.join(currentDir, 'galera-game.json'),
       null,
     );
@@ -172,37 +242,35 @@ function scanShelf(publishedRoot: string, repoRoot: string, shelf: ShelfKind, db
     const stats = db.getGameStats(slug);
     const qa = findLatestQA(repoRoot, slug, Boolean(flagship));
 
-    const resolveAsset = (relOrAbs: string | undefined, fallback: string) => {
-      if (!relOrAbs) return fallback;
-      if (relOrAbs.startsWith('/games/') || relOrAbs.startsWith('/preview/') || relOrAbs.startsWith('http')) {
-        return relOrAbs;
-      }
-      return `${prefix}/${relOrAbs.replace(/^\//, '')}`;
-    };
+    const accentCandidate = safeStr(metaJson?.accentColor, 16);
+    const accentColor =
+      accentCandidate && HEX_COLOR_RE.test(accentCandidate)
+        ? accentCandidate
+        : (flagship?.accentColor ?? '#38bdf8');
+
+    const defaultThumb = flagship
+      ? `${prefix}/${flagship.thumbnailUrl.replace(`/games/${slug}/`, '')}`
+      : `${prefix}/assets/portal-card.png`;
+    const defaultIcon = flagship
+      ? `${prefix}/${flagship.iconUrl.replace(`/games/${slug}/`, '')}`
+      : `${prefix}/assets/icon-512.png`;
 
     games.push({
       slug,
-      title: metaJson?.title ?? flagship?.title ?? slug.replace(/-/g, ' '),
-      tagline: metaJson?.tagline ?? flagship?.tagline ?? 'Jogo original Galera Games',
-      engine: metaJson?.engine ?? flagship?.engine ?? 'phaser',
-      genre: metaJson?.genre ?? flagship?.genre ?? 'Arcade',
-      version: metaJson?.version ?? flagship?.version ?? '0.1.0',
+      title: safeStr(metaJson?.title, 80) ?? flagship?.title ?? slug.replace(/-/g, ' '),
+      tagline: safeStr(metaJson?.tagline, 240) ?? flagship?.tagline ?? 'Jogo original Galera Games',
+      engine: safeEngine(metaJson?.engine) ?? flagship?.engine ?? 'phaser',
+      genre: safeStr(metaJson?.genre, 60) ?? flagship?.genre ?? 'Arcade',
+      version: safeStr(metaJson?.version, 24) ?? flagship?.version ?? '0.1.0',
       shelf,
       playUrl: `${prefix}/`,
-      thumbnailUrl: resolveAsset(
-        metaJson?.thumbnailUrl ??
-          (flagship ? flagship.thumbnailUrl.replace(`/games/${slug}/`, '') : undefined),
-        `${prefix}/assets/portal-card.png`,
-      ),
-      iconUrl: resolveAsset(
-        metaJson?.iconUrl ?? (flagship ? flagship.iconUrl.replace(`/games/${slug}/`, '') : undefined),
-        `${prefix}/assets/icon-512.png`,
-      ),
-      accentColor: metaJson?.accentColor ?? flagship?.accentColor ?? '#38bdf8',
-      supportsDaily: metaJson?.supportsDaily ?? flagship?.supportsDaily ?? true,
-      supportsTouch: metaJson?.supportsTouch ?? flagship?.supportsTouch ?? true,
-      supportsGamepad: metaJson?.supportsGamepad ?? flagship?.supportsGamepad ?? true,
-      featured: metaJson?.featured ?? flagship?.featured ?? false,
+      thumbnailUrl: resolveSafeAssetUrl(metaJson?.thumbnailUrl, prefix, defaultThumb),
+      iconUrl: resolveSafeAssetUrl(metaJson?.iconUrl, prefix, defaultIcon),
+      accentColor,
+      supportsDaily: safeBool(metaJson?.supportsDaily) ?? flagship?.supportsDaily ?? true,
+      supportsTouch: safeBool(metaJson?.supportsTouch) ?? flagship?.supportsTouch ?? true,
+      supportsGamepad: safeBool(metaJson?.supportsGamepad) ?? flagship?.supportsGamepad ?? true,
+      featured: safeBool(metaJson?.featured) ?? flagship?.featured ?? false,
       totalPlays: stats.totalPlays,
       topScore: stats.topScore,
       dailyBest: stats.dailyBest,
@@ -217,27 +285,22 @@ function scanShelf(publishedRoot: string, repoRoot: string, shelf: ShelfKind, db
 }
 
 export function readFactorySummary(repoRoot: string): FactoryBacklogSummary {
-  const runtimeStatePath = path.join(repoRoot, '.git/galera-factory/state.json');
+  const runtimeStatePath = resolveFactoryStatePath(repoRoot);
   const seedPath = path.join(repoRoot, 'docs/factory/backlog.json');
   const raw = readJsonSafe<{
-    items?: Array<{
-      id: string;
-      title: string;
-      phase?: number;
-      kind?: string;
-      status?: string;
-      stage?: string;
-    }>;
+    items?: Array<Record<string, unknown>>;
   }>(fs.existsSync(runtimeStatePath) ? runtimeStatePath : seedPath, { items: [] });
 
-  const items = (raw.items ?? []).map((it) => ({
-    id: it.id,
-    title: it.title,
-    phase: it.phase ?? 0,
-    kind: it.kind ?? 'game',
-    status: it.status ?? 'queued',
-    stage: it.stage ?? 'spec',
-  }));
+  const items = (Array.isArray(raw.items) ? raw.items : [])
+    .filter((it) => it && typeof it === 'object')
+    .map((it) => ({
+      id: safeStr(it.id, 64) ?? 'unknown',
+      title: safeStr(it.title, 120) ?? 'Untitled',
+      phase: typeof it.phase === 'number' && Number.isFinite(it.phase) ? it.phase : 0,
+      kind: safeStr(it.kind, 32) ?? 'game',
+      status: safeStr(it.status, 32) ?? 'queued',
+      stage: safeStr(it.stage, 32) ?? 'spec',
+    }));
 
   const count = (status: string) => items.filter((i) => i.status === status).length;
   const active = items.find((i) => i.status === 'in_progress' || i.status === 'waiting_for_robin') ?? null;
