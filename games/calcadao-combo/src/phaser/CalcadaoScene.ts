@@ -84,9 +84,7 @@ export class CalcadaoScene extends Phaser.Scene {
   private sim: CalcadaoSim;
   private callbacks: CalcadaoSceneCallbacks;
 
-  private bgImage!: Phaser.GameObjects.Image;
-  private backdropOverlay!: Phaser.GameObjects.Graphics;
-  private boardFrameGfx!: Phaser.GameObjects.Graphics;
+  private staticLayer!: Phaser.GameObjects.Image;
   private trayFrameGfx!: Phaser.GameObjects.Graphics;
   private clearTelegraphGfx!: Phaser.GameObjects.Graphics;
   private fxGfx!: Phaser.GameObjects.Graphics;
@@ -144,12 +142,8 @@ export class CalcadaoScene extends Phaser.Scene {
 
     this.initDemoBoard();
 
-    // Layer 0: Bespoke sunlit Copacabana boardwalk backdrop
-    this.bgImage = this.add.image(0, 0, 'bg-calcadao').setOrigin(0.5, 0.5).setDepth(0);
-    this.backdropOverlay = this.add.graphics().setDepth(1);
-
-    // Layer 1: Board & Tray architectural stone frames
-    this.boardFrameGfx = this.add.graphics().setDepth(2);
+    // Layer 0-1: Single pre-composited static backdrop + Copacabana board plinth + 64 sockets
+    this.staticLayer = this.add.image(0, 0, '__DEFAULT').setOrigin(0, 0).setDepth(0);
     this.trayFrameGfx = this.add.graphics().setDepth(2);
 
     // Layer 2: Pre-allocated 8x8 empty sockets & placed tiles (zero per-frame allocations)
@@ -269,6 +263,9 @@ export class CalcadaoScene extends Phaser.Scene {
         b.active = false;
         b.text?.destroy();
       }
+    }
+    if (this.textures?.exists('calcadao-static-bg')) {
+      this.textures.remove('calcadao-static-bg');
     }
     this.particles = [];
     this.waves = [];
@@ -400,87 +397,98 @@ export class CalcadaoScene extends Phaser.Scene {
   private applyLayout(): void {
     const m = this.metrics;
 
-    // Cover background seamlessly
-    this.bgImage.setPosition(m.width / 2, m.height / 2);
-    const tex = this.textures.get('bg-calcadao').getSourceImage() as HTMLImageElement | undefined;
-    const texW = tex?.width || 1280;
-    const texH = tex?.height || 720;
-    const coverScale = Math.max(m.width / texW, m.height / texH);
-    this.bgImage.setScale(coverScale);
-
-    // Subtle sunlit vignette to make the stone board pop cleanly
-    this.backdropOverlay.clear();
-    this.backdropOverlay.fillStyle(0x091a24, 0.28);
-    this.backdropOverlay.fillRect(0, 0, m.width, m.height);
-
-    // Draw architectural Copacabana carved stone board plinth
-    this.boardFrameGfx.clear();
-    // Outer soft drop shadow
-    this.boardFrameGfx.fillStyle(0x050c12, 0.56);
-    this.boardFrameGfx.fillRoundedRect(
-      m.boardX - 6,
-      m.boardY + 6,
-      m.boardSizePx + 12,
-      m.boardSizePx + 12,
-      20,
-    );
-    // Warm travertine & brass trim
-    this.boardFrameGfx.fillStyle(0x16222e, 0.96);
-    this.boardFrameGfx.fillRoundedRect(
-      m.boardX - 5,
-      m.boardY - 5,
-      m.boardSizePx + 10,
-      m.boardSizePx + 10,
-      18,
-    );
-    this.boardFrameGfx.lineStyle(3, 0xf4b41a, 0.72);
-    this.boardFrameGfx.strokeRoundedRect(
-      m.boardX - 5,
-      m.boardY - 5,
-      m.boardSizePx + 10,
-      m.boardSizePx + 10,
-      18,
-    );
-    // Inner dark basalt recessed basin
-    this.boardFrameGfx.fillStyle(0x0f1822, 0.98);
-    this.boardFrameGfx.fillRoundedRect(m.boardX, m.boardY, m.boardSizePx, m.boardSizePx, 14);
-
-    // Brass corner studs for handcrafted Rio boardwalk detail
-    const corners = [
-      [m.boardX + 4, m.boardY + 4],
-      [m.boardX + m.boardSizePx - 4, m.boardY + 4],
-      [m.boardX + 4, m.boardY + m.boardSizePx - 4],
-      [m.boardX + m.boardSizePx - 4, m.boardY + m.boardSizePx - 4],
-    ];
-    this.boardFrameGfx.fillStyle(0xffe066, 0.85);
-    for (const [cx, cy] of corners) {
-      this.boardFrameGfx.fillCircle(cx, cy, 3);
+    // Pre-bake bg-calcadao + vignette + carved stone board plinth + wave trim + 64 empty sockets
+    // into a single 1:1 CanvasTexture so Phaser performs 1 unscaled drawImage per frame!
+    const key = 'calcadao-static-bg';
+    if (this.textures.exists(key)) {
+      this.textures.remove(key);
     }
-
-    // Subtle Copacabana black-and-white pedra portuguesa wave trim along top & bottom bezel
-    const waveStartX = m.boardX + 20;
-    const waveEndX = m.boardX + m.boardSizePx - 20;
-    const topWaveY = m.boardY - 2;
-    const botWaveY = m.boardY + m.boardSizePx + 2;
-    this.boardFrameGfx.lineStyle(2, 0xf5ecd7, 0.72);
-    for (const wy of [topWaveY, botWaveY]) {
-      this.boardFrameGfx.beginPath();
-      for (let x = waveStartX; x <= waveEndX; x += 6) {
-        const y = wy + Math.sin(((x - waveStartX) / 26) * Math.PI) * 1.6;
-        if (x === waveStartX) this.boardFrameGfx.moveTo(x, y);
-        else this.boardFrameGfx.lineTo(x, y);
+    const canvasTex = this.textures.createCanvas(
+      key,
+      Math.max(1, Math.round(m.width)),
+      Math.max(1, Math.round(m.height)),
+    );
+    if (canvasTex) {
+      const ctx = canvasTex.getContext();
+      const srcImg = this.textures.get('bg-calcadao').getSourceImage() as HTMLImageElement | undefined;
+      if (srcImg && srcImg.width > 0 && srcImg.height > 0) {
+        const coverScale = Math.max(m.width / srcImg.width, m.height / srcImg.height);
+        const dw = srcImg.width * coverScale;
+        const dh = srcImg.height * coverScale;
+        ctx.drawImage(srcImg, (m.width - dw) / 2, (m.height - dh) / 2, dw, dh);
+      } else {
+        ctx.fillStyle = '#0c2330';
+        ctx.fillRect(0, 0, m.width, m.height);
       }
-      this.boardFrameGfx.strokePath();
+
+      ctx.fillStyle = 'rgba(9, 26, 36, 0.28)';
+      ctx.fillRect(0, 0, m.width, m.height);
+
+      const drawRoundRect = (x: number, y: number, w: number, h: number, r: number) => {
+        ctx.beginPath();
+        ctx.roundRect(x, y, w, h, r);
+      };
+
+      drawRoundRect(m.boardX - 6, m.boardY + 6, m.boardSizePx + 12, m.boardSizePx + 12, 20);
+      ctx.fillStyle = 'rgba(5, 12, 18, 0.56)';
+      ctx.fill();
+
+      drawRoundRect(m.boardX - 5, m.boardY - 5, m.boardSizePx + 10, m.boardSizePx + 10, 18);
+      ctx.fillStyle = 'rgba(22, 34, 46, 0.96)';
+      ctx.fill();
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = 'rgba(244, 180, 26, 0.72)';
+      ctx.stroke();
+
+      drawRoundRect(m.boardX, m.boardY, m.boardSizePx, m.boardSizePx, 14);
+      ctx.fillStyle = 'rgba(15, 24, 34, 0.98)';
+      ctx.fill();
+
+      const corners = [
+        [m.boardX + 4, m.boardY + 4],
+        [m.boardX + m.boardSizePx - 4, m.boardY + 4],
+        [m.boardX + 4, m.boardY + m.boardSizePx - 4],
+        [m.boardX + m.boardSizePx - 4, m.boardY + m.boardSizePx - 4],
+      ];
+      ctx.fillStyle = 'rgba(255, 224, 102, 0.85)';
+      for (const [cx, cy] of corners) {
+        ctx.beginPath();
+        ctx.arc(cx, cy, 3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      const waveStartX = m.boardX + 20;
+      const waveEndX = m.boardX + m.boardSizePx - 20;
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = 'rgba(245, 236, 215, 0.72)';
+      for (const wy of [m.boardY - 2, m.boardY + m.boardSizePx + 2]) {
+        ctx.beginPath();
+        for (let x = waveStartX; x <= waveEndX; x += 6) {
+          const y = wy + Math.sin(((x - waveStartX) / 26) * Math.PI) * 1.6;
+          if (x === waveStartX) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+      }
+
+      const socketImg = this.textures.get('cell-empty').getSourceImage() as HTMLImageElement | undefined;
+      for (let r = 0; r < BOARD_SIZE; r++) {
+        for (let c = 0; c < BOARD_SIZE; c++) {
+          const pos = this.getCellCenter(r, c);
+          if (socketImg && socketImg.width > 0) {
+            ctx.drawImage(socketImg, pos.x - m.cellSize / 2, pos.y - m.cellSize / 2, m.cellSize, m.cellSize);
+          }
+          this.emptyCells[r][c].setVisible(false);
+        }
+      }
+
+      canvasTex.refresh();
+      this.staticLayer.setTexture(key).setPosition(0, 0).setDisplaySize(m.width, m.height);
     }
 
-    // Position all 64 socket & tile sprites
     for (let r = 0; r < BOARD_SIZE; r++) {
       for (let c = 0; c < BOARD_SIZE; c++) {
         const pos = this.getCellCenter(r, c);
-        const socket = this.emptyCells[r][c];
-        socket.setPosition(pos.x, pos.y);
-        socket.setDisplaySize(m.cellSize, m.cellSize);
-
         const tile = this.filledCells[r][c];
         if (tile) {
           tile.setPosition(pos.x, pos.y);
@@ -836,11 +844,9 @@ export class CalcadaoScene extends Phaser.Scene {
     for (let r = 0; r < BOARD_SIZE; r++) {
       for (let c = 0; c < BOARD_SIZE; c++) {
         const pal = sourceBoard[r]?.[c] ?? null;
-        const socket = this.emptyCells[r][c];
         const img = this.filledCells[r][c];
         if (!img) continue;
         if (pal) {
-          socket.setVisible(false);
           const texKey = getPaletteSpec(pal).textureKey;
           const wasHidden = !img.visible;
           img.setTexture(texKey);
@@ -858,7 +864,6 @@ export class CalcadaoScene extends Phaser.Scene {
             });
           }
         } else {
-          socket.setVisible(true);
           img.setVisible(false);
         }
       }
