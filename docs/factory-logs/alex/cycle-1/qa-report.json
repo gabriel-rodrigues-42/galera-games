@@ -1,0 +1,52 @@
+{
+  "itemId": "polish-alex-landscape-labels",
+  "slug": "alex",
+  "cycle": 1,
+  "baseSha": "58aef4cd749181ea5f21d61741a29604fecc40dd",
+  "previewUrl": "http://10.88.0.10:5173/preview/alex/",
+  "checks": {
+    "checkContracts": "pass",
+    "formatCheck": "pass",
+    "lint": "pass",
+    "typecheck": "pass",
+    "unitTests": "79/79 passed (13 test files including beaconLabel.test.ts)",
+    "build": "pass",
+    "offlineBuild": "pass",
+    "playwrightSmoke": "pass"
+  },
+  "viewports": [
+    {
+      "name": "mobile-landscape",
+      "width": 844,
+      "height": 390,
+      "scrollWidth": 844,
+      "innerWidth": 844,
+      "overflow": false,
+      "consoleErrors": 0,
+      "pageErrors": 0,
+      "stationLabelRenderedPxH": 30
+    },
+    {
+      "name": "mobile-portrait",
+      "width": 390,
+      "height": 660,
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "overflow": false,
+      "consoleErrors": 0,
+      "pageErrors": 0,
+      "stationLabelRenderedPxH": 23
+    },
+    {
+      "name": "desktop",
+      "width": 1440,
+      "height": 900,
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "overflow": false,
+      "consoleErrors": 0,
+      "pageErrors": 0,
+      "stationLabelRenderedPxH": 33.6
+    }
+  ]
+}

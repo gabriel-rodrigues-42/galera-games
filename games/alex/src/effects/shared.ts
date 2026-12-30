@@ -147,36 +147,96 @@ export interface LabelSpec {
   worldHeight: number;
 }
 
+export interface BeaconLabelScaleInput {
+  worldWidth: number;
+  worldHeight: number;
+  cameraZoom: number;
+  viewportWidth: number;
+  viewportHeight: number;
+  scaleMul?: number;
+}
+
+export interface BeaconLabelScaleResult {
+  scaleX: number;
+  scaleY: number;
+  renderedPxW: number;
+  renderedPxH: number;
+}
+
+/**
+ * Computes viewport-aware world scale for orthographic beacon label sprites so
+ * station pills remain crisp and readable on compact mobile landscape (844x390)
+ * and portrait (390x660) screens while keeping 1440x900 desktop framing unchanged.
+ */
+export function computeBeaconLabelScale({
+  worldWidth,
+  worldHeight,
+  cameraZoom,
+  viewportWidth,
+  viewportHeight,
+  scaleMul = 1,
+}: BeaconLabelScaleInput): BeaconLabelScaleResult {
+  const safeW = Math.max(1, Number.isFinite(viewportWidth) ? viewportWidth : 844);
+  const safeH = Math.max(1, Number.isFinite(viewportHeight) ? viewportHeight : 390);
+  const safeZoom = Math.max(1, Number.isFinite(cameraZoom) ? cameraZoom : 26);
+  const safeWorldW = Math.max(0.1, Number.isFinite(worldWidth) ? worldWidth : 1.5);
+  const safeWorldH = Math.max(0.1, Number.isFinite(worldHeight) ? worldHeight : 0.56);
+  const safeMul = Math.max(0.2, Number.isFinite(scaleMul) ? scaleMul : 1);
+
+  const aspect = safeWorldW / safeWorldH;
+  const isPortrait = safeW < safeH;
+  const basePxH = safeWorldH * safeZoom;
+  const minPillPxH = isPortrait ? 23 : 30;
+  const maxPillPxW = isPortrait ? safeW * 0.36 : safeW * 0.28;
+
+  let targetPxH = Math.max(basePxH, minPillPxH);
+  let targetPxW = targetPxH * aspect;
+  if (targetPxW > maxPillPxW) {
+    targetPxW = maxPillPxW;
+    targetPxH = targetPxW / aspect;
+  }
+
+  const renderedPxW = targetPxW * safeMul;
+  const renderedPxH = targetPxH * safeMul;
+  return {
+    scaleX: renderedPxW / safeZoom,
+    scaleY: renderedPxH / safeZoom,
+    renderedPxW,
+    renderedPxH,
+  };
+}
+
 export function createBeaconLabelTexture(label: string, color: string): LabelSpec {
   const c = document.createElement('canvas');
-  const h = 92;
+  const h = 112;
   c.height = h;
-  c.width = 512;
+  c.width = 640;
   const ctx = c.getContext('2d');
   if (ctx) {
-    ctx.font = '800 34px Nunito, sans-serif';
+    const font = '900 46px Nunito, system-ui, -apple-system, sans-serif';
+    ctx.font = font;
     const textW = ctx.measureText(label).width;
-    const pillW = Math.min(488, Math.max(176, Math.ceil(textW + 74)));
-    c.width = pillW + 20;
+    const pillW = Math.min(620, Math.max(216, Math.ceil(textW + 96)));
+    c.width = pillW + 24;
 
     // Re-apply font after canvas width resize
-    ctx.font = '800 34px Nunito, sans-serif';
-    const x = 10;
-    const y = 10;
+    ctx.font = font;
+    const x = 12;
+    const y = 8;
     const rw = pillW;
     const rh = h - 24;
     const r = rh / 2;
 
     // Soft drop shadow
-    ctx.fillStyle = 'rgba(10, 26, 40, 0.45)';
+    ctx.fillStyle = 'rgba(7, 20, 32, 0.52)';
     ctx.beginPath();
-    ctx.roundRect(x, y + 6, rw, rh, r);
+    ctx.roundRect(x, y + 7, rw, rh, r);
     ctx.fill();
 
-    // Pill body
-    ctx.fillStyle = 'rgba(18, 45, 66, 0.94)';
+    // Pill body (high contrast over bright tiles and animated drum)
+    ctx.fillStyle = 'rgba(12, 34, 52, 0.96)';
     ctx.strokeStyle = color;
-    ctx.lineWidth = 6;
+    ctx.lineWidth = 7;
     ctx.beginPath();
     ctx.roundRect(x, y, rw, rh, r);
     ctx.fill();
@@ -184,36 +244,46 @@ export function createBeaconLabelTexture(label: string, color: string): LabelSpe
 
     // Subtle inner stitched accent line
     ctx.save();
-    ctx.strokeStyle = 'rgba(255, 249, 220, 0.25)';
+    ctx.strokeStyle = 'rgba(255, 249, 220, 0.28)';
     ctx.lineWidth = 2;
-    ctx.setLineDash([7, 6]);
+    ctx.setLineDash([8, 6]);
     ctx.beginPath();
-    ctx.roundRect(x + 7, y + 7, rw - 14, rh - 14, Math.max(8, r - 7));
+    ctx.roundRect(x + 8, y + 8, rw - 16, rh - 16, Math.max(10, r - 8));
     ctx.stroke();
     ctx.restore();
 
     // Accent yarn dot on the left
     ctx.fillStyle = color;
     ctx.beginPath();
-    ctx.arc(x + 26, y + rh / 2, 7, 0, Math.PI * 2);
+    ctx.arc(x + 32, y + rh / 2, 9, 0, Math.PI * 2);
     ctx.fill();
 
-    // Label text
+    // Crisp high-contrast label text with subtle dark halo
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#fff9e4';
-    ctx.fillText(label, x + rw / 2 + 8, y + rh / 2 + 1, rw - 54);
+    const textX = x + rw / 2 + 12;
+    const textY = y + rh / 2 + 1;
+    const maxTextW = rw - 68;
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = 'rgba(6, 18, 28, 0.85)';
+    ctx.strokeText(label, textX, textY, maxTextW);
+    ctx.fillStyle = '#fffaf0';
+    ctx.fillText(label, textX, textY, maxTextW);
   }
 
   const texture = new T.CanvasTexture(c);
   texture.colorSpace = T.SRGBColorSpace;
-  texture.minFilter = T.LinearFilter;
+  texture.minFilter = T.LinearMipmapLinearFilter;
   texture.magFilter = T.LinearFilter;
-  texture.generateMipmaps = false;
+  texture.generateMipmaps = true;
 
-  const worldHeight = 0.56;
+  const baseWorldHeight = 0.56;
   const aspect = c.width / h;
-  const worldWidth = Math.min(3.15, Math.max(1.45, worldHeight * aspect));
+  const unclampedWidth = baseWorldHeight * aspect;
+  const maxWorldWidth = 3.45;
+  const worldWidth = Math.min(maxWorldWidth, Math.max(1.45, unclampedWidth));
+  const worldHeight = unclampedWidth > maxWorldWidth ? worldWidth / aspect : baseWorldHeight;
 
   return { texture, worldWidth, worldHeight };
 }

@@ -7,6 +7,7 @@ import {
   BOSS_PLAY_SCALE,
   MINION_PLAY_SCALE,
   clamp,
+  computeBeaconLabelScale,
   createBeaconLabelTexture,
   getSharedGeometries,
   getSoftShadowTexture,
@@ -534,11 +535,12 @@ const BeaconItem = memo(function BeaconItem({ spec, game: g }: { spec: BeaconSpe
   const pinRef = useRef<T.Group>(null!);
   const spriteRef = useRef<T.Sprite>(null!);
   const spriteMatRef = useRef<T.SpriteMaterial>(null!);
+  const lastZoomRef = useRef<number>(-1);
 
   // Gently nudge edge beacons inward so labels never clip off portrait viewport edges
   const labelOffsetX = spec.x <= -4.2 ? 0.72 : spec.x >= 4.2 ? -0.72 : 0;
 
-  useFrame(({ clock }, rawDt) => {
+  useFrame(({ clock, camera, size }, rawDt) => {
     const dt = Math.min(rawDt, 0.05);
     const t = clock.elapsedTime;
     const dist = Math.hypot(g.pos.x - spec.x, g.pos.z - spec.z);
@@ -566,14 +568,31 @@ const BeaconItem = memo(function BeaconItem({ spec, game: g }: { spec: BeaconSpe
     const targetY = near ? 3.25 : locked ? 2.15 : 2.65 + Math.sin(t * 3.2 + spec.z) * 0.06;
     const targetScaleMul = locked ? 0.8 : near ? 0.86 : 1;
 
+    const orthoZoom = 'zoom' in camera && typeof camera.zoom === 'number' ? camera.zoom : 26;
+    const targetScale = computeBeaconLabelScale({
+      worldWidth: labelSpec.worldWidth,
+      worldHeight: labelSpec.worldHeight,
+      cameraZoom: orthoZoom,
+      viewportWidth: size.width,
+      viewportHeight: size.height,
+      scaleMul: targetScaleMul,
+    });
+
     const lerpK = Math.min(1, dt * 11);
     spriteMatRef.current.opacity += (targetOpacity - spriteMatRef.current.opacity) * lerpK;
     spriteRef.current.position.y += (targetY - spriteRef.current.position.y) * lerpK;
-    const curW = spriteRef.current.scale.x;
-    const nextW = curW + (labelSpec.worldWidth * targetScaleMul - curW) * lerpK;
-    const curH = spriteRef.current.scale.y;
-    const nextH = curH + (labelSpec.worldHeight * targetScaleMul - curH) * lerpK;
-    spriteRef.current.scale.set(nextW, nextH, 1);
+
+    // Snap immediately on initial mount or viewport resize so labels are instantly legible
+    if (lastZoomRef.current < 0 || Math.abs(orthoZoom - lastZoomRef.current) > 0.5) {
+      lastZoomRef.current = orthoZoom;
+      spriteRef.current.scale.set(targetScale.scaleX, targetScale.scaleY, 1);
+    } else {
+      const curW = spriteRef.current.scale.x;
+      const nextW = curW + (targetScale.scaleX - curW) * lerpK;
+      const curH = spriteRef.current.scale.y;
+      const nextH = curH + (targetScale.scaleY - curH) * lerpK;
+      spriteRef.current.scale.set(nextW, nextH, 1);
+    }
   });
 
   return (
