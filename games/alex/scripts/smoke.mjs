@@ -18,18 +18,33 @@ try {
     if (m.type() === 'error') errors.push(m.text());
   });
   const tap = async (sel) => p.locator(sel).first().tap();
-  const checkFrame = async () => {
+  const checkFrame = async ({ fullViewport = false } = {}) => {
     const canvas = p.locator('canvas');
     await canvas.waitFor();
     // WebGL can discard its buffer after compositing. Sample the displayed pixels,
     // hiding the UI and backdrop so they can't make an empty scene look healthy.
-    await p.waitForFunction(() =>
-      document.querySelector('canvas')?.checkVisibility({ opacityProperty: true, visibilityProperty: true }),
-    );
+    await p.waitForFunction((full) => {
+      const el = document.querySelector('canvas');
+      if (!el?.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
+      if (!full) return true;
+      const rect = el.getBoundingClientRect();
+      return (
+        rect.width === innerWidth &&
+        rect.height === innerHeight &&
+        el.width >= innerWidth &&
+        el.height >= innerHeight
+      );
+    }, fullViewport);
     // Count distinct colors at 4 bits per channel to ignore minor rendering noise.
     let painted = false;
     for (let attempt = 0; attempt < 5 && !painted; attempt++) {
-      const frame = await canvas.screenshot({
+      // Capture the viewport crop directly. Element screenshots scroll and wait
+      // for stable animation frames, which can stall after a SwiftShader resize.
+      const clip = await canvas.boundingBox();
+      assert.ok(clip && clip.width > 0 && clip.height > 0, 'Expected a visible canvas');
+      const frame = await p.screenshot({
+        clip,
+        timeout: 60000,
         style:
           'html { background: black !important } body, body *:not(canvas) { visibility: hidden !important } canvas { visibility: visible !important }',
       });
@@ -234,7 +249,7 @@ try {
   await p.locator('.interact').waitFor();
   await checkFrame();
   await p.setViewportSize({ width: 1440, height: 900 });
-  await checkFrame();
+  await checkFrame({ fullViewport: true });
   assert.deepEqual(errors, []);
   console.log(
     'Passed: rendered frames at three viewport sizes, title, laundry, Surfers touch swipes and throws, multi-touch controls, zero-scroll dialogs (390x660), assistance, save reload, deduction, boss checkpoint, keyboard pause and return.',
