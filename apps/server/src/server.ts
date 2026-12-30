@@ -14,6 +14,15 @@ export interface ArcadeServerOptions {
   tailscaleUrl?: string | null;
 }
 
+class HttpError extends Error {
+  constructor(
+    public readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'application/javascript; charset=utf-8',
@@ -45,16 +54,17 @@ function safeJoin(rootDir: string, relPath: string): string | null {
   return full;
 }
 
-function sendJson(res: http.ServerResponse, status: number, body: unknown) {
+function sendJson(res: http.ServerResponse, status: number, body: unknown, headOnly = false) {
   const payload = JSON.stringify(body);
   res.writeHead(status, {
     'Content-Type': 'application/json; charset=utf-8',
+    'Content-Length': Buffer.byteLength(payload),
     'Cache-Control': 'no-store',
   });
-  res.end(payload);
+  res.end(headOnly ? undefined : payload);
 }
 
-function sendFile(res: http.ServerResponse, filePath: string, cacheControl = 'no-cache') {
+function sendFile(res: http.ServerResponse, filePath: string, cacheControl = 'no-cache', headOnly = false) {
   try {
     const stat = fs.statSync(filePath);
     if (!stat.isFile()) return false;
@@ -64,6 +74,10 @@ function sendFile(res: http.ServerResponse, filePath: string, cacheControl = 'no
       'Content-Length': stat.size,
       'Cache-Control': cacheControl,
     });
+    if (headOnly) {
+      res.end();
+      return true;
+    }
     fs.createReadStream(filePath).pipe(res);
     return true;
   } catch {
@@ -80,18 +94,26 @@ async function readJsonBody(
   for await (const chunk of req) {
     const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
     total += buf.length;
-    if (total > maxBytes) throw new Error('Payload too large');
+    if (total > maxBytes) throw new HttpError(413, 'Payload too large');
     chunks.push(buf);
   }
   const raw = Buffer.concat(chunks).toString('utf8').trim();
   if (!raw) return {};
-  const parsed = JSON.parse(raw);
-  return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : {};
+  try {
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      throw new HttpError(400, 'JSON object body required');
+    }
+    return parsed as Record<string, unknown>;
+  } catch (err) {
+    if (err instanceof HttpError) throw err;
+    throw new HttpError(400, 'Malformed JSON body');
+  }
 }
 
 export function createArcadeServer(options: ArcadeServerOptions = {}) {
   const host = options.host ?? process.env.GALERA_HUB_HOST ?? '0.0.0.0';
-  const port = options.port ?? Number(process.env.GALERA_HUB_PORT ?? 4200);
+  const port = options.port ?? Number(process.env.GALERA_HUB_PORT ?? 5173);
   const dataHome = path.join(os.homedir(), '.local/share/galera-games');
   const publishedRoot =
     options.publishedRoot ?? process.env.GALERA_PUBLISHED_ROOT ?? path.join(dataHome, 'published');
@@ -106,82 +128,108 @@ export function createArcadeServer(options: ArcadeServerOptions = {}) {
   const server = http.createServer(async (req, res) => {
     try {
       const method = req.method || 'GET';
+      const isRead = method === 'GET' || method === 'HEAD';
+      const headOnly = method === 'HEAD';
       const rawUrl = req.url || '/';
       if (rawUrl.toLowerCase().includes('%2e%2e') || /(?:^|\/)\.\.(?:\/|$|\?)/.test(rawUrl)) {
-        return sendJson(res, 404, { error: 'Not found' });
+        return sendJson(res, 404, { error: 'Not found' }, headOnly);
       }
       const urlObj = new URL(rawUrl, `http://${req.headers.host || 'localhost'}`);
       const pathname = decodeURIComponent(urlObj.pathname);
       if (/(?:^|\/)\.\.(?:\/|$)/.test(pathname)) {
-        return sendJson(res, 404, { error: 'Not found' });
+        return sendJson(res, 404, { error: 'Not found' }, headOnly);
       }
 
       // --- API routes ---
-      if (pathname === '/api/health' && method === 'GET') {
+      if (pathname === '/api/health' && isRead) {
         const cat = buildCatalog(publishedRoot, repoRoot, db);
-        return sendJson(res, 200, {
-          ok: true,
-          dbOk: db.ping(),
-          uptimeSec: Math.round((Date.now() - startedAt) / 1000),
-          libraryCount: cat.library.length,
-          previewCount: cat.preview.length,
-          tailscaleUrl,
-        });
+        return sendJson(
+          res,
+          200,
+          {
+            ok: true,
+            dbOk: db.ping(),
+            uptimeSec: Math.round((Date.now() - startedAt) / 1000),
+            libraryCount: cat.library.length,
+            previewCount: cat.preview.length,
+            tailscaleUrl,
+          },
+          headOnly,
+        );
       }
 
-      if (pathname === '/api/catalog' && method === 'GET') {
-        return sendJson(res, 200, {
-          ...buildCatalog(publishedRoot, repoRoot, db),
-          tailscaleUrl,
-        });
+      if (pathname === '/api/catalog' && isRead) {
+        return sendJson(
+          res,
+          200,
+          {
+            ...buildCatalog(publishedRoot, repoRoot, db),
+            tailscaleUrl,
+          },
+          headOnly,
+        );
       }
 
       const scoreMatch = pathname.match(/^\/api\/scores\/([a-z0-9-]+)$/);
       if (scoreMatch) {
         const gameId = scoreMatch[1];
-        if (method === 'GET') {
+        if (isRead) {
           const mode = urlObj.searchParams.get('mode') === 'daily' ? 'daily' : 'normal';
           const day = urlObj.searchParams.get('day') ?? undefined;
-          return sendJson(res, 200, {
-            gameId,
-            mode,
-            day: day ?? getUtcDayKey(),
-            scores: db.getTopScores(gameId, { mode, day, limit: 20 }),
-            stats: db.getGameStats(gameId),
-          });
+          return sendJson(
+            res,
+            200,
+            {
+              gameId,
+              mode,
+              day: day ?? getUtcDayKey(),
+              scores: db.getTopScores(gameId, { mode, day, limit: 20 }),
+              stats: db.getGameStats(gameId),
+            },
+            headOnly,
+          );
         }
         if (method === 'POST') {
           const body = await readJsonBody(req);
           const playerKey = String(req.headers['x-player-key'] || body.playerKey || 'local-player');
-          const row = db.submitScore({
-            gameId,
-            playerKey,
-            nickname: typeof body.nickname === 'string' ? body.nickname : undefined,
-            score: Number(body.score),
-            mode: body.mode === 'daily' ? 'daily' : 'normal',
-            day: typeof body.day === 'string' ? body.day : undefined,
-          });
-          return sendJson(res, 201, { ok: true, entry: row });
+          try {
+            const row = db.submitScore({
+              gameId,
+              playerKey,
+              nickname: typeof body.nickname === 'string' ? body.nickname : undefined,
+              score: Number(body.score),
+              mode: body.mode === 'daily' ? 'daily' : 'normal',
+              day: typeof body.day === 'string' ? body.day : undefined,
+            });
+            return sendJson(res, 201, { ok: true, entry: row });
+          } catch (err) {
+            throw new HttpError(400, err instanceof Error ? err.message : 'Invalid score payload');
+          }
         }
       }
 
       const dailyMatch = pathname.match(/^\/api\/daily\/([a-z0-9-]+)$/);
-      if (dailyMatch && method === 'GET') {
+      if (dailyMatch && isRead) {
         const gameId = dailyMatch[1];
         const day = urlObj.searchParams.get('day') ?? getUtcDayKey();
-        return sendJson(res, 200, {
-          gameId,
-          day,
-          top: db.getTopScores(gameId, { mode: 'daily', day, limit: 10 }),
-        });
+        return sendJson(
+          res,
+          200,
+          {
+            gameId,
+            day,
+            top: db.getTopScores(gameId, { mode: 'daily', day, limit: 10 }),
+          },
+          headOnly,
+        );
       }
 
       // Solarpunk D1 API local compatibility routes (/api/runs, /api/daily, /api/world)
       if (pathname === '/api/runs') {
         const key = String(req.headers['x-player-key'] || '');
-        if (!key) return sendJson(res, 200, { runs: [] });
-        if (method === 'GET') {
-          return sendJson(res, 200, { runs: db.getSolarpunkRuns(key) });
+        if (!key) return sendJson(res, 200, { runs: [] }, headOnly);
+        if (isRead) {
+          return sendJson(res, 200, { runs: db.getSolarpunkRuns(key) }, headOnly);
         }
         if (method === 'POST') {
           const body = await readJsonBody(req);
@@ -192,43 +240,52 @@ export function createArcadeServer(options: ArcadeServerOptions = {}) {
 
       if (pathname === '/api/daily') {
         const day = urlObj.searchParams.get('day') ?? getUtcDayKey();
-        if (method === 'GET') {
-          return sendJson(res, 200, {
-            day,
-            top: db.getTopScores('brasil-solarpunk-2030', { mode: 'daily', day, limit: 10 }),
-            yesterdayTop: [],
-            caller: null,
-          });
+        if (isRead) {
+          return sendJson(
+            res,
+            200,
+            {
+              day,
+              top: db.getTopScores('brasil-solarpunk-2030', { mode: 'daily', day, limit: 10 }),
+              yesterdayTop: [],
+              caller: null,
+            },
+            headOnly,
+          );
         }
         if (method === 'POST') {
           const body = await readJsonBody(req);
           const key = String(req.headers['x-player-key'] || body.playerKey || 'local-player');
-          const entry = db.submitScore({
-            gameId: 'brasil-solarpunk-2030',
-            playerKey: key,
-            score: Number(body.score ?? 0),
-            mode: 'daily',
-            day: typeof body.day === 'string' ? body.day : day,
-          });
-          return sendJson(res, 200, { ok: true, accepted: true, entry });
+          try {
+            const entry = db.submitScore({
+              gameId: 'brasil-solarpunk-2030',
+              playerKey: key,
+              score: Number(body.score ?? 0),
+              mode: 'daily',
+              day: typeof body.day === 'string' ? body.day : day,
+            });
+            return sendJson(res, 200, { ok: true, accepted: true, entry });
+          } catch (err) {
+            throw new HttpError(400, err instanceof Error ? err.message : 'Invalid daily score');
+          }
         }
       }
 
-      if (pathname === '/api/world') {
-        return sendJson(res, 200, { ok: true, activePlayers: 1, hotspots: [] });
+      if (pathname === '/api/world' && isRead) {
+        return sendJson(res, 200, { ok: true, activePlayers: 1, hotspots: [] }, headOnly);
       }
 
       // --- QA Artifacts (contact sheets, motion strips, JSON) ---
-      if (pathname.startsWith('/qa-artifacts/') && method === 'GET') {
+      if (pathname.startsWith('/qa-artifacts/') && isRead) {
         const rel = pathname.slice('/qa-artifacts/'.length);
         const full = safeJoin(path.join(repoRoot, 'docs/factory-logs'), rel);
-        if (full && sendFile(res, full, 'no-cache')) return;
-        return sendJson(res, 404, { error: 'Artifact not found' });
+        if (full && sendFile(res, full, 'no-cache', headOnly)) return;
+        return sendJson(res, 404, { error: 'Artifact not found' }, headOnly);
       }
 
       // --- Published Games (/games/<slug>/...) & Preview Shelf (/preview/<slug>/...) ---
       const shelfMatch = pathname.match(/^\/(games|preview)\/([a-z0-9-]+)(\/.*)?$/);
-      if (shelfMatch && method === 'GET') {
+      if (shelfMatch && isRead) {
         const [, shelfDir, slug, tail] = shelfMatch;
         if (!tail) {
           res.writeHead(302, { Location: `/${shelfDir}/${slug}/${urlObj.search}` });
@@ -240,25 +297,25 @@ export function createArcadeServer(options: ArcadeServerOptions = {}) {
         const full = safeJoin(gameRoot, rel);
         const cache =
           rel.startsWith('build/') || rel.startsWith('assets/') ? 'public, max-age=300' : 'no-cache';
-        if (full && sendFile(res, full, cache)) return;
-        // Fallback to game index.html for SPA routes without extension
-        if (!path.extname(rel) && sendFile(res, path.join(gameRoot, 'index.html'), 'no-cache')) return;
-        return sendJson(res, 404, { error: 'Game asset not found' });
+        if (full && sendFile(res, full, cache, headOnly)) return;
+        if (!path.extname(rel) && sendFile(res, path.join(gameRoot, 'index.html'), 'no-cache', headOnly))
+          return;
+        return sendJson(res, 404, { error: 'Game asset not found' }, headOnly);
       }
 
       // --- Portal UI & Solarpunk root-asset compatibility bridge ---
-      if (method === 'GET') {
+      if (isRead) {
         const portalRoot = path.join(publishedRoot, 'portal/current');
         const rel = pathname === '/' ? 'index.html' : pathname.slice(1);
         const portalFile = safeJoin(portalRoot, rel);
         if (
           portalFile &&
-          sendFile(res, portalFile, rel.startsWith('assets/') ? 'public, max-age=300' : 'no-cache')
+          sendFile(res, portalFile, rel.startsWith('assets/') ? 'public, max-age=300' : 'no-cache', headOnly)
         ) {
           return;
         }
 
-        // Solarpunk references root-relative /build/* and /assets/* without needing Vite config changes
+        // Solarpunk references root-relative /build/* and /assets/*; honor Referer if preview shelf is active
         if (
           pathname.startsWith('/build/') ||
           pathname.startsWith('/assets/') ||
@@ -266,16 +323,25 @@ export function createArcadeServer(options: ArcadeServerOptions = {}) {
           pathname === '/manifest.webmanifest' ||
           pathname === '/install-steamos.sh'
         ) {
-          const spRoot = path.join(publishedRoot, 'games/brasil-solarpunk-2030/current');
+          const referer = String(req.headers.referer || '');
+          const isPreviewReferer = referer.includes('/preview/brasil-solarpunk-2030');
+          const spRoot = path.join(
+            publishedRoot,
+            isPreviewReferer
+              ? 'preview/brasil-solarpunk-2030/current'
+              : 'games/brasil-solarpunk-2030/current',
+          );
           const spFile = safeJoin(spRoot, rel);
-          if (spFile && sendFile(res, spFile, 'public, max-age=300')) return;
+          if (spFile && sendFile(res, spFile, 'public, max-age=300', headOnly)) return;
         }
       }
 
-      sendJson(res, 404, { error: 'Not found' });
+      sendJson(res, 404, { error: 'Not found' }, headOnly);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Internal server error';
-      sendJson(res, 400, { error: msg });
+      if (err instanceof HttpError) {
+        return sendJson(res, err.status, { error: err.message });
+      }
+      sendJson(res, 500, { error: 'Internal server error' });
     }
   });
 

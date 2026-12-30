@@ -50,5 +50,5 @@ Keep Blind Critic (Step 0/quality-loop) and Codex technical review (Step 3) stri
 3. Cloudflare deploys are paused for new games; do NOT invoke `wrangler deploy`. Preserve all existing Solarpunk live URLs, save keys, and `solarpunk-v*` tag prefixes.
 4. Build and atomically publish into the local Tailscale Arcade Hub (`Library` shelf):
    `node tooling/factory/publish-local.mjs game <slug> --restart` (or `all --restart` for portal/server updates).
-5. Push `main` and run live HTTP + Playwright smoke checks against `http://127.0.0.1:4200/games/<slug>/` and `/api/catalog`.
+5. Push `main` and run live HTTP + Playwright smoke checks against `http://127.0.0.1:5173/games/<slug>/` and `/api/catalog`.
 6. On live smoke failure: roll back via `node tooling/factory/publish-local.mjs rollback games <slug> --restart`, verify rollback health, revert `main` so git and local production stay reconciled, label issue `needs-human`, and do not mark shipped.

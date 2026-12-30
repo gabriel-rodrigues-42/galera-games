@@ -7,8 +7,26 @@ import path from 'node:path';
 const ROOT = path.resolve(import.meta.dirname, '../..');
 const DATA_HOME = process.env.GALERA_DATA_HOME || path.join(os.homedir(), '.local/share/galera-games');
 const PUBLISHED_ROOT = process.env.GALERA_PUBLISHED_ROOT || path.join(DATA_HOME, 'published');
+const SLUG_RE = /^[a-z0-9-]+$/;
+export const FLAGSHIP_SLUGS = new Set(['brasil-solarpunk-2030', 'alex']);
 
-function atomicSwap(targetBaseDir, sourceDistDir, releaseId) {
+export function assertValidSlug(slug) {
+  if (typeof slug !== 'string' || !SLUG_RE.test(slug)) {
+    throw new Error(`Invalid game slug "${slug}": must match ${SLUG_RE}`);
+  }
+  return slug;
+}
+
+function lstatExists(p) {
+  try {
+    fs.lstatSync(p);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function atomicSwap(targetBaseDir, sourceDistDir, releaseId) {
   const releasesDir = path.join(targetBaseDir, 'releases');
   const destDir = path.join(releasesDir, releaseId);
   fs.mkdirSync(releasesDir, { recursive: true });
@@ -19,7 +37,7 @@ function atomicSwap(targetBaseDir, sourceDistDir, releaseId) {
   const prevLink = path.join(targetBaseDir, 'previous');
   const tmpLink = path.join(targetBaseDir, `.current.${process.pid}.${Date.now()}`);
 
-  if (fs.existsSync(currentLink)) {
+  if (lstatExists(currentLink)) {
     const oldTarget = fs.readlinkSync(currentLink);
     const tmpPrev = path.join(targetBaseDir, `.previous.${process.pid}.${Date.now()}`);
     fs.symlinkSync(oldTarget, tmpPrev);
@@ -34,12 +52,36 @@ function atomicSwap(targetBaseDir, sourceDistDir, releaseId) {
 export function rollbackTarget(targetBaseDir) {
   const prevLink = path.join(targetBaseDir, 'previous');
   const currentLink = path.join(targetBaseDir, 'current');
-  if (!fs.existsSync(prevLink)) return false;
+  if (!lstatExists(prevLink)) return false;
   const prevTarget = fs.readlinkSync(prevLink);
   const tmpLink = path.join(targetBaseDir, `.rollback.${process.pid}.${Date.now()}`);
   fs.symlinkSync(prevTarget, tmpLink);
   fs.renameSync(tmpLink, currentLink);
   return true;
+}
+
+export function unpublishPreview(publishedRoot, slug) {
+  assertValidSlug(slug);
+  const previewDir = path.join(publishedRoot, 'preview', slug);
+  if (!lstatExists(previewDir)) return false;
+  fs.rmSync(previewDir, { recursive: true, force: true });
+  return true;
+}
+
+export function getApprovedLibrarySlugs(repoRoot = ROOT) {
+  const approved = new Set(FLAGSHIP_SLUGS);
+  const statePath = path.join(repoRoot, '.git/galera-factory/state.json');
+  try {
+    const parsed = JSON.parse(fs.readFileSync(statePath, 'utf8'));
+    for (const item of parsed.items ?? []) {
+      if (item && item.status === 'shipped' && typeof item.slug === 'string' && SLUG_RE.test(item.slug)) {
+        approved.add(item.slug);
+      }
+    }
+  } catch {
+    /* state.json absent: only flagship games are approved for `all` */
+  }
+  return approved;
 }
 
 function parseArgs(argv) {
@@ -86,27 +128,45 @@ function main() {
   }
 
   if (cmd === 'all') {
+    const approvedSlugs = getApprovedLibrarySlugs(ROOT);
     const gamesDir = path.join(ROOT, 'games');
     for (const ent of fs.readdirSync(gamesDir, { withFileTypes: true })) {
-      if (!ent.isDirectory()) continue;
+      if (!ent.isDirectory() || !SLUG_RE.test(ent.name)) continue;
+      if (!approvedSlugs.has(ent.name)) {
+        console.log(`Skipping unapproved WIP game "${ent.name}" during 'all' (use 'preview ${ent.name}' until Robin approves)`);
+        continue;
+      }
       const distDir = path.join(gamesDir, ent.name, 'dist');
       if (!fs.existsSync(path.join(distDir, 'index.html'))) continue;
       const dest = atomicSwap(path.join(PUBLISHED_ROOT, 'games', ent.name), distDir, releaseId);
-      console.log(`Published library game ${ent.name} ->`, dest);
+      unpublishPreview(PUBLISHED_ROOT, ent.name);
+      console.log(`Published approved library game ${ent.name} ->`, dest);
     }
   } else if (cmd === 'game' || cmd === 'preview') {
-    const slug = pos[1];
-    if (!slug) throw new Error(`Usage: publish-local.mjs ${cmd} <slug> [--source <distDir>]`);
+    const slug = assertValidSlug(pos[1]);
     const srcDist = flags.source ? path.resolve(String(flags.source)) : path.join(ROOT, 'games', slug, 'dist');
     if (!fs.existsSync(path.join(srcDist, 'index.html'))) {
       throw new Error(`Missing built index.html at ${srcDist}`);
     }
     const shelfDir = cmd === 'preview' ? 'preview' : 'games';
     const dest = atomicSwap(path.join(PUBLISHED_ROOT, shelfDir, slug), srcDist, releaseId);
+    if (cmd === 'game') {
+      unpublishPreview(PUBLISHED_ROOT, slug);
+    }
     console.log(`Published ${cmd} ${slug} ->`, dest);
+  } else if (cmd === 'unpublish-preview') {
+    const slug = assertValidSlug(pos[1]);
+    const removed = unpublishPreview(PUBLISHED_ROOT, slug);
+    console.log(removed ? `Removed preview ${slug}` : `No preview found for ${slug}`);
   } else if (cmd === 'rollback') {
-    const shelf = pos[1]; // games | preview | portal | server
-    const slug = pos[2];
+    const shelf = pos[1];
+    if (!['games', 'preview', 'portal', 'server'].includes(shelf)) {
+      throw new Error(`Invalid rollback target shelf "${shelf}"`);
+    }
+    const slug = pos[2] ? assertValidSlug(pos[2]) : undefined;
+    if ((shelf === 'games' || shelf === 'preview') && !slug) {
+      throw new Error(`Rollback for "${shelf}" requires a valid <slug>`);
+    }
     const target = slug ? path.join(PUBLISHED_ROOT, shelf, slug) : path.join(PUBLISHED_ROOT, shelf);
     const ok = rollbackTarget(target);
     if (!ok) {
@@ -114,6 +174,8 @@ function main() {
       process.exit(1);
     }
     console.log('Rolled back ->', target);
+  } else if (cmd !== 'portal' && cmd !== 'server') {
+    throw new Error(`Unknown command "${cmd}". Expected all|portal|server|game|preview|unpublish-preview|rollback`);
   }
 
   if (flags.restart) {

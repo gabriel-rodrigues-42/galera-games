@@ -43,7 +43,7 @@ Follow the strict serial pipeline in `docs/factory/state.json` and open GitHub I
 ## Step 3: Execute Stage Using `run_workflow` + Dual-Provider Tools
 
 Keep the heartbeat fresh (`node tooling/factory/cli.mjs lock heartbeat --owner "$OWNER_TOKEN"`) between long stages:
-- **Local-First Tailscale Arcade Hub (Zero Cloudflare Dependency):** Do NOT deploy to Cloudflare or request `CLOUDFLARE_API_TOKEN`. Active publishing targets the local `galera-games.service` hub on `vm-dev` (`:4200` + `tailscale serve`).
+- **Local-First Tailscale Arcade Hub (Zero Cloudflare Dependency):** Do NOT deploy to Cloudflare or request `CLOUDFLARE_API_TOKEN`. Active publishing targets the local `galera-games.service` hub on `vm-dev` (`:5173`).
   - During `qa` / `blind_audit` / `waiting_for_robin`, publish candidate builds to the isolated preview shelf (`node tooling/factory/publish-local.mjs preview <slug> --source <worktree>/games/<slug>/dist`) so the user can playtest them immediately on the `Em QA / Beta` tab without touching the approved `Library`.
 - **Stage `spec`:** Follow `game-spec` to produce `games/<slug>/DESIGN.md` with Poki/itch.io benchmark dossier.
 - **Stage `assets`:** Follow `game-asset-lab` using `image-generator` (Nano Banana) + contact-sheet review.
@@ -65,7 +65,7 @@ Keep the heartbeat fresh (`node tooling/factory/cli.mjs lock heartbeat --owner "
   3. Build on `main` and publish atomically into the local Tailscale Arcade Hub `Library` shelf:
      `node tooling/factory/publish-local.mjs game <slug> --restart`
      (or `all --restart` for portal/server updates). Do NOT invoke `wrangler deploy`.
-  4. Push `main` and run live HTTP + Playwright smoke checks against `http://127.0.0.1:4200/games/<slug>/` and `/api/catalog`.
+  4. Push `main` and run live HTTP + Playwright smoke checks against `http://127.0.0.1:5173/games/<slug>/` and `/api/catalog`.
   5. **Rollback & Reconciliation on Live Failure:** Run `node tooling/factory/publish-local.mjs rollback games <slug> --restart`, verify the rollback URL is healthy, revert/reconcile `main` so git matches live local production, quarantine the issue as `needs-human`, and do **NOT** mark `shipped` or close the Issue.
   6. Only after the game appears cleanly on the `Library` shelf AND live smoke passes, mark `shipped` and close the GitHub Issue.
 

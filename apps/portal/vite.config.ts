@@ -6,10 +6,10 @@ export default defineConfig({
   server: {
     host: true,
     proxy: {
-      '/api': 'http://127.0.0.1:4200',
-      '/games': 'http://127.0.0.1:4200',
-      '/preview': 'http://127.0.0.1:4200',
-      '/qa-artifacts': 'http://127.0.0.1:4200',
+      '/api': 'http://127.0.0.1:5173',
+      '/games': 'http://127.0.0.1:5173',
+      '/preview': 'http://127.0.0.1:5173',
+      '/qa-artifacts': 'http://127.0.0.1:5173',
     },
   },
 });

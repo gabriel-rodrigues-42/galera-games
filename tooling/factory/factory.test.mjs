@@ -230,3 +230,43 @@ test('circuit breakers quarantine on 5th failed polish cycle or 3rd infra failur
   recordInfraFailure(dir2, 'pilot-01', 'timeout 2');
   assert.equal(recordInfraFailure(dir2, 'pilot-01', 'timeout 3').status, 'quarantined');
 });
+
+import { assertValidSlug, atomicSwap, getApprovedLibrarySlugs, rollbackTarget, unpublishPreview } from './publish-local.mjs';
+
+test('publish-local validates slugs, handles broken symlinks via lstatSync, and restricts approved library slugs', () => {
+  assert.equal(assertValidSlug('pilot-01'), 'pilot-01');
+  assert.throws(() => assertValidSlug('../escape'));
+  assert.throws(() => assertValidSlug('Bad_Slug'));
+
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'galera-publish-test-'));
+  const src1 = path.join(tmp, 'dist1');
+  const src2 = path.join(tmp, 'dist2');
+  fs.mkdirSync(src1, { recursive: true });
+  fs.mkdirSync(src2, { recursive: true });
+  fs.writeFileSync(path.join(src1, 'index.html'), 'v1');
+  fs.writeFileSync(path.join(src2, 'index.html'), 'v2');
+
+  const target = path.join(tmp, 'pub/games/pilot-01');
+  atomicSwap(target, src1, 'r1');
+  atomicSwap(target, src2, 'r2');
+  assert.equal(fs.readFileSync(path.join(target, 'current/index.html'), 'utf8'), 'v2');
+
+  // Break the current symlink target and confirm rollbackTarget still works via lstatSync
+  fs.rmSync(path.join(target, 'releases/r2'), { recursive: true, force: true });
+  assert.equal(rollbackTarget(target), true);
+  assert.equal(fs.readFileSync(path.join(target, 'current/index.html'), 'utf8'), 'v1');
+
+  // Preview cleanup
+  const previewTarget = path.join(tmp, 'pub/preview/pilot-01');
+  atomicSwap(previewTarget, src1, 'p1');
+  assert.equal(unpublishPreview(path.join(tmp, 'pub'), 'pilot-01'), true);
+  assert.equal(fs.existsSync(previewTarget), false);
+
+  // Approved library slugs exclude unshipped WIP games
+  const approved = getApprovedLibrarySlugs(tmp);
+  assert.equal(approved.has('alex'), true);
+  assert.equal(approved.has('brasil-solarpunk-2030'), true);
+  assert.equal(approved.has('unapproved-wip'), false);
+
+  fs.rmSync(tmp, { recursive: true, force: true });
+});

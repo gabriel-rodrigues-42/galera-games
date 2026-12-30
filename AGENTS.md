@@ -8,7 +8,7 @@ This repository is the **Galera Games** `pnpm` monorepo hosting web, mobile-firs
 - `games/alex/` — Flagship 3D diorama + Surfers runner (`@galera/alex`, Three.js + R3F + Rapier3D + offline HTML exporter).
 - `games/<slug>/` — New Galera Games titles built on the blessed dual-engine stack (`Phaser 3` for 2D or `Three.js/R3F + Rapier` for 3D) wrapped in React 19 + `@galera/game-kit`.
 - `packages/*` — Shared runtime & tooling libraries (`@galera/{config,audio,input,save,share,ui,analytics,game-kit,qa}`).
-- `apps/portal/` & `apps/server/` — Local Tailscale Arcade Hub (Poki-style 16:9 thumbnail library dashboard + Node 24 / `node:sqlite` server on `0.0.0.0:4200` + `tailscale serve`, hosting `Library` for Robin-approved builds and `Em QA / Beta` for candidate playtesting).
+- `apps/portal/` & `apps/server/` — Local Tailscale Arcade Hub (Poki-style 16:9 thumbnail library dashboard + Node 24 / `node:sqlite` server on `0.0.0.0:5173` + `tailscale serve`, hosting `Library` for Robin-approved builds and `Em QA / Beta` for candidate playtesting).
 - `tooling/scaffold-game/` — Deterministic generator (`pnpm new:game <slug> --engine=phaser|three`).
 - `tooling/factory/` — Git-backed state machine, lease lock, DLQ, local atomic publisher (`publish-local.mjs`), and `run_workflow` pipeline scripts.
 
@@ -24,7 +24,7 @@ This repository is the **Galera Games** `pnpm` monorepo hosting web, mobile-firs
 
 ## Mandatory Release Gate (Robin Approval & Local-First Tailscale Deploy)
 
-- **Active Deploy Target (No Cloudflare Blocker):** Build locally and publish atomically into the local Tailscale Arcade Hub (`node tooling/factory/publish-local.mjs`) running on `vm-dev` `:4200` (`galera-games.service`). Candidate builds may be published to the isolated **preview** shelf (`publish-local.mjs preview <slug>`) for immediate phone playtesting, but **NEVER** overwrite `Library` (`/games/<slug>/`) or merge to `main` without Robin approval.
+- **Active Deploy Target (No Cloudflare Blocker):** Build locally and publish atomically into the local Tailscale Arcade Hub (`node tooling/factory/publish-local.mjs`) running on `vm-dev` `:5173` (`galera-games.service`). Candidate builds may be published to the isolated **preview** shelf (`publish-local.mjs preview <slug>`) for immediate phone playtesting, but **NEVER** overwrite `Library` (`/games/<slug>/`) or merge to `main` without Robin approval.
 - **Every game and production `Library` promotion MUST receive explicit approval from Robin (independent quality guardian, T3 thread `6583eb3b-b51c-4f1b-8e26-dfb84bf66a2c`)** before merging to `main` or publishing to `Library`.
 - Missing, rejected, expired (by changed `candidateSha` or `baseSha`), or unavailable Robin review **strictly blocks shipping**.
 - Never self-approve, never time out to pass, and never run direct `wrangler deploy` commands (Cloudflare is paused for new titles; preserve Solarpunk's existing live URLs, save keys, and `solarpunk-v*` release tag prefixes untouched).
