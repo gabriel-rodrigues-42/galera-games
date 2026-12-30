@@ -231,6 +231,67 @@ importers:
         specifier: ^5.1.2
         version: 5.1.2(@types/node@22.20.8)(vite@6.4.6(@types/node@22.20.8)(jiti@2.7.0)(lightningcss@1.33.0))
 
+  games/calcadao-combo:
+    dependencies:
+      '@galera/analytics':
+        specifier: workspace:*
+        version: link:../../packages/analytics
+      '@galera/audio':
+        specifier: workspace:*
+        version: link:../../packages/audio
+      '@galera/game-kit':
+        specifier: workspace:*
+        version: link:../../packages/game-kit
+      '@galera/input':
+        specifier: workspace:*
+        version: link:../../packages/input
+      '@galera/save':
+        specifier: workspace:*
+        version: link:../../packages/save
+      '@galera/share':
+        specifier: workspace:*
+        version: link:../../packages/share
+      '@galera/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
+      lucide-react:
+        specifier: ^0.475.0
+        version: 0.475.0(react@19.3.1)
+      phaser:
+        specifier: ^3.88.2
+        version: 3.90.0
+      react:
+        specifier: ^19.1.0
+        version: 19.3.1
+      react-dom:
+        specifier: ^19.1.0
+        version: 19.3.1(react@19.3.1)
+    devDependencies:
+      '@galera/config':
+        specifier: workspace:*
+        version: link:../../packages/config
+      '@galera/qa':
+        specifier: workspace:*
+        version: link:../../packages/qa
+      '@types/react':
+        specifier: ^19.1.0
+        version: 19.3.4
+      '@types/react-dom':
+        specifier: ^19.1.0
+        version: 19.3.0(@types/react@19.3.4)
+      '@vitejs/plugin-react':
+        specifier: ^4.4.0
+        version: 4.7.0(vite@6.4.6(@types/node@22.20.8)(jiti@2.7.0)(lightningcss@1.33.0))
+      typescript:
+        specifier: ~5.9.3
+        version: 5.9.3
+      vite:
+        specifier: ^6.4.0
+        version: 6.4.6(@types/node@22.20.8)(jiti@2.7.0)(lightningcss@1.33.0)
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@types/node@22.20.8)(vite@6.4.6(@types/node@22.20.8)(jiti@2.7.0)(lightningcss@1.33.0))
+
   games/feira-da-fruta:
     dependencies:
       '@galera/analytics':

@@ -1,0 +1,17 @@
+{
+  "slug": "calcadao-combo",
+  "generatedWith": "nano-banana",
+  "auditedContactSheet": "docs/factory-logs/calcadao-combo/assets-contact-sheet.png",
+  "assets": [
+    { "key": "portal-card", "path": "assets/portal-card.png", "width": 960, "height": 540 },
+    { "key": "icon-512", "path": "assets/icon-512.png", "width": 512, "height": 512 },
+    { "key": "bg-calcadao", "path": "assets/bg-calcadao.png", "width": 960, "height": 540 },
+    { "key": "cell-empty", "path": "assets/cell-empty.png", "width": 128, "height": 128 },
+    { "key": "tile-gold", "path": "assets/tile-gold.png", "width": 128, "height": 128 },
+    { "key": "tile-cobalt", "path": "assets/tile-cobalt.png", "width": 128, "height": 128 },
+    { "key": "tile-coral", "path": "assets/tile-coral.png", "width": 128, "height": 128 },
+    { "key": "tile-emerald", "path": "assets/tile-emerald.png", "width": 128, "height": 128 },
+    { "key": "tile-acai", "path": "assets/tile-acai.png", "width": 128, "height": 128 },
+    { "key": "tile-onda", "path": "assets/tile-onda.png", "width": 128, "height": 128 }
+  ]
+}

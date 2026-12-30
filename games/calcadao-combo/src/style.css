@@ -1,0 +1,679 @@
+:root {
+  --cc-ink: #0a1620;
+  --cc-panel: rgba(12, 26, 38, 0.88);
+  --cc-panel-strong: rgba(11, 24, 35, 0.94);
+  --cc-border: rgba(94, 234, 212, 0.34);
+  --cc-gold: #f4b41a;
+  --cc-gold-hi: #ffe066;
+  --cc-wave: #38e8ff;
+  --cc-cream: #f5ecd7;
+  --cc-muted: #a6c4d4;
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #0c2330;
+  color: var(--cc-cream);
+  font-family:
+    'Inter',
+    system-ui,
+    -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    sans-serif;
+  user-select: none;
+  touch-action: none;
+}
+
+.calcadao-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #0c2330;
+}
+
+.calcadao-canvas-host {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.calcadao-canvas-host canvas {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+}
+
+/* Top HUD Bar */
+.calcadao-hud {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  padding: max(8px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right))
+    max(8px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+  z-index: 10;
+}
+
+.calcadao-hud-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  max-width: 820px;
+  margin: 0 auto;
+}
+
+.calcadao-pill {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  background: rgba(11, 25, 37, 0.93);
+  border: 1.5px solid var(--cc-border);
+  border-radius: 14px;
+  padding: 6px 12px;
+  box-shadow: 0 6px 18px rgba(4, 12, 18, 0.45);
+}
+
+.calcadao-stat {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.05;
+}
+
+.calcadao-label {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--cc-muted);
+}
+
+.calcadao-value {
+  font-size: 19px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  color: var(--cc-gold-hi);
+}
+
+.calcadao-value-muted {
+  color: var(--cc-cream);
+  font-size: 15px;
+}
+
+.calcadao-divider {
+  width: 1px;
+  height: 24px;
+  background: rgba(245, 236, 215, 0.16);
+}
+
+.calcadao-streak-pill {
+  gap: 8px;
+  padding: 6px 11px;
+}
+
+.calcadao-streak-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.calcadao-icon-wave {
+  color: var(--cc-wave);
+  flex-shrink: 0;
+}
+
+.calcadao-streak-text {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--cc-cream);
+  white-space: nowrap;
+}
+
+.calcadao-pips {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+}
+
+.calcadao-pip {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.calcadao-pip.active {
+  background: var(--cc-gold);
+  box-shadow: 0 0 8px rgba(244, 180, 26, 0.8);
+}
+
+.calcadao-onda-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 11px;
+  font-weight: 800;
+  color: #06212c;
+  background: var(--cc-wave);
+  border-radius: 999px;
+  padding: 2px 7px;
+}
+
+.calcadao-actions {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.calcadao-btn,
+.calcadao-icon-btn {
+  appearance: none;
+  border: 1.5px solid var(--cc-border);
+  background: var(--cc-panel);
+  color: var(--cc-cream);
+  border-radius: 12px;
+  height: 38px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  font-weight: 800;
+  font-size: 12px;
+  cursor: pointer;
+  transition:
+    transform 0.12s ease,
+    background 0.15s ease,
+    border-color 0.15s ease;
+  box-shadow: 0 4px 14px rgba(4, 12, 18, 0.36);
+}
+
+.calcadao-icon-btn {
+  width: 38px;
+  padding: 0;
+}
+
+.calcadao-brisa-btn {
+  padding: 0 11px;
+  white-space: nowrap;
+}
+
+.calcadao-brisa-btn.ready {
+  background: linear-gradient(135deg, #106d85, #1ca3b8);
+  border-color: #67e8f9;
+  color: #ffffff;
+}
+
+.calcadao-brisa-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.calcadao-btn:hover:not(:disabled),
+.calcadao-icon-btn:hover {
+  transform: translateY(-1px);
+  border-color: var(--cc-gold-hi);
+}
+
+/* Overlays & Modals (Guaranteed Zero Overflow & Zero Internal Scroll) */
+.calcadao-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
+    max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  background: radial-gradient(circle at center, rgba(8, 22, 33, 0.44), rgba(5, 13, 20, 0.72));
+}
+
+.calcadao-card {
+  width: min(500px, 100%);
+  max-height: 100%;
+  background: rgba(10, 23, 34, 0.96);
+  border: 2px solid rgba(244, 180, 26, 0.8);
+  border-radius: 22px;
+  padding: 20px 22px;
+  text-align: center;
+  box-shadow: 0 20px 52px rgba(3, 10, 16, 0.76);
+  overflow: hidden;
+}
+
+.calcadao-title-card {
+  padding: 0;
+  width: min(510px, 100%);
+}
+
+.calcadao-hero-frame {
+  position: relative;
+  width: 100%;
+  height: 162px;
+  overflow: hidden;
+  border-bottom: 2px solid rgba(244, 180, 26, 0.65);
+  background: #0c2330;
+}
+
+.calcadao-hero-art {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 42%;
+  display: block;
+}
+
+.calcadao-hero-badge {
+  position: absolute;
+  top: 10px;
+  left: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10.5px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+  color: #5ef2ff;
+  background: rgba(7, 20, 30, 0.86);
+  border: 1px solid rgba(94, 242, 255, 0.45);
+  border-radius: 999px;
+  padding: 4px 10px;
+}
+
+.calcadao-title-body {
+  padding: 16px 20px 18px;
+}
+
+.calcadao-title-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.calcadao-emblem {
+  width: 56px;
+  height: 56px;
+  border-radius: 14px;
+  border: 2px solid rgba(244, 180, 26, 0.78);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+  flex-shrink: 0;
+}
+
+.calcadao-title-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  min-width: 0;
+}
+
+.calcadao-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--cc-wave);
+  background: rgba(56, 232, 255, 0.12);
+  border: 1px solid rgba(56, 232, 255, 0.35);
+  border-radius: 999px;
+  padding: 4px 12px;
+  margin-bottom: 8px;
+}
+
+.calcadao-title {
+  margin: 0;
+  font-size: clamp(24px, 4.5vw, 34px);
+  font-weight: 900;
+  line-height: 1.08;
+  letter-spacing: -0.02em;
+  color: var(--cc-cream);
+  text-shadow: 0 3px 12px rgba(0, 0, 0, 0.45);
+}
+
+.calcadao-subtitle {
+  margin: 4px 0 0;
+  font-size: 13px;
+  line-height: 1.35;
+  color: #cfe4ef;
+}
+
+.calcadao-subtitle strong {
+  color: var(--cc-gold-hi);
+}
+
+.calcadao-cta-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: center;
+}
+
+.calcadao-cta {
+  appearance: none;
+  border: none;
+  border-radius: 14px;
+  padding: 12px 16px;
+  font-size: 14.5px;
+  font-weight: 900;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  cursor: pointer;
+  flex: 1 1 160px;
+  transition:
+    transform 0.12s ease,
+    filter 0.15s ease;
+}
+
+.calcadao-cta:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.06);
+}
+
+.calcadao-cta-primary {
+  background: linear-gradient(135deg, #f4b41a, #ffcf4d);
+  color: #131c24;
+  box-shadow: 0 8px 20px rgba(244, 180, 26, 0.35);
+}
+
+.calcadao-cta-daily {
+  background: linear-gradient(135deg, #167b96, #22b2c8);
+  color: #ffffff;
+  box-shadow: 0 8px 20px rgba(34, 178, 200, 0.3);
+}
+
+.calcadao-cta-secondary {
+  background: rgba(245, 236, 215, 0.12);
+  border: 1.5px solid rgba(245, 236, 215, 0.3);
+  color: var(--cc-cream);
+}
+
+.calcadao-meta-row {
+  margin-top: 14px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--cc-muted);
+}
+
+.calcadao-modal-title {
+  margin: 0 0 6px;
+  font-size: 24px;
+  font-weight: 900;
+}
+
+.calcadao-modal-stat {
+  margin: 0 0 16px;
+  font-size: 14px;
+  color: var(--cc-muted);
+}
+
+.calcadao-gameover-score {
+  margin: 2px 0 12px;
+  font-size: clamp(38px, 8vw, 56px);
+  font-weight: 900;
+  line-height: 1;
+  color: var(--cc-gold-hi);
+  font-variant-numeric: tabular-nums;
+}
+
+.calcadao-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.calcadao-stat-box {
+  background: rgba(245, 236, 215, 0.07);
+  border: 1px solid rgba(245, 236, 215, 0.14);
+  border-radius: 12px;
+  padding: 8px 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.calcadao-stat-box strong {
+  font-size: 16px;
+  font-weight: 900;
+  color: var(--cc-cream);
+}
+
+.calcadao-share-note {
+  margin: 10px 0 0;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--cc-wave);
+}
+
+/* Elevated Desktop HUD (1440x900) */
+@media (min-width: 900px) and (min-height: 600px) {
+  .calcadao-hud {
+    padding-top: 14px;
+  }
+  .calcadao-pill {
+    padding: 8px 16px;
+    gap: 14px;
+    border-radius: 16px;
+  }
+  .calcadao-label {
+    font-size: 11px;
+  }
+  .calcadao-value {
+    font-size: 25px;
+  }
+  .calcadao-value-muted {
+    font-size: 19px;
+  }
+  .calcadao-streak-text {
+    font-size: 15px;
+  }
+  .calcadao-pip {
+    width: 9px;
+    height: 9px;
+  }
+  .calcadao-btn,
+  .calcadao-icon-btn {
+    height: 44px;
+    border-radius: 14px;
+    font-size: 14px;
+  }
+  .calcadao-icon-btn {
+    width: 44px;
+  }
+  .calcadao-brisa-btn {
+    padding: 0 15px;
+  }
+}
+
+/* Compact Mobile Portrait (390x660) — zero clipped controls! */
+@media (max-width: 480px) {
+  .calcadao-hud {
+    padding-left: max(6px, env(safe-area-inset-left));
+    padding-right: max(6px, env(safe-area-inset-right));
+  }
+  .calcadao-hud-top {
+    gap: 4px;
+  }
+  .calcadao-pill {
+    padding: 4px 7px;
+    gap: 6px;
+    border-radius: 11px;
+  }
+  .calcadao-label {
+    font-size: 9px;
+  }
+  .calcadao-value {
+    font-size: 14px;
+  }
+  .calcadao-value-muted {
+    font-size: 12px;
+  }
+  .calcadao-streak-pill {
+    padding: 4px 7px;
+    gap: 4px;
+  }
+  .calcadao-streak-text {
+    font-size: 11px;
+  }
+  .calcadao-brisa-label {
+    display: none;
+  }
+  .calcadao-actions {
+    gap: 4px;
+  }
+  .calcadao-brisa-btn {
+    padding: 0 7px;
+    font-size: 11px;
+    height: 32px;
+  }
+  .calcadao-icon-btn {
+    width: 32px;
+    height: 32px;
+  }
+  .calcadao-hero-frame {
+    height: 116px;
+  }
+  .calcadao-title-body {
+    padding: 12px 14px 14px;
+  }
+  .calcadao-title-head {
+    gap: 10px;
+    margin-bottom: 10px;
+  }
+  .calcadao-emblem {
+    width: 46px;
+    height: 46px;
+  }
+  .calcadao-title {
+    font-size: 23px;
+  }
+  .calcadao-subtitle {
+    font-size: 12px;
+  }
+  .calcadao-cta {
+    padding: 10px 12px;
+    font-size: 13.5px;
+    flex: 1 1 130px;
+  }
+  .calcadao-card:not(.calcadao-title-card) {
+    padding: 15px;
+  }
+  .calcadao-stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Compact Mobile Landscape (844x390) — Side-by-side Hero Title & Zero vertical overflow! */
+@media (max-height: 440px) {
+  .calcadao-hud {
+    padding-top: 5px;
+  }
+  .calcadao-pill {
+    padding: 4px 9px;
+    border-radius: 10px;
+  }
+  .calcadao-value {
+    font-size: 15px;
+  }
+  .calcadao-value-muted {
+    font-size: 12px;
+  }
+  .calcadao-btn,
+  .calcadao-icon-btn {
+    height: 32px;
+  }
+  .calcadao-icon-btn {
+    width: 32px;
+  }
+  .calcadao-title-card {
+    display: flex;
+    flex-direction: row;
+    align-items: stretch;
+    width: min(680px, 94vw);
+  }
+  .calcadao-hero-frame {
+    width: 240px;
+    height: auto;
+    flex-shrink: 0;
+    border-bottom: none;
+    border-right: 2px solid rgba(244, 180, 26, 0.65);
+  }
+  .calcadao-title-body {
+    flex: 1;
+    padding: 12px 16px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+  }
+  .calcadao-title-head {
+    margin-bottom: 10px;
+    gap: 10px;
+  }
+  .calcadao-emblem {
+    width: 42px;
+    height: 42px;
+  }
+  .calcadao-card:not(.calcadao-title-card) {
+    padding: 12px 18px;
+    border-radius: 18px;
+    width: min(520px, 94vw);
+  }
+  .calcadao-badge {
+    margin-bottom: 4px;
+    padding: 3px 10px;
+  }
+  .calcadao-title {
+    font-size: 24px;
+  }
+  .calcadao-subtitle {
+    margin: 3px 0 0;
+    font-size: 12px;
+  }
+  .calcadao-gameover-score {
+    font-size: 36px;
+    margin: 2px 0 8px;
+  }
+  .calcadao-stats-grid {
+    gap: 6px;
+    margin-bottom: 10px;
+  }
+  .calcadao-stat-box {
+    padding: 5px 4px;
+  }
+  .calcadao-cta {
+    padding: 9px 12px;
+    font-size: 13px;
+    flex: 1 1 120px;
+  }
+  .calcadao-meta-row {
+    margin-top: 8px;
+    font-size: 11px;
+  }
+}

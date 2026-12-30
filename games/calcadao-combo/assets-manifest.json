@@ -1,0 +1,82 @@
+{
+  "game": "calcadao-combo",
+  "title": "Calçadão Combo",
+  "artDirection": {
+    "style": "Sunlit Rio de Janeiro Copacabana architectural ceramic and pedra portuguesa stone craft, crisp 2.5D top-down beveled glazed azulejo tiles, high figure-ground contrast, Poki/itch.io flagship polish",
+    "perspective": "Top-down orthographic for board tiles and sockets; sunlit overhead terrace for backdrop; painterly 16:9 key art for portal card",
+    "palette": {
+      "oceanPrimary": "#0D5C75",
+      "oceanAccent": "#1CA3B8",
+      "limestoneCream": "#F5ECD7",
+      "basaltDark": "#1E2733",
+      "ink": "#1A1E26",
+      "tileGold": "#F4B41A",
+      "tileCobalt": "#2E74C0",
+      "tileCoral": "#E85D4A",
+      "tileEmerald": "#2A9D6F",
+      "tileAcai": "#8A4FBE"
+    }
+  },
+  "assets": [
+    {
+      "id": "portal-card",
+      "file": "public/assets/portal-card.png",
+      "targetSize": "960x540",
+      "role": "16:9 portal catalog key art"
+    },
+    {
+      "id": "icon-512",
+      "file": "public/assets/icon-512.png",
+      "targetSize": "512x512",
+      "role": "1:1 PWA and portal icon"
+    },
+    {
+      "id": "bg-calcadao",
+      "file": "public/assets/bg-calcadao.png",
+      "targetSize": "1280x720",
+      "role": "Sunlit Copacabana mosaic coastal terrace backdrop"
+    },
+    {
+      "id": "cell-empty",
+      "file": "public/assets/cell-empty.png",
+      "targetSize": "128x128",
+      "role": "Recessed basalt stone socket for 8x8 board"
+    },
+    {
+      "id": "tile-gold",
+      "file": "public/assets/tile-gold.png",
+      "targetSize": "128x128",
+      "role": "Ouro de Ipanema glazed ceramic tile"
+    },
+    {
+      "id": "tile-cobalt",
+      "file": "public/assets/tile-cobalt.png",
+      "targetSize": "128x128",
+      "role": "Azul Azulejo glazed ceramic tile"
+    },
+    {
+      "id": "tile-coral",
+      "file": "public/assets/tile-coral.png",
+      "targetSize": "128x128",
+      "role": "Coral do Arpoador glazed ceramic tile"
+    },
+    {
+      "id": "tile-emerald",
+      "file": "public/assets/tile-emerald.png",
+      "targetSize": "128x128",
+      "role": "Verde Tijuca glazed ceramic tile"
+    },
+    {
+      "id": "tile-acai",
+      "file": "public/assets/tile-acai.png",
+      "targetSize": "128x128",
+      "role": "Roxo Açaí glazed ceramic tile"
+    },
+    {
+      "id": "tile-onda",
+      "file": "public/assets/tile-onda.png",
+      "targetSize": "128x128",
+      "role": "Pedra Onda Copacabana wave special mosaic tile"
+    }
+  ]
+}

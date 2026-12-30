@@ -1,0 +1,15 @@
+{
+  "slug": "calcadao-combo",
+  "title": "Calçadão Combo",
+  "tagline": "Encaixe pedras portuguesas no mosaico de Copacabana! Feche linhas, dispare a Onda Perfeita e bata o Calçadão do Dia.",
+  "engine": "phaser",
+  "genre": "Grid Block-Placement Puzzle",
+  "version": "0.1.0",
+  "thumbnailUrl": "assets/portal-card.png",
+  "iconUrl": "assets/icon-512.png",
+  "accentColor": "#1ca3b8",
+  "supportsDaily": true,
+  "supportsTouch": true,
+  "supportsGamepad": true,
+  "featured": true
+}
