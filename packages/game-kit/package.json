@@ -16,11 +16,13 @@
     "react": ">=19.0.0"
   },
   "scripts": {
+    "dev": "tsc -p tsconfig.json --watch",
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "lint": "eslint -c ../../eslint.config.mjs src",
     "format:check": "prettier --config ../../.prettierrc.json --check src",
-    "test": "vitest run src"
+    "test": "vitest run src",
+    "smoke": "node --input-type=module -e \"import { GameShell, registerGaleraQA } from '@galera/game-kit'\""
   },
   "devDependencies": {
     "@galera/config": "workspace:*"

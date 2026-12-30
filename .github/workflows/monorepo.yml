@@ -49,13 +49,14 @@ jobs:
         run: pnpm run check:contracts
       - name: Run factory state-machine & release-gate tests
         run: pnpm run factory:test
-      - name: Build, lint, format, typecheck & test shared packages
+      - name: Build, lint, format, typecheck, test and smoke-test shared packages
         run: |
-          pnpm --filter './packages/*' --filter '!@galera/config' run build
-          pnpm --filter './packages/*' --filter '!@galera/config' run format:check
-          pnpm --filter './packages/*' --filter '!@galera/config' run lint
-          pnpm --filter './packages/*' --filter '!@galera/config' run typecheck
-          pnpm --filter './packages/*' --filter '!@galera/config' run test
+          pnpm --filter './packages/*' run build
+          pnpm --filter './packages/*' run format:check
+          pnpm --filter './packages/*' run lint
+          pnpm --filter './packages/*' run typecheck
+          pnpm --filter './packages/*' run test
+          pnpm --filter './packages/*' run smoke
       - name: Build, lint, format, typecheck, test & smoke apps (@galera/server + @galera/portal)
         run: |
           pnpm exec playwright install --with-deps chromium --only-shell

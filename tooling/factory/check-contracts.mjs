@@ -1,43 +1,42 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 
-const ROOT = path.resolve(import.meta.dirname, '../..');
+const REQUIRED_SCRIPTS = ['dev', 'build', 'typecheck', 'lint', 'format:check', 'test', 'smoke'];
 
-const REQUIRED_GAME_SCRIPTS = ['dev', 'build', 'typecheck', 'lint', 'format:check', 'test', 'smoke'];
-const REQUIRED_PACKAGE_SCRIPTS = ['build', 'typecheck', 'lint', 'format:check', 'test'];
-
-const failures = [];
-
-function checkDir(parentRel, requiredScripts, skipNames = new Set()) {
-  const parent = path.join(ROOT, parentRel);
-  if (!fs.existsSync(parent)) return;
-  for (const entry of fs.readdirSync(parent, { withFileTypes: true })) {
-    if (!entry.isDirectory()) continue;
-    const pkgPath = path.join(parent, entry.name, 'package.json');
-    if (!fs.existsSync(pkgPath)) {
-      failures.push(`${parentRel}/${entry.name}: missing package.json`);
-      continue;
-    }
-    const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
-    if (skipNames.has(pkg.name)) continue;
-    const scripts = pkg.scripts ?? {};
-    for (const s of requiredScripts) {
-      if (typeof scripts[s] !== 'string' || !scripts[s].trim()) {
-        failures.push(`${parentRel}/${entry.name} (${pkg.name}): missing mandatory script "${s}"`);
+export function checkContracts(root) {
+  const failures = [];
+  for (const parent of ['games', 'apps', 'packages']) {
+    const dir = path.join(root, parent);
+    if (!fs.existsSync(dir)) continue;
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      const workspace = parent + '/' + entry.name;
+      const manifest = path.join(root, workspace, 'package.json');
+      if (!fs.existsSync(manifest)) {
+        failures.push(workspace + ': missing package.json');
+        continue;
+      }
+      const { name, scripts } = JSON.parse(fs.readFileSync(manifest, 'utf8'));
+      for (const script of REQUIRED_SCRIPTS) {
+        const command = scripts?.[script];
+        if (typeof command !== 'string' || !command.trim()) {
+          failures.push(`${workspace} (${name}): missing mandatory script "${script}"`);
+        }
       }
     }
   }
+  return failures;
 }
 
-checkDir('games', REQUIRED_GAME_SCRIPTS);
-checkDir('apps', REQUIRED_GAME_SCRIPTS);
-checkDir('packages', REQUIRED_PACKAGE_SCRIPTS, new Set(['@galera/config']));
-
-if (failures.length > 0) {
-  console.error('Monorepo script contract check FAILED:');
-  for (const f of failures) console.error(`  - ${f}`);
-  process.exit(1);
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const failures = checkContracts(path.resolve(import.meta.dirname, '../..'));
+  if (failures.length) {
+    console.error('Monorepo script contract check FAILED:');
+    for (const failure of failures) console.error('  - ' + failure);
+    process.exitCode = 1;
+  } else {
+    console.log('All monorepo workspace script contracts verified.');
+  }
 }
-
-console.log('All monorepo workspace script contracts verified.');

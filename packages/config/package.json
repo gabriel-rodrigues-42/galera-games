@@ -8,5 +8,14 @@
     "./tsconfig.react.json": "./tsconfig.react.json",
     "./eslint": "./eslint.base.mjs",
     "./prettier": "./prettier.config.mjs"
+  },
+  "scripts": {
+    "dev": "node --test --watch config.test.mjs",
+    "build": "node --check eslint.base.mjs && node --check prettier.config.mjs && node --run typecheck",
+    "typecheck": "tsc --noEmit --allowJs --checkJs --skipLibCheck --target es2023 --module nodenext eslint.base.mjs prettier.config.mjs",
+    "lint": "eslint -c ../../eslint.config.mjs .",
+    "format:check": "prettier --config ../../.prettierrc.json --check \"*.mjs\" \"*.json\"",
+    "test": "node --test config.test.mjs",
+    "smoke": "node smoke.mjs"
   }
 }

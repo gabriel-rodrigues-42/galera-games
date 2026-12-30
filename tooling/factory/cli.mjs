@@ -285,18 +285,23 @@ export function verifyRobinPromotion({
       if (parsed.baseSha !== baseLower) {
         errors.push(`Robin approval baseSha (${parsed.baseSha}) does not match "${baseLower}"`);
       }
-      if (robinPublicKeyPem) {
+      // Apply the same signature policy to the CLI and recordShipped. An unusable
+      // configured key must block publication, even if a caller supplies another key.
+      const keyPath = process.env.GALERA_ROBIN_PUBKEY_PATH;
+      if (keyPath !== undefined || robinPublicKeyPem !== undefined) {
         const sig = String(latest.signatureBase64 || '');
-        if (!sig) {
-          errors.push('Cryptographic Robin signature required by policy but missing');
-        } else {
-          const ok = crypto.verify(
-            null,
-            Buffer.from(String(latest.text || ''), 'utf8'),
-            robinPublicKeyPem,
-            Buffer.from(sig, 'base64'),
-          );
-          if (!ok) errors.push('Cryptographic Robin signature verification failed');
+        try {
+          const pem = keyPath === undefined ? robinPublicKeyPem : fs.readFileSync(keyPath, 'utf8');
+          const key = crypto.createPublicKey(pem);
+          if (key.asymmetricKeyType !== 'ed25519') {
+            errors.push('Expected an Ed25519 Robin approval key');
+          } else if (!sig) {
+            errors.push('Cryptographic Robin signature required by policy but missing');
+          } else if (!crypto.verify(null, Buffer.from(latest.text, 'utf8'), key, Buffer.from(sig, 'base64'))) {
+            errors.push('Cryptographic Robin signature verification failed');
+          }
+        } catch {
+          errors.push('Unable to load the Robin public key or verify the approval signature');
         }
       }
     }
@@ -479,8 +484,6 @@ function runCli() {
   if (cmd === 'promote-check') {
     const readPath = String(flags['robin-thread-read'] || '');
     const robinThreadRead = readPath ? readJsonSafe(readPath, null) : null;
-    const pubKeyPath = process.env.GALERA_ROBIN_PUBKEY_PATH;
-    const robinPublicKeyPem = pubKeyPath && fs.existsSync(pubKeyPath) ? fs.readFileSync(pubKeyPath, 'utf8') : undefined;
     const repoDir = typeof flags['repo-dir'] === 'string' ? path.resolve(flags['repo-dir']) : ROOT;
 
     const res = verifyRobinPromotion({
@@ -492,7 +495,6 @@ function runCli() {
       liveOriginMainSha: gitRevParse('origin/main', repoDir),
       liveHeadSha: gitRevParse('HEAD', repoDir),
       robinThreadRead,
-      robinPublicKeyPem,
     });
     console.log(JSON.stringify(res, null, 2));
     if (!res.allowed) process.exit(5);

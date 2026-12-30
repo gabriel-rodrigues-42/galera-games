@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { checkContracts } from './check-contracts.mjs';
 import {
   ROBIN_THREAD_ID,
   acquireLock,
@@ -59,8 +60,20 @@ test('atomic lease lock enforces owner tokens, TTL expiry, and heartbeat validat
   assert.equal(acquireLock(dir, 'owner-D', 60, t0 + 120_000).acquired, true);
 });
 
-test('Robin promotion gate enforces requestId nonce, itemId, exact structured verdict, senderThreadId, and live git SHAs', () => {
+function makeReviewFixture(t) {
   const dir = makeTempRuntime();
+  const original = process.env.GALERA_ROBIN_PUBKEY_PATH;
+  delete process.env.GALERA_ROBIN_PUBKEY_PATH;
+  t.after(() => {
+    if (original === undefined) delete process.env.GALERA_ROBIN_PUBKEY_PATH;
+    else process.env.GALERA_ROBIN_PUBKEY_PATH = original;
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  return dir;
+}
+
+test('Robin promotion gate enforces requestId nonce, itemId, exact structured verdict, senderThreadId, and live git SHAs', (t) => {
+  const dir = makeReviewFixture(t);
   const cand = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
   const base = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
 
@@ -212,6 +225,47 @@ test('Robin promotion gate enforces requestId nonce, itemId, exact structured ve
   assert.equal(shipped.shippedRequestId, reqId);
 });
 
+test('a configured Robin key cannot silently fall back to unsigned promotion', (t) => {
+  const dir = makeReviewFixture(t);
+  const itemId = 'pilot-01';
+  const candidateSha = 'a'.repeat(40);
+  const baseSha = 'b'.repeat(40);
+  const { robinRequest } = requestRobinReview(dir, itemId, {
+    candidateSha,
+    baseSha,
+    branch: 'feat/pilot-01',
+    evidencePath: 'evidence',
+  });
+  const text = makeApprovalText({ itemId, requestId: robinRequest.requestId, candidateSha, baseSha });
+  const item = { createdBy: 'agent', senderThreadId: ROBIN_THREAD_ID, messageId: 'm1', position: 1, text };
+  const verify = () =>
+    verifyRobinPromotion({
+      runtimeDir: dir,
+      itemId,
+      candidateSha,
+      baseSha,
+      stage: 'pre-merge',
+      liveOriginMainSha: baseSha,
+      liveHeadSha: candidateSha,
+      robinThreadRead: { provenance: 't3_thread_read', items: [item] },
+    });
+
+  const file = path.join(dir, 'robin.pem');
+  for (const value of ['', file]) {
+    process.env.GALERA_ROBIN_PUBKEY_PATH = value;
+    assert.equal(verify().allowed, false);
+  }
+  for (const value of ['   ', 'invalid']) {
+    fs.writeFileSync(file, value);
+    assert.equal(verify().allowed, false);
+  }
+  const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519');
+  fs.writeFileSync(file, publicKey.export({ type: 'spki', format: 'pem' }));
+  assert.equal(verify().allowed, false);
+  item.signatureBase64 = crypto.sign(null, Buffer.from(text), privateKey).toString('base64');
+  assert.equal(verify().allowed, true);
+});
+
 test('circuit breakers quarantine on 5th failed polish cycle or 3rd infra failure', () => {
   const dir1 = makeTempRuntime();
   let item = loadState(dir1).items[0];
@@ -276,4 +330,37 @@ test('publish-local validates slugs, handles broken symlinks via lstatSync, and 
   assert.throws(() => atomicSwap(path.join(tmp, 'pub/games/bad-game'), badDist, 'r1'), /symlink/i);
 
   fs.rmSync(tmp, { recursive: true, force: true });
+});
+
+test('games, apps, runtime packages and shared config require the same seven nonempty scripts', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'galera-contracts-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const scripts = {
+    dev: 'watch',
+    build: 'build',
+    typecheck: 'tsc',
+    lint: 'lint',
+    'format:check': 'fmt',
+    test: 'test',
+    smoke: 'smoke',
+  };
+  const write = (dir, overrides = {}) => {
+    fs.mkdirSync(path.join(root, dir), { recursive: true });
+    const name = '@galera/' + path.basename(dir);
+    fs.writeFileSync(
+      path.join(root, dir, 'package.json'),
+      JSON.stringify({ name, scripts: { ...scripts, ...overrides } }),
+    );
+  };
+  write('games/pilot', { smoke: ' ' });
+  write('apps/portal', { dev: '' });
+  write('packages/input', { dev: undefined, smoke: undefined });
+  write('packages/config', { typecheck: null });
+  const errors = checkContracts(root);
+  assert.equal(errors.length, 5);
+  assert.ok(errors.some((e) => e.includes('games/pilot') && e.includes('"smoke"')));
+  assert.ok(errors.some((e) => e.includes('apps/portal') && e.includes('"dev"')));
+  assert.ok(errors.some((e) => e.includes('packages/config') && e.includes('"typecheck"')));
+  for (const dir of ['games/pilot', 'apps/portal', 'packages/input', 'packages/config']) write(dir);
+  assert.deepEqual(checkContracts(root), []);
 });
