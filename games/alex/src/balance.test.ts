@@ -77,7 +77,10 @@ describe('combat balance', () => {
             [-1, -1],
           ];
           const safe = candidates.find(([cx, cz]) => {
-            const p = { x: Math.max(-7.5, Math.min(7.5, g.pos.x + cx * 2.5)), z: Math.max(-5.5, Math.min(5.5, g.pos.z + cz * 2.5)) };
+            const p = {
+              x: Math.max(-7.5, Math.min(7.5, g.pos.x + cx * 2.5)),
+              z: Math.max(-5.5, Math.min(5.5, g.pos.z + cz * 2.5)),
+            };
             return !g.danger.some((z) => inside(p, z));
           });
           if (safe) [dx, dz] = safe;

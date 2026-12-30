@@ -33,7 +33,11 @@ interface RigContext {
   disposables: Array<{ dispose: () => void }>;
   flashMats: THREE.MeshStandardMaterial[];
   telegraphMats: THREE.MeshStandardMaterial[];
-  mat: (params: THREE.MeshStandardMaterialParameters, flash?: boolean, telegraph?: boolean) => THREE.MeshStandardMaterial;
+  mat: (
+    params: THREE.MeshStandardMaterialParameters,
+    flash?: boolean,
+    telegraph?: boolean,
+  ) => THREE.MeshStandardMaterial;
   trackGeo: <T extends THREE.BufferGeometry>(geo: T) => T;
 }
 
@@ -184,7 +188,11 @@ function buildPaperMinion(chapter: number): FoeRig {
 
   const paperMat = ctx.mat({ map: paperTex, roughness: 0.85, metalness: 0.02 });
   const creamMat = ctx.mat({ color: '#ede3c6', roughness: 0.88 });
-  const sealMat = ctx.mat({ color: '#c81d25', roughness: 0.35, metalness: 0.1, emissive: '#380508', emissiveIntensity: 0.2 }, true, true);
+  const sealMat = ctx.mat(
+    { color: '#c81d25', roughness: 0.35, metalness: 0.1, emissive: '#380508', emissiveIntensity: 0.2 },
+    true,
+    true,
+  );
   const darkMat = ctx.mat({ color: '#17191d', roughness: 0.45 });
   const whiteMat = ctx.mat({ color: '#ffffff', roughness: 0.3 });
 
@@ -294,9 +302,23 @@ function buildStampMinion(chapter: number): FoeRig {
 
   const woodMat = ctx.mat({ color: '#7a3b1e', roughness: 0.46, metalness: 0.06 });
   const darkWoodMat = ctx.mat({ color: '#4d2311', roughness: 0.52, metalness: 0.06 });
-  const brassMat = ctx.mat({ color: '#e8bd52', emissive: '#362506', emissiveIntensity: 0.16, roughness: 0.28, metalness: 0.46 });
-  const inkPadMat = ctx.mat({ color: '#a81324', roughness: 0.55, emissive: '#45050d', emissiveIntensity: 0.28 }, true, true);
-  const eyeGlowMat = ctx.mat({ color: accent, emissive: accent, emissiveIntensity: 0.8, roughness: 0.2 }, true, true);
+  const brassMat = ctx.mat({
+    color: '#e8bd52',
+    emissive: '#362506',
+    emissiveIntensity: 0.16,
+    roughness: 0.28,
+    metalness: 0.46,
+  });
+  const inkPadMat = ctx.mat(
+    { color: '#a81324', roughness: 0.55, emissive: '#45050d', emissiveIntensity: 0.28 },
+    true,
+    true,
+  );
+  const eyeGlowMat = ctx.mat(
+    { color: accent, emissive: accent, emissiveIntensity: 0.8, roughness: 0.2 },
+    true,
+    true,
+  );
   const darkMat = ctx.mat({ color: '#17191f', roughness: 0.4 });
 
   // Heavy crimson rubber ink-pad sole at y = 0..0.11
@@ -415,9 +437,21 @@ function buildBotMinion(chapter: number): FoeRig {
   });
 
   const chassisMat = ctx.mat({ color: '#222836', roughness: 0.3, metalness: 0.58 });
-  const screenMat = ctx.mat({ map: screenTex, emissive: '#1e293b', emissiveIntensity: 0.65, roughness: 0.18 }, true, true);
-  const accentGlowMat = ctx.mat({ color: accent, emissive: accent, emissiveIntensity: 0.9, roughness: 0.25 }, true, true);
-  const alertMat = ctx.mat({ color: '#ef4444', emissive: '#ef4444', emissiveIntensity: 0.85, roughness: 0.25 }, false, true);
+  const screenMat = ctx.mat(
+    { map: screenTex, emissive: '#1e293b', emissiveIntensity: 0.65, roughness: 0.18 },
+    true,
+    true,
+  );
+  const accentGlowMat = ctx.mat(
+    { color: accent, emissive: accent, emissiveIntensity: 0.9, roughness: 0.25 },
+    true,
+    true,
+  );
+  const alertMat = ctx.mat(
+    { color: '#ef4444', emissive: '#ef4444', emissiveIntensity: 0.85, roughness: 0.25 },
+    false,
+    true,
+  );
 
   // Subtle holographic hover shadow/thruster ring at y = 0.03
   const groundRingGeo = ctx.trackGeo(new THREE.RingGeometry(0.26, 0.36, 20));
@@ -547,10 +581,20 @@ function buildBoss1ViaductKing(): FoeRig {
   const hazardMat = ctx.mat({ map: hazardTex, roughness: 0.58 });
   const roadMat = ctx.mat({ map: roadTex, roughness: 0.85 });
   const rustMat = ctx.mat({ color: '#7c3a1d', roughness: 0.72, metalness: 0.55 });
-  const goldMat = ctx.mat({ color: '#f7c948', emissive: '#3d2905', emissiveIntensity: 0.2, roughness: 0.24, metalness: 0.48 });
+  const goldMat = ctx.mat({
+    color: '#f7c948',
+    emissive: '#3d2905',
+    emissiveIntensity: 0.2,
+    roughness: 0.24,
+    metalness: 0.48,
+  });
   const coneMat = ctx.mat({ color: '#f97316', roughness: 0.36 });
   const whiteMat = ctx.mat({ color: '#f8fafc', roughness: 0.4 });
-  const beaconMat = ctx.mat({ color: '#ff8800', emissive: '#ff6a00', emissiveIntensity: 1.15, roughness: 0.2 }, true, true);
+  const beaconMat = ctx.mat(
+    { color: '#ff8800', emissive: '#ff6a00', emissiveIntensity: 1.15, roughness: 0.2 },
+    true,
+    true,
+  );
   const contractMat = ctx.mat({ map: contractTex, roughness: 0.8, side: THREE.DoubleSide });
 
   // Heavy concrete pier feet with hazard stripes (y = 0..0.48)
@@ -706,12 +750,37 @@ function buildBoss2NotaryBureaucracy(): FoeRig {
   const ledgerMatBurgundy = ctx.mat({ color: '#6b1426', roughness: 0.72 });
   const ledgerMatNavy = ctx.mat({ color: '#1d2d50', roughness: 0.72 });
   const pagesMat = ctx.mat({ color: '#f2e8cf', roughness: 0.88 });
-  const brassMat = ctx.mat({ color: '#ebc152', emissive: '#362505', emissiveIntensity: 0.16, roughness: 0.26, metalness: 0.48 });
-  const redTapeMat = ctx.mat({ color: '#dc2626', roughness: 0.42, emissive: '#450508', emissiveIntensity: 0.25 }, true, true);
-  const visorMat = ctx.mat({ color: '#10b981', emissive: '#059669', emissiveIntensity: 0.55, roughness: 0.2, transparent: true, opacity: 0.86 }, false, true);
+  const brassMat = ctx.mat({
+    color: '#ebc152',
+    emissive: '#362505',
+    emissiveIntensity: 0.16,
+    roughness: 0.26,
+    metalness: 0.48,
+  });
+  const redTapeMat = ctx.mat(
+    { color: '#dc2626', roughness: 0.42, emissive: '#450508', emissiveIntensity: 0.25 },
+    true,
+    true,
+  );
+  const visorMat = ctx.mat(
+    {
+      color: '#10b981',
+      emissive: '#059669',
+      emissiveIntensity: 0.55,
+      roughness: 0.2,
+      transparent: true,
+      opacity: 0.86,
+    },
+    false,
+    true,
+  );
   const woodMat = ctx.mat({ color: '#6b3218', roughness: 0.45 });
   const cabinetMat = ctx.mat({ color: '#475569', roughness: 0.5, metalness: 0.4 });
-  const eyeMat = ctx.mat({ color: '#fef08a', emissive: '#facc15', emissiveIntensity: 1.0, roughness: 0.2 }, true, true);
+  const eyeMat = ctx.mat(
+    { color: '#fef08a', emissive: '#facc15', emissiveIntensity: 1.0, roughness: 0.2 },
+    true,
+    true,
+  );
 
   // Heavy filing-cabinet feet at y = 0..0.48
   const cabGeo = ctx.trackGeo(new THREE.BoxGeometry(0.58, 0.46, 0.76));
@@ -798,7 +867,9 @@ function buildBoss2NotaryBureaucracy(): FoeRig {
   head.add(headMesh);
 
   // Green translucent banker's eyeshade visor
-  const visorGeo = ctx.trackGeo(new THREE.CylinderGeometry(0.58, 0.64, 0.08, 16, 1, false, -Math.PI * 0.42, Math.PI * 0.84));
+  const visorGeo = ctx.trackGeo(
+    new THREE.CylinderGeometry(0.58, 0.64, 0.08, 16, 1, false, -Math.PI * 0.42, Math.PI * 0.84),
+  );
   const visor = new THREE.Mesh(visorGeo, visorMat);
   visor.position.set(0, 0.56, 0.18);
   visor.rotation.x = 0.24;
@@ -885,15 +956,35 @@ function buildBoss3FloodingPromises(): FoeRig {
     c.fillText('OBRA ENTREGUE', w / 2, 92);
   });
 
-  const waterMat = ctx.mat({ color: '#0e7490', roughness: 0.22, metalness: 0.18, transparent: true, opacity: 0.88 });
-  const foamMat = ctx.mat({ color: '#67e8f9', emissive: '#06b6d4', emissiveIntensity: 0.45, roughness: 0.25 }, true, true);
+  const waterMat = ctx.mat({
+    color: '#0e7490',
+    roughness: 0.22,
+    metalness: 0.18,
+    transparent: true,
+    opacity: 0.88,
+  });
+  const foamMat = ctx.mat(
+    { color: '#67e8f9', emissive: '#06b6d4', emissiveIntensity: 0.45, roughness: 0.25 },
+    true,
+    true,
+  );
   const pipeMat = ctx.mat({ color: '#64748b', roughness: 0.76, metalness: 0.25 });
   const ironMat = ctx.mat({ color: '#27272a', roughness: 0.62, metalness: 0.72 });
   const bannerMat = ctx.mat({ map: bannerTex, roughness: 0.7 });
   const cloudMat = ctx.mat({ color: '#334155', roughness: 0.92 });
-  const brassMat = ctx.mat({ color: '#f2c444', emissive: '#382605', emissiveIntensity: 0.18, roughness: 0.26, metalness: 0.46 });
+  const brassMat = ctx.mat({
+    color: '#f2c444',
+    emissive: '#382605',
+    emissiveIntensity: 0.18,
+    roughness: 0.26,
+    metalness: 0.46,
+  });
   const umbrellaMat = ctx.mat({ color: '#ef4444', roughness: 0.48, side: THREE.DoubleSide });
-  const boltMat = ctx.mat({ color: '#fde047', emissive: '#facc15', emissiveIntensity: 1.2, roughness: 0.2 }, true, true);
+  const boltMat = ctx.mat(
+    { color: '#fde047', emissive: '#facc15', emissiveIntensity: 1.2, roughness: 0.2 },
+    true,
+    true,
+  );
 
   // Swirling storm-drain vortex base (y = 0..0.34)
   const vortex = new THREE.Group();
@@ -936,7 +1027,9 @@ function buildBoss3FloodingPromises(): FoeRig {
     torso.add(r);
   }
 
-  const bannerGeo = ctx.trackGeo(new THREE.CylinderGeometry(0.77, 0.77, 0.44, 18, 1, true, -Math.PI * 0.45, Math.PI * 0.9));
+  const bannerGeo = ctx.trackGeo(
+    new THREE.CylinderGeometry(0.77, 0.77, 0.44, 18, 1, true, -Math.PI * 0.45, Math.PI * 0.9),
+  );
   const banner = new THREE.Mesh(bannerGeo, bannerMat);
   banner.position.y = 0.78;
   torso.add(banner);
@@ -999,7 +1092,9 @@ function buildBoss3FloodingPromises(): FoeRig {
   // Inside-out broken campaign umbrella crown (y = 2.48..3.02)
   const umbrella = new THREE.Group();
   umbrella.position.set(0, 0.78, -0.04);
-  const pole = addCast(new THREE.Mesh(ctx.trackGeo(new THREE.CylinderGeometry(0.03, 0.03, 0.52, 8)), ironMat));
+  const pole = addCast(
+    new THREE.Mesh(ctx.trackGeo(new THREE.CylinderGeometry(0.03, 0.03, 0.52, 8)), ironMat),
+  );
   pole.position.y = 0.24;
   umbrella.add(pole);
   // Inverted cone canopy (blown inside-out by the storm!)
@@ -1129,11 +1224,33 @@ function buildBoss4InfluencerAlgorithm(): FoeRig {
 
   const obsidianMat = ctx.mat({ color: '#1a1f2e', roughness: 0.28, metalness: 0.42 });
   const chromeMat = ctx.mat({ color: '#dce4ee', roughness: 0.22, metalness: 0.48 });
-  const screenMat = ctx.mat({ map: feedTex, emissive: '#2e1065', emissiveIntensity: 0.65, roughness: 0.14 }, true, true);
-  const ringLightMat = ctx.mat({ color: '#fdf4ff', emissive: '#e879f9', emissiveIntensity: 1.25, roughness: 0.15 }, true, true);
-  const goldMat = ctx.mat({ color: '#f8cb4c', emissive: '#3d2a06', emissiveIntensity: 0.22, roughness: 0.22, metalness: 0.48 });
-  const neonPinkMat = ctx.mat({ color: '#ec4899', emissive: '#ec4899', emissiveIntensity: 1.0, roughness: 0.2 }, false, true);
-  const neonCyanMat = ctx.mat({ color: '#22d3ee', emissive: '#22d3ee', emissiveIntensity: 0.95, roughness: 0.2 }, false, true);
+  const screenMat = ctx.mat(
+    { map: feedTex, emissive: '#2e1065', emissiveIntensity: 0.65, roughness: 0.14 },
+    true,
+    true,
+  );
+  const ringLightMat = ctx.mat(
+    { color: '#fdf4ff', emissive: '#e879f9', emissiveIntensity: 1.25, roughness: 0.15 },
+    true,
+    true,
+  );
+  const goldMat = ctx.mat({
+    color: '#f8cb4c',
+    emissive: '#3d2a06',
+    emissiveIntensity: 0.22,
+    roughness: 0.22,
+    metalness: 0.48,
+  });
+  const neonPinkMat = ctx.mat(
+    { color: '#ec4899', emissive: '#ec4899', emissiveIntensity: 1.0, roughness: 0.2 },
+    false,
+    true,
+  );
+  const neonCyanMat = ctx.mat(
+    { color: '#22d3ee', emissive: '#22d3ee', emissiveIntensity: 0.95, roughness: 0.2 },
+    false,
+    true,
+  );
 
   // Sleek tripod stand claw base (y = 0..0.54)
   const legGeo = ctx.trackGeo(new THREE.CylinderGeometry(0.06, 0.08, 0.64, 8));
@@ -1178,7 +1295,9 @@ function buildBoss4InfluencerAlgorithm(): FoeRig {
     new THREE.Vector3(0.34, 0.72, 0.24),
     new THREE.Vector3(0.56, 1.05, 0.2),
   ];
-  const chainGeo = ctx.trackGeo(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(chainPts), 16, 0.048, 8, false));
+  const chainGeo = ctx.trackGeo(
+    new THREE.TubeGeometry(new THREE.CatmullRomCurve3(chainPts), 16, 0.048, 8, false),
+  );
   monolith.add(addCast(new THREE.Mesh(chainGeo, goldMat)));
 
   const medallionGeo = ctx.trackGeo(new THREE.CylinderGeometry(0.18, 0.18, 0.06, 14));
@@ -1270,10 +1389,24 @@ function buildBoss5Factory6x1(): FoeRig {
   const ironMat = ctx.mat({ color: '#333a42', roughness: 0.56, metalness: 0.68 });
   const darkIronMat = ctx.mat({ color: '#1f242a', roughness: 0.62, metalness: 0.62 });
   const brickMat = ctx.mat({ color: '#9a3412', roughness: 0.85 });
-  const brassMat = ctx.mat({ color: '#ebb94c', emissive: '#382506', emissiveIntensity: 0.16, roughness: 0.28, metalness: 0.46 });
+  const brassMat = ctx.mat({
+    color: '#ebb94c',
+    emissive: '#382506',
+    emissiveIntensity: 0.16,
+    roughness: 0.28,
+    metalness: 0.46,
+  });
   const clockFaceMat = ctx.mat({ map: clockTex, roughness: 0.32 });
-  const furnaceMat = ctx.mat({ color: '#f97316', emissive: '#ea580c', emissiveIntensity: 1.25, roughness: 0.25 }, true, true);
-  const smokeMat = ctx.mat({ color: '#94a3b8', roughness: 0.95, transparent: true, opacity: 0.78 }, false, false);
+  const furnaceMat = ctx.mat(
+    { color: '#f97316', emissive: '#ea580c', emissiveIntensity: 1.25, roughness: 0.25 },
+    true,
+    true,
+  );
+  const smokeMat = ctx.mat(
+    { color: '#94a3b8', roughness: 0.95, transparent: true, opacity: 0.78 },
+    false,
+    false,
+  );
   const tieMat = ctx.mat({ color: '#991b1b', roughness: 0.45, metalness: 0.25 });
 
   // Heavy conveyor-tread industrial feet (y = 0..0.42)
@@ -1393,13 +1526,17 @@ function buildBoss5Factory6x1(): FoeRig {
   head.add(slot);
 
   // Corporate Top-Hat
-  const hatBrim = addCast(new THREE.Mesh(ctx.trackGeo(new THREE.CylinderGeometry(0.56, 0.56, 0.06, 16)), darkIronMat));
+  const hatBrim = addCast(
+    new THREE.Mesh(ctx.trackGeo(new THREE.CylinderGeometry(0.56, 0.56, 0.06, 16)), darkIronMat),
+  );
   hatBrim.position.y = 0.58;
   head.add(hatBrim);
   const hatBand = new THREE.Mesh(ctx.trackGeo(new THREE.CylinderGeometry(0.39, 0.39, 0.1, 16)), tieMat);
   hatBand.position.y = 0.65;
   head.add(hatBand);
-  const hatCrown = addCast(new THREE.Mesh(ctx.trackGeo(new THREE.CylinderGeometry(0.42, 0.36, 0.48, 16)), darkIronMat));
+  const hatCrown = addCast(
+    new THREE.Mesh(ctx.trackGeo(new THREE.CylinderGeometry(0.42, 0.36, 0.48, 16)), darkIronMat),
+  );
   hatCrown.position.y = 0.9;
   head.add(hatCrown);
 
@@ -1443,9 +1580,23 @@ function buildBoss6BrasiliaTimeLoop(): FoeRig {
 
   const marbleMat = ctx.mat({ color: '#eef2f6', roughness: 0.42, metalness: 0.08 });
   const warmMarbleMat = ctx.mat({ color: '#d8e0e8', roughness: 0.5, metalness: 0.1 });
-  const goldMat = ctx.mat({ color: '#f7c948', emissive: '#3d2a06', emissiveIntensity: 0.22, roughness: 0.22, metalness: 0.48 });
-  const chronoGlowMat = ctx.mat({ color: '#fde047', emissive: '#eab308', emissiveIntensity: 1.15, roughness: 0.18 }, true, true);
-  const emeraldGlowMat = ctx.mat({ color: '#34d399', emissive: '#10b981', emissiveIntensity: 1.0, roughness: 0.2 }, true, true);
+  const goldMat = ctx.mat({
+    color: '#f7c948',
+    emissive: '#3d2a06',
+    emissiveIntensity: 0.22,
+    roughness: 0.22,
+    metalness: 0.48,
+  });
+  const chronoGlowMat = ctx.mat(
+    { color: '#fde047', emissive: '#eab308', emissiveIntensity: 1.15, roughness: 0.18 },
+    true,
+    true,
+  );
+  const emeraldGlowMat = ctx.mat(
+    { color: '#34d399', emissive: '#10b981', emissiveIntensity: 1.0, roughness: 0.2 },
+    true,
+    true,
+  );
   const sashMat = ctx.mat({ map: sashTex, roughness: 0.55 });
   const voidMat = ctx.mat({ color: '#0f172a', roughness: 0.3, metalness: 0.5 });
 
@@ -1515,7 +1666,9 @@ function buildBoss6BrasiliaTimeLoop(): FoeRig {
   // Left shoulder: Câmara upturned saucer bowl; Right shoulder: Senado convex dome!
   const saucerGroup = new THREE.Group();
   saucerGroup.position.set(-1.02, 1.38, 0.04);
-  const saucerGeo = ctx.trackGeo(new THREE.SphereGeometry(0.46, 16, 10, 0, Math.PI * 2, Math.PI * 0.55, Math.PI * 0.45));
+  const saucerGeo = ctx.trackGeo(
+    new THREE.SphereGeometry(0.46, 16, 10, 0, Math.PI * 2, Math.PI * 0.55, Math.PI * 0.45),
+  );
   const saucer = addCast(new THREE.Mesh(saucerGeo, marbleMat));
   saucer.position.y = 0.18;
   const saucerRim = new THREE.Mesh(ctx.trackGeo(new THREE.TorusGeometry(0.45, 0.03, 6, 18)), goldMat);

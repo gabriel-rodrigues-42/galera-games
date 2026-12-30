@@ -2,8 +2,8 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 
-const GITHUB_REPO = 'gabriel-rodrigues-42/brasil-solarpunk-2030';
-const ALLOWED_GITHUB_REPOS = [GITHUB_REPO, 'gabriel-rodrigues-42/galera-games'];
+const GITHUB_REPO = 'gabriel-rodrigues-42/galera-games';
+const ALLOWED_GITHUB_REPOS = [GITHUB_REPO, 'gabriel-rodrigues-42/brasil-solarpunk-2030'];
 const RELEASES_API = `https://api.github.com/repos/${GITHUB_REPO}/releases?per_page=30`;
 const EXPECTED_APPIMAGE_NAME = 'Brasil-Solarpunk-2030-x86_64.AppImage';
 const EXPECTED_CHECKSUMS_NAME = 'SHA256SUMS.txt';

@@ -5,11 +5,7 @@ export function HintBanner({ hint }: { hint: RepairHint<unknown> | null }) {
   if (!hint) return null;
   const isExact = hint.level === 2;
   return (
-    <div
-      className={`ar-hint-box ${isExact ? 'is-exact' : ''}`}
-      role="status"
-      aria-live="polite"
-    >
+    <div className={`ar-hint-box ${isExact ? 'is-exact' : ''}`} role="status" aria-live="polite">
       {isExact ? (
         <Sparkles size={16} aria-hidden="true" style={{ flexShrink: 0, marginTop: 2 }} />
       ) : (
@@ -36,8 +32,7 @@ export function HintButton({
   suggested?: boolean;
   onCycle: () => void;
 }) {
-  const label =
-    hintLevel === 0 ? 'Dica' : hintLevel === 1 ? 'Próximo passo' : 'Ocultar dica';
+  const label = hintLevel === 0 ? 'Dica' : hintLevel === 1 ? 'Próximo passo' : 'Ocultar dica';
 
   return (
     <button

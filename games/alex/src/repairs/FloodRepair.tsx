@@ -1,12 +1,5 @@
 import { useEffect, useState, type MouseEvent } from 'react';
-import {
-  AlertTriangle,
-  CheckCircle2,
-  Droplets,
-  RotateCcw,
-  RotateCw,
-  Waves,
-} from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Droplets, RotateCcw, RotateCw, Waves } from 'lucide-react';
 import { HintBanner, HintButton } from './HintControls';
 import { scheduleFocusRecovery } from './focus';
 import {
@@ -51,34 +44,9 @@ function PipeGraphic({
   if (cell.kind === 'block') {
     return (
       <svg viewBox="0 0 100 100" width="100%" height="100%" aria-hidden="true">
-        <rect
-          x="14"
-          y="14"
-          width="72"
-          height="58"
-          rx="10"
-          fill="#7c705f"
-          stroke="#3d362c"
-          strokeWidth="4"
-        />
-        <line
-          x1="22"
-          y1="24"
-          x2="78"
-          y2="62"
-          stroke="#c9bba4"
-          strokeWidth="3.5"
-          strokeDasharray="5 4"
-        />
-        <line
-          x1="78"
-          y1="24"
-          x2="22"
-          y2="62"
-          stroke="#c9bba4"
-          strokeWidth="3.5"
-          strokeDasharray="5 4"
-        />
+        <rect x="14" y="14" width="72" height="58" rx="10" fill="#7c705f" stroke="#3d362c" strokeWidth="4" />
+        <line x1="22" y1="24" x2="78" y2="62" stroke="#c9bba4" strokeWidth="3.5" strokeDasharray="5 4" />
+        <line x1="78" y1="24" x2="22" y2="62" stroke="#c9bba4" strokeWidth="3.5" strokeDasharray="5 4" />
       </svg>
     );
   }
@@ -219,9 +187,7 @@ export function FloodRepair({ solved, onComplete }: ChapterRepairProps) {
             <Waves size={14} aria-hidden="true" />
             Drenos: {analysis.drainsConnected}/{analysis.totalDrains}
           </span>
-          <span
-            className={`ar-pill ${analysis.leaks.length === 0 ? 'ar-pill-ok' : 'ar-pill-warn'}`}
-          >
+          <span className={`ar-pill ${analysis.leaks.length === 0 ? 'ar-pill-ok' : 'ar-pill-warn'}`}>
             {analysis.leaks.length === 0 ? (
               <CheckCircle2 size={14} aria-hidden="true" />
             ) : (
@@ -235,9 +201,7 @@ export function FloodRepair({ solved, onComplete }: ChapterRepairProps) {
           {FLOOD_BOARD.map((cell, index) => {
             const rot = state.rotations[index] ?? 0;
             const wet = analysis.wet[index] ?? false;
-            const leakDirs = analysis.leaks
-              .filter((l) => l.index === index)
-              .map((l) => l.dir);
+            const leakDirs = analysis.leaks.filter((l) => l.index === index).map((l) => l.dir);
 
             if (!cell.rotatable) {
               return (

@@ -56,8 +56,9 @@ export const FloatingCalloutsLayer = memo(function FloatingCalloutsLayer({ game:
   const keysRef = useRef<string[]>(Array(MAX_POPUPS).fill(''));
 
   useEffect(() => {
+    const mats = matsRef.current;
     return () => {
-      for (const m of matsRef.current) m?.dispose();
+      for (const m of mats) m?.dispose();
     };
   }, []);
 

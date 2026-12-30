@@ -127,8 +127,7 @@ export function NotaryRepair({ solved, onComplete }: ChapterRepairProps) {
     setHintLevel((prev) => ((prev + 1) % 3) as HintLevel);
   };
 
-  const hintStampId =
-    hint?.level === 2 && hint.target?.action === 'stamp' ? hint.target.stampId : null;
+  const hintStampId = hint?.level === 2 && hint.target?.action === 'stamp' ? hint.target.stampId : null;
   const hintUndo = hint?.level === 2 && hint.target?.action === 'undo';
 
   const feedbackText = solved
@@ -185,22 +184,11 @@ export function NotaryRepair({ solved, onComplete }: ChapterRepairProps) {
               }`}
             >
               {rule.status === 'pass' ? (
-                <CheckCircle2
-                  size={15}
-                  aria-hidden="true"
-                  style={{ flexShrink: 0, marginTop: 1 }}
-                />
+                <CheckCircle2 size={15} aria-hidden="true" style={{ flexShrink: 0, marginTop: 1 }} />
               ) : rule.status === 'fail' ? (
-                <AlertTriangle
-                  size={15}
-                  aria-hidden="true"
-                  style={{ flexShrink: 0, marginTop: 1 }}
-                />
+                <AlertTriangle size={15} aria-hidden="true" style={{ flexShrink: 0, marginTop: 1 }} />
               ) : (
-                <span
-                  aria-hidden="true"
-                  style={{ fontWeight: 900, minWidth: 15, textAlign: 'center' }}
-                >
+                <span aria-hidden="true" style={{ fontWeight: 900, minWidth: 15, textAlign: 'center' }}>
                   •
                 </span>
               )}

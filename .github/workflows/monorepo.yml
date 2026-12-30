@@ -1,0 +1,76 @@
+name: CI — Galera Games Monorepo
+
+on:
+  pull_request:
+    paths:
+      - 'packages/**'
+      - 'apps/**'
+      - 'games/**'
+      - 'tooling/**'
+      - 'package.json'
+      - 'pnpm-workspace.yaml'
+      - 'pnpm-lock.yaml'
+      - '.github/workflows/monorepo.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'packages/**'
+      - 'apps/**'
+      - 'games/**'
+      - 'tooling/**'
+      - 'package.json'
+      - 'pnpm-workspace.yaml'
+      - 'pnpm-lock.yaml'
+      - '.github/workflows/monorepo.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-monorepo-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  monorepo-quality:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Enforce mandatory workspace script contracts (fail on missing)
+        run: pnpm run check:contracts
+      - name: Run factory state-machine & release-gate tests
+        run: pnpm run factory:test
+      - name: Build, lint, format, typecheck & test shared packages
+        run: |
+          pnpm --filter './packages/*' --filter '!@galera/config' run build
+          pnpm --filter './packages/*' --filter '!@galera/config' run format:check
+          pnpm --filter './packages/*' --filter '!@galera/config' run lint
+          pnpm --filter './packages/*' --filter '!@galera/config' run typecheck
+          pnpm --filter './packages/*' --filter '!@galera/config' run test
+      - name: Verify new games (format, lint, typecheck, test, build, smoke)
+        run: |
+          NEW_GAMES=$(node -e "
+            const fs = require('fs');
+            const dirs = fs.readdirSync('games').filter(d => d !== 'brasil-solarpunk-2030' && d !== 'alex');
+            process.stdout.write(dirs.join(' '));
+          ")
+          if [ -n "$NEW_GAMES" ]; then
+            pnpm exec playwright install --with-deps chromium --only-shell
+            for g in $NEW_GAMES; do
+              pnpm --dir "games/$g" run format:check
+              pnpm --dir "games/$g" run lint
+              pnpm --dir "games/$g" run typecheck
+              pnpm --dir "games/$g" run test
+              pnpm --dir "games/$g" run build
+              pnpm --dir "games/$g" run smoke
+            done
+          fi

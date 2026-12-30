@@ -60,7 +60,13 @@ const _colorA = new T.Color();
 const _colorB = new T.Color('#ff1c35');
 const _white = new T.Color('#ffffff');
 
-export const HazardsLayer = memo(function HazardsLayer({ game: g, chapter }: { game: Game; chapter: number }) {
+export const HazardsLayer = memo(function HazardsLayer({
+  game: g,
+  chapter,
+}: {
+  game: Game;
+  chapter: number;
+}) {
   const geoms = getSharedGeometries();
   const slotsRef = useRef<ZoneSlotRefs[]>(
     Array.from({ length: MAX_ZONES }, () => ({
@@ -291,7 +297,9 @@ export const HazardsLayer = memo(function HazardsLayer({ game: g, chapter }: { g
             beamH,
             z.depth > z.width ? z.depth : z.depth * narrow,
           );
-          slot.cameraGlowMat.opacity = isStriking ? 0.65 * strikeAlpha : 0.09 + progress * 0.18 + pulse * 0.08;
+          slot.cameraGlowMat.opacity = isStriking
+            ? 0.65 * strikeAlpha
+            : 0.09 + progress * 0.18 + pulse * 0.08;
         }
       }
 
@@ -332,10 +340,21 @@ export const HazardsLayer = memo(function HazardsLayer({ game: g, chapter }: { g
       {/* Chapter 6 civic clock central gear hub */}
       <group ref={hubClockRef} position={[0, 0.11, 0]} visible={false}>
         <mesh rotation-x={-Math.PI / 2} geometry={geoms.ringWide} scale={[1.65, 1.65, 1]} dispose={null}>
-          <meshBasicMaterial color="#ffe45e" transparent opacity={0.85} depthWrite={false} toneMapped={false} />
+          <meshBasicMaterial
+            color="#ffe45e"
+            transparent
+            opacity={0.85}
+            depthWrite={false}
+            toneMapped={false}
+          />
         </mesh>
         <mesh position-y={0.08} geometry={geoms.cylinder} scale={[0.7, 0.22, 0.7]} dispose={null}>
-          <meshStandardMaterial color="#f59e0b" emissive="#dc2626" emissiveIntensity={0.45} roughness={0.35} />
+          <meshStandardMaterial
+            color="#f59e0b"
+            emissive="#dc2626"
+            emissiveIntensity={0.45}
+            roughness={0.35}
+          />
         </mesh>
       </group>
 
@@ -437,7 +456,12 @@ export const HazardsLayer = memo(function HazardsLayer({ game: g, chapter }: { g
             }}
           >
             <mesh geometry={geoms.box} dispose={null}>
-              <meshStandardMaterial color="#f97316" emissive="#7c2d12" emissiveIntensity={0.35} roughness={0.55} />
+              <meshStandardMaterial
+                color="#f97316"
+                emissive="#7c2d12"
+                emissiveIntensity={0.35}
+                roughness={0.55}
+              />
             </mesh>
             <mesh position-y={0.52} scale={[1.12, 0.24, 1.02]} geometry={geoms.box} dispose={null}>
               <meshStandardMaterial color="#facc15" roughness={0.5} />
@@ -452,7 +476,12 @@ export const HazardsLayer = memo(function HazardsLayer({ game: g, chapter }: { g
             }}
           >
             <mesh position-y={0.22} scale={[2.1, 0.34, 2.1]} geometry={geoms.box} dispose={null}>
-              <meshStandardMaterial color="#b91c1c" emissive="#640c16" emissiveIntensity={0.45} roughness={0.45} />
+              <meshStandardMaterial
+                color="#b91c1c"
+                emissive="#640c16"
+                emissiveIntensity={0.45}
+                roughness={0.45}
+              />
             </mesh>
             <mesh position-y={0.55} scale={[1.95, 0.34, 1.95]} geometry={geoms.box} dispose={null}>
               <meshStandardMaterial color="#a16236" roughness={0.75} />
@@ -515,10 +544,22 @@ export const HazardsLayer = memo(function HazardsLayer({ game: g, chapter }: { g
             }}
           >
             <mesh rotation-z={Math.PI / 2} geometry={geoms.cylinder} dispose={null}>
-              <meshStandardMaterial color="#f97316" emissive="#ea580c" emissiveIntensity={0.5} metalness={0.45} roughness={0.35} />
+              <meshStandardMaterial
+                color="#f97316"
+                emissive="#ea580c"
+                emissiveIntensity={0.5}
+                metalness={0.45}
+                roughness={0.35}
+              />
             </mesh>
             <mesh rotation-z={Math.PI / 2} geometry={geoms.cylinder} dispose={null}>
-              <meshStandardMaterial color="#f97316" emissive="#ea580c" emissiveIntensity={0.5} metalness={0.45} roughness={0.35} />
+              <meshStandardMaterial
+                color="#f97316"
+                emissive="#ea580c"
+                emissiveIntensity={0.5}
+                metalness={0.45}
+                roughness={0.35}
+              />
             </mesh>
           </group>
 
@@ -530,7 +571,12 @@ export const HazardsLayer = memo(function HazardsLayer({ game: g, chapter }: { g
             }}
           >
             <mesh geometry={geoms.box} dispose={null}>
-              <meshStandardMaterial color="#facc15" emissive="#dc2626" emissiveIntensity={0.55} roughness={0.3} />
+              <meshStandardMaterial
+                color="#facc15"
+                emissive="#dc2626"
+                emissiveIntensity={0.55}
+                roughness={0.3}
+              />
             </mesh>
           </group>
         </group>

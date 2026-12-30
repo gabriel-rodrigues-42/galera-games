@@ -102,11 +102,7 @@ export function BridgeRepair({ solved, onComplete }: ChapterRepairProps) {
           aria-label={`Diagrama da ponte: força esquerda ${left}, força direita ${right}, balanço ${torque}, ponta D3 com ${state.weights[3]} toneladas`}
         >
           {/* Water / gorge */}
-          <path
-            d="M 10 148 Q 95 139 190 148 T 370 148 L 370 164 L 10 164 Z"
-            fill="#88c2cf"
-            opacity="0.65"
-          />
+          <path d="M 10 148 Q 95 139 190 148 T 370 148 L 370 164 L 10 164 Z" fill="#88c2cf" opacity="0.65" />
           <path
             d="M 28 153 Q 70 148 112 153 M 255 153 Q 295 148 345 153"
             stroke="#fff5dc"
@@ -150,24 +146,14 @@ export function BridgeRepair({ solved, onComplete }: ChapterRepairProps) {
               stroke="#18354a"
               strokeWidth="2.5"
             />
-            <line
-              x1="30"
-              y1="96"
-              x2="350"
-              y2="96"
-              stroke="#fff5dc"
-              strokeWidth="1.6"
-              strokeDasharray="6 4"
-            />
+            <line x1="30" y1="96" x2="350" y2="96" stroke="#fff5dc" strokeWidth="1.6" strokeDasharray="6 4" />
 
             {/* Six bay slots */}
             {BRIDGE_BAYS.map((bay, i) => {
               const x = BAY_X[i]!;
               const w = getBridgeSlotWeight(state.weights, i);
               const isFixed = bay.fixedWeight !== null;
-              const movableIdx = BRIDGE_MOVABLE_INDICES.indexOf(
-                i as (typeof BRIDGE_MOVABLE_INDICES)[number],
-              );
+              const movableIdx = BRIDGE_MOVABLE_INDICES.indexOf(i as (typeof BRIDGE_MOVABLE_INDICES)[number]);
               const isSelected = movableIdx >= 0 && state.selectedSlot === movableIdx;
               const isHinted = movableIdx >= 0 && hintedSlots.has(movableIdx);
               const isDanger = bay.maxWeight !== null && w > bay.maxWeight;
@@ -222,14 +208,7 @@ export function BridgeRepair({ solved, onComplete }: ChapterRepairProps) {
                   >
                     {w}t
                   </text>
-                  <text
-                    x={x}
-                    y={119}
-                    textAnchor="middle"
-                    fill="#18354a"
-                    fontSize="11"
-                    fontWeight="800"
-                  >
+                  <text x={x} y={119} textAnchor="middle" fill="#18354a" fontSize="11" fontWeight="800">
                     {bay.label} ({bay.pos > 0 ? `+${bay.pos}` : bay.pos})
                   </text>
                   {isFixed && (
@@ -263,15 +242,7 @@ export function BridgeRepair({ solved, onComplete }: ChapterRepairProps) {
 
           {/* Spirit level bubble */}
           <rect x="148" y="8" width="84" height="16" rx="8" fill="#18354a" />
-          <line
-            x1="190"
-            y1="8"
-            x2="190"
-            y2="24"
-            stroke="#fff5dc"
-            strokeWidth="1.5"
-            strokeDasharray="2 2"
-          />
+          <line x1="190" y1="8" x2="190" y2="24" stroke="#fff5dc" strokeWidth="1.5" strokeDasharray="2 2" />
           <circle
             cx={bubbleX}
             cy="16"
@@ -281,9 +252,7 @@ export function BridgeRepair({ solved, onComplete }: ChapterRepairProps) {
           />
         </svg>
 
-        <p className="ar-subtip">
-          Força de cada viga = peso × distância do centro (E3 e D1 são fixos).
-        </p>
+        <p className="ar-subtip">Força de cada viga = peso × distância do centro (E3 e D1 são fixos).</p>
       </div>
 
       {/* 4 movable bay swap buttons */}

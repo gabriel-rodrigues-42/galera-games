@@ -11,18 +11,10 @@
  */
 
 export function isFocusableButton(el: HTMLElement | null | undefined): el is HTMLButtonElement {
-  return Boolean(
-    el &&
-      el.tagName === 'BUTTON' &&
-      !(el as HTMLButtonElement).disabled &&
-      el.isConnected,
-  );
+  return Boolean(el && el.tagName === 'BUTTON' && !(el as HTMLButtonElement).disabled && el.isConnected);
 }
 
-export function scheduleFocusRecovery(
-  root: HTMLElement | null,
-  preferred?: HTMLElement | null,
-): void {
+export function scheduleFocusRecovery(root: HTMLElement | null, preferred?: HTMLElement | null): void {
   if (typeof window === 'undefined' || typeof document === 'undefined' || !root) return;
 
   const focusNow = () => {

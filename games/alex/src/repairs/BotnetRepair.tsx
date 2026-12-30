@@ -170,14 +170,7 @@ export function BotnetRepair({ solved, onComplete }: ChapterRepairProps) {
                 >
                   #{node.id + 1}
                 </text>
-                <text
-                  x={node.x}
-                  y={cy + 11}
-                  textAnchor="middle"
-                  fill="#fff5dc"
-                  fontSize="9"
-                  fontWeight="800"
-                >
+                <text x={node.x} y={cy + 11} textAnchor="middle" fill="#fff5dc" fontSize="9" fontWeight="800">
                   {isOnline ? 'ON' : 'OK'}
                 </text>
                 <rect
@@ -232,11 +225,7 @@ export function BotnetRepair({ solved, onComplete }: ChapterRepairProps) {
             >
               <span className="ar-bot-top">
                 <span className="ar-bot-num">{node.id + 1}</span>
-                {isOnline ? (
-                  <Wifi size={13} aria-hidden="true" />
-                ) : (
-                  <WifiOff size={13} aria-hidden="true" />
-                )}
+                {isOnline ? <Wifi size={13} aria-hidden="true" /> : <WifiOff size={13} aria-hidden="true" />}
                 <span>{isOnline ? 'ON' : 'OK'}</span>
               </span>
               <span className="ar-bot-handle">{node.handle}</span>
@@ -245,11 +234,7 @@ export function BotnetRepair({ solved, onComplete }: ChapterRepairProps) {
         })}
       </div>
 
-      <div
-        className={`ar-feedback ${solved ? 'ar-feedback-ok' : ''}`}
-        role="status"
-        aria-live="polite"
-      >
+      <div className={`ar-feedback ${solved ? 'ar-feedback-ok' : ''}`} role="status" aria-live="polite">
         <Bot size={16} aria-hidden="true" style={{ flexShrink: 0 }} />
         <span>{feedbackText}</span>
       </div>

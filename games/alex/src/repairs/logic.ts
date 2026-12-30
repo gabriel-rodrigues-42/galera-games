@@ -58,9 +58,7 @@ export function getBridgeSlotWeight(weights: readonly number[], bayIndex: number
   const bay = BRIDGE_BAYS[bayIndex];
   if (!bay) return 0;
   if (bay.fixedWeight !== null) return bay.fixedWeight;
-  const movableIdx = BRIDGE_MOVABLE_INDICES.indexOf(
-    bayIndex as (typeof BRIDGE_MOVABLE_INDICES)[number],
-  );
+  const movableIdx = BRIDGE_MOVABLE_INDICES.indexOf(bayIndex as (typeof BRIDGE_MOVABLE_INDICES)[number]);
   return movableIdx >= 0 ? (weights[movableIdx] ?? 0) : 0;
 }
 
@@ -136,10 +134,7 @@ function countMinSwapsToTarget(weights: readonly number[]): number {
   return swaps;
 }
 
-export function getBridgeHint(
-  state: BridgeState,
-  level: 1 | 2,
-): RepairHint<BridgeHintTarget> | null {
+export function getBridgeHint(state: BridgeState, level: 1 | 2): RepairHint<BridgeHintTarget> | null {
   if (isBridgeSolved(state.weights)) return null;
 
   const torque = getBridgeTorque(state.weights);
@@ -230,13 +225,7 @@ export const NOTARY_STAMPS: readonly StampDef[] = [
   { id: 'firma', label: 'Firma Rec.', short: 'FIRMA', color: '#7a4585' },
 ] as const;
 
-export const NOTARY_SOLUTION: readonly StampId[] = [
-  'taxa',
-  'visto',
-  'firma',
-  'protocolo',
-  'selo',
-] as const;
+export const NOTARY_SOLUTION: readonly StampId[] = ['taxa', 'visto', 'firma', 'protocolo', 'selo'] as const;
 
 export type RuleStatus = 'pending' | 'pass' | 'fail';
 
@@ -343,14 +332,9 @@ export function isNotarySolved(sequence: readonly StampId[]): boolean {
   return evaluateNotaryRules(sequence).every((r) => r.status === 'pass');
 }
 
-export type NotaryHintTarget =
-  | { action: 'undo' }
-  | { action: 'stamp'; stampId: StampId };
+export type NotaryHintTarget = { action: 'undo' } | { action: 'stamp'; stampId: StampId };
 
-export function getNotaryHint(
-  state: NotaryState,
-  level: 1 | 2,
-): RepairHint<NotaryHintTarget> | null {
+export function getNotaryHint(state: NotaryState, level: 1 | 2): RepairHint<NotaryHintTarget> | null {
   if (isNotarySolved(state.sequence)) return null;
 
   let mismatchIdx = -1;
@@ -603,9 +587,9 @@ export function getFloodClicksNeeded(cellIndex: number, rotation: number): numbe
   if (target === undefined || !cell || !cell.rotatable) return 0;
   const cur = ((rotation % 4) + 4) % 4;
   if (cell.kind === 'straight') {
-    return ((target - cur) % 2 + 2) % 2;
+    return (((target - cur) % 2) + 2) % 2;
   }
-  return ((target - cur) % 4 + 4) % 4;
+  return (((target - cur) % 4) + 4) % 4;
 }
 
 export interface FloodHintTarget {
@@ -613,10 +597,7 @@ export interface FloodHintTarget {
   clicks: number;
 }
 
-export function getFloodHint(
-  state: FloodState,
-  level: 1 | 2,
-): RepairHint<FloodHintTarget> | null {
+export function getFloodHint(state: FloodState, level: 1 | 2): RepairHint<FloodHintTarget> | null {
   const analysis = analyzeFlood(state.rotations);
   if (analysis.solved) return null;
 
@@ -710,15 +691,7 @@ export function getBotNeighbors(nodeId: number): number[] {
 }
 
 // Active at start: nodes 1, 2, 3, 4, 6 -> exact minimum 3 moves: [1, 2, 6]
-export const BOTNET_INITIAL_ACTIVE: readonly boolean[] = [
-  false,
-  true,
-  true,
-  true,
-  true,
-  false,
-  true,
-];
+export const BOTNET_INITIAL_ACTIVE: readonly boolean[] = [false, true, true, true, true, false, true];
 
 export interface BotnetState {
   active: boolean[];
@@ -796,8 +769,7 @@ export function solveBotnetMinPath(active: readonly boolean[]): number[] | null 
       if (
         bestNodes === null ||
         nodes.length < bestNodes.length ||
-        (nodes.length === bestNodes.length &&
-          nodes.join(',') < bestNodes.join(','))
+        (nodes.length === bestNodes.length && nodes.join(',') < bestNodes.join(','))
       ) {
         bestNodes = nodes;
       }
@@ -811,10 +783,7 @@ export interface BotnetHintTarget {
   nodeId: number;
 }
 
-export function getBotnetHint(
-  state: BotnetState,
-  level: 1 | 2,
-): RepairHint<BotnetHintTarget> | null {
+export function getBotnetHint(state: BotnetState, level: 1 | 2): RepairHint<BotnetHintTarget> | null {
   if (isBotnetSolved(state.active)) return null;
   const path = solveBotnetMinPath(state.active);
   if (!path || path.length === 0) return null;
@@ -824,8 +793,7 @@ export function getBotnetHint(
     const hubTip = usesHub
       ? 'O servidor central #7 (@HubCentral) entra na solução mínima.'
       : 'Você não precisa mexer no #7 (@HubCentral) — foque apenas nos nós da borda.';
-    const resetTip =
-      path.length > 3 ? ' Se preferir, Recomeçar volta a apenas 3 pulsos do fim.' : '';
+    const resetTip = path.length > 3 ? ' Se preferir, Recomeçar volta a apenas 3 pulsos do fim.' : '';
     return {
       level: 1,
       title: 'Pista da rede',
@@ -891,17 +859,8 @@ export function isFactoryCellLocked(workerIdx: number, dayIdx: number): boolean 
   return worker ? worker.lockedOffDay === dayIdx : true;
 }
 
-export function toggleFactoryCell(
-  state: FactoryState,
-  workerIdx: number,
-  dayIdx: number,
-): FactoryState {
-  if (
-    workerIdx < 0 ||
-    workerIdx >= FACTORY_WORKERS.length ||
-    dayIdx < 0 ||
-    dayIdx >= FACTORY_DAYS.length
-  ) {
+export function toggleFactoryCell(state: FactoryState, workerIdx: number, dayIdx: number): FactoryState {
+  if (workerIdx < 0 || workerIdx >= FACTORY_WORKERS.length || dayIdx < 0 || dayIdx >= FACTORY_DAYS.length) {
     return state;
   }
   if (isFactoryCellLocked(workerIdx, dayIdx)) return state;
@@ -957,9 +916,7 @@ export function analyzeFactory(grid: readonly (readonly boolean[])[]): FactoryAn
   const rowTargetOk = rowCounts.map((count, r) => count === FACTORY_WORKERS[r]!.targetShifts);
   const rowBurnout = grid.map((row) => hasThreeConsecutive(row));
 
-  const colCounts = FACTORY_DAYS.map((_, c) =>
-    grid.reduce((sum, row) => sum + (row[c] ? 1 : 0), 0),
-  );
+  const colCounts = FACTORY_DAYS.map((_, c) => grid.reduce((sum, row) => sum + (row[c] ? 1 : 0), 0));
   const colQuotaOk = colCounts.map((count, c) => count === FACTORY_DAY_QUOTAS[c]!);
 
   const locksRespected = FACTORY_WORKERS.every(
@@ -967,10 +924,7 @@ export function analyzeFactory(grid: readonly (readonly boolean[])[]): FactoryAn
   );
 
   const solved =
-    locksRespected &&
-    rowTargetOk.every(Boolean) &&
-    rowBurnout.every((b) => !b) &&
-    colQuotaOk.every(Boolean);
+    locksRespected && rowTargetOk.every(Boolean) && rowBurnout.every((b) => !b) && colQuotaOk.every(Boolean);
 
   return {
     rowCounts,
@@ -1010,10 +964,7 @@ export interface FactoryHintTarget {
   targetOn: boolean;
 }
 
-export function getFactoryHint(
-  state: FactoryState,
-  level: 1 | 2,
-): RepairHint<FactoryHintTarget> | null {
+export function getFactoryHint(state: FactoryState, level: 1 | 2): RepairHint<FactoryHintTarget> | null {
   const analysis = analyzeFactory(state.grid);
   if (analysis.solved) return null;
 
@@ -1041,8 +992,7 @@ export function getFactoryHint(
   if (bestDiffs.length === 0) return null;
 
   // Prefer fixing a burnout streak first so visual danger clears right away
-  const chosen =
-    bestDiffs.find((d) => analysis.rowBurnout[d.row] && !d.targetOn) ?? bestDiffs[0]!;
+  const chosen = bestDiffs.find((d) => analysis.rowBurnout[d.row] && !d.targetOn) ?? bestDiffs[0]!;
 
   if (level === 1) {
     let message: string;
@@ -1053,8 +1003,7 @@ export function getFactoryHint(
       message =
         'Olhe as folgas fixas: Zé folga na Ter e Lia na Qui, então nos dois dias quem está livre precisa cobrir a meta 2/2.';
     } else if (analysis.rowBurnout.some(Boolean)) {
-      message =
-        'Ainda há 3 dias seguidos na escala — abra uma folga no meio da sequência vermelha.';
+      message = 'Ainda há 3 dias seguidos na escala — abra uma folga no meio da sequência vermelha.';
     } else {
       const worker = FACTORY_WORKERS[chosen.row]!;
       const needMore = bestSol[chosen.row]!.filter(Boolean).length > (analysis.rowCounts[chosen.row] ?? 0);
@@ -1085,13 +1034,7 @@ export function getFactoryHint(
 
 export const BRASILIA_MOD = 5;
 
-export const BRASILIA_STOPS = [
-  '2030 ★',
-  'CPI',
-  'Liminar',
-  'Recesso',
-  'Gaveta',
-] as const;
+export const BRASILIA_STOPS = ['2030 ★', 'CPI', 'Liminar', 'Recesso', 'Gaveta'] as const;
 
 export const BRASILIA_GEARS = [
   { id: 'planalto', name: 'Planalto', color: '#2f8f7b' },
@@ -1164,9 +1107,7 @@ export function getBrasiliaStepsToZero(dialValue: number): number {
  * Because det([[2,0,1],[1,2,0],[0,1,2]]) = 9 ≡ 4 (mod 5) is invertible,
  * every one of the 125 states has a unique exact minimal solution tuple.
  */
-export function solveBrasiliaMinCounts(
-  dials: readonly [number, number, number],
-): [number, number, number] {
+export function solveBrasiliaMinCounts(dials: readonly [number, number, number]): [number, number, number] {
   const [d0, d1, d2] = dials;
   for (let a = 0; a < BRASILIA_MOD; a++) {
     for (let b = 0; b < BRASILIA_MOD; b++) {
@@ -1189,10 +1130,7 @@ export interface BrasiliaHintTarget {
   counts: [number, number, number];
 }
 
-export function getBrasiliaHint(
-  state: BrasiliaState,
-  level: 1 | 2,
-): RepairHint<BrasiliaHintTarget> | null {
+export function getBrasiliaHint(state: BrasiliaState, level: 1 | 2): RepairHint<BrasiliaHintTarget> | null {
   if (isBrasiliaSolved(state.dials)) return null;
   const counts = solveBrasiliaMinCounts(state.dials);
   const total = counts[0] + counts[1] + counts[2];
@@ -1205,8 +1143,7 @@ export function getBrasiliaHint(
   }
 
   if (level === 1) {
-    const resetTip =
-      total > 5 ? ' Dica: Recomeçar volta para uma posição a apenas 5 ações de 2030 ★.' : '';
+    const resetTip = total > 5 ? ' Dica: Recomeçar volta para uma posição a apenas 5 ações de 2030 ★.' : '';
     return {
       level: 1,
       title: 'Pista do relógio',

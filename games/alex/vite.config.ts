@@ -16,7 +16,8 @@ export default defineConfig(({ mode }) => {
                 if (!id.includes('node_modules')) return undefined;
                 if (id.includes('@dimforge/rapier3d-compat')) return 'vendor-rapier';
                 if (id.includes('three') || id.includes('@react-three')) return 'vendor-three';
-                if (id.includes('react') || id.includes('lucide-react') || id.includes('zustand')) return 'vendor-ui';
+                if (id.includes('react') || id.includes('lucide-react') || id.includes('zustand'))
+                  return 'vendor-ui';
                 return undefined;
               },
             },

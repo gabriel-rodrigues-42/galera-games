@@ -56,7 +56,8 @@ export function readSave(raw: string | null): Save {
     s.perks?.[1] === true,
     s.perks?.[2] === true,
   ];
-  const dailyDate = typeof s.dailyDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s.dailyDate) ? s.dailyDate : '';
+  const dailyDate =
+    typeof s.dailyDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s.dailyDate) ? s.dailyDate : '';
   return {
     stars,
     checkpoints,

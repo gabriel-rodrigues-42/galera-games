@@ -2,12 +2,7 @@ import React, { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { getArchitecturalMaterial, getTextileMaterial, getUnitBoxGeometry } from '../materials';
-import {
-  DioramaBase,
-  InstancedBoxes,
-  InstancedCones,
-  InstancedCylinders,
-} from '../primitives';
+import { DioramaBase, InstancedBoxes, InstancedCones, InstancedCylinders } from '../primitives';
 import { getTexture } from '../textures';
 import type { ChapterSceneProps, InstanceItem } from '../types';
 
@@ -15,11 +10,25 @@ const FloodedStreetStatic: React.FC = React.memo(() => {
   const cobbleTex = useMemo(() => getTexture('wetCobble', 5, 4), []);
 
   const sidewalkMat = useMemo(
-    () => getArchitecturalMaterial('flood:sidewalk', { color: '#c4ccd4', texture: 'stuccoWall', repeatX: 4, repeatY: 1, roughness: 0.76 }),
+    () =>
+      getArchitecturalMaterial('flood:sidewalk', {
+        color: '#c4ccd4',
+        texture: 'stuccoWall',
+        repeatX: 4,
+        repeatY: 1,
+        roughness: 0.76,
+      }),
     [],
   );
   const roofMat = useMemo(
-    () => getArchitecturalMaterial('flood:roof', { color: '#e26a48', texture: 'clayRoof', repeatX: 2, repeatY: 1, roughness: 0.65 }),
+    () =>
+      getArchitecturalMaterial('flood:roof', {
+        color: '#e26a48',
+        texture: 'clayRoof',
+        repeatX: 2,
+        repeatY: 1,
+        roughness: 0.65,
+      }),
     [],
   );
   const trimMat = useMemo(
@@ -49,23 +58,28 @@ const FloodedStreetStatic: React.FC = React.memo(() => {
     [],
   );
   const houseCoral = useMemo(
-    () => getArchitecturalMaterial('flood:coral', { color: '#f3846f', texture: 'stuccoWall', roughness: 0.76 }),
+    () =>
+      getArchitecturalMaterial('flood:coral', { color: '#f3846f', texture: 'stuccoWall', roughness: 0.76 }),
     [],
   );
   const houseOchre = useMemo(
-    () => getArchitecturalMaterial('flood:ochre', { color: '#f0bc2e', texture: 'stuccoWall', roughness: 0.76 }),
+    () =>
+      getArchitecturalMaterial('flood:ochre', { color: '#f0bc2e', texture: 'stuccoWall', roughness: 0.76 }),
     [],
   );
   const houseMint = useMemo(
-    () => getArchitecturalMaterial('flood:mint', { color: '#6ee7b7', texture: 'stuccoWall', roughness: 0.76 }),
+    () =>
+      getArchitecturalMaterial('flood:mint', { color: '#6ee7b7', texture: 'stuccoWall', roughness: 0.76 }),
     [],
   );
   const houseBlue = useMemo(
-    () => getArchitecturalMaterial('flood:blue', { color: '#64a8f8', texture: 'stuccoWall', roughness: 0.76 }),
+    () =>
+      getArchitecturalMaterial('flood:blue', { color: '#64a8f8', texture: 'stuccoWall', roughness: 0.76 }),
     [],
   );
   const housePink = useMemo(
-    () => getArchitecturalMaterial('flood:pink', { color: '#f47bb9', texture: 'stuccoWall', roughness: 0.76 }),
+    () =>
+      getArchitecturalMaterial('flood:pink', { color: '#f47bb9', texture: 'stuccoWall', roughness: 0.76 }),
     [],
   );
   const roundBox = useMemo(() => getUnitBoxGeometry(), []);
@@ -74,7 +88,8 @@ const FloodedStreetStatic: React.FC = React.memo(() => {
     [],
   );
   const carMat = useMemo(
-    () => getTextileMaterial('flood:car', { color: '#14b8a6', roughness: 0.24, metalness: 0.28, bump: 'none' }),
+    () =>
+      getTextileMaterial('flood:car', { color: '#14b8a6', roughness: 0.24, metalness: 0.28, bump: 'none' }),
     [],
   );
 
@@ -162,8 +177,18 @@ const FloodedStreetStatic: React.FC = React.memo(() => {
   const umbrellas = useMemo<InstanceItem[]>(
     () => [
       { position: [-4.4, 1.15, -7.0], rotation: [0.22, 0, 0.18], scale: [1.2, 0.42, 1.2], color: '#facc15' },
-      { position: [-8.65, 1.15, -1.2], rotation: [0.15, 0, -0.24], scale: [1.15, 0.4, 1.15], color: '#fb7185' },
-      { position: [-8.65, 1.12, 3.8], rotation: [-0.15, 0, -0.2], scale: [1.15, 0.4, 1.15], color: '#38bdf8' },
+      {
+        position: [-8.65, 1.15, -1.2],
+        rotation: [0.15, 0, -0.24],
+        scale: [1.15, 0.4, 1.15],
+        color: '#fb7185',
+      },
+      {
+        position: [-8.65, 1.12, 3.8],
+        rotation: [-0.15, 0, -0.2],
+        scale: [1.15, 0.4, 1.15],
+        color: '#38bdf8',
+      },
     ],
     [],
   );
@@ -196,13 +221,7 @@ const FloodedStreetStatic: React.FC = React.memo(() => {
       {/* Shallow glistening turquoise rainwater sheen across outer gutters & low puddles (y = 0.005) */}
       <mesh position={[0, 0.005, 0.15]} receiveShadow>
         <boxGeometry args={[15.7, 0.008, 11.7]} />
-        <meshStandardMaterial
-          color="#22a6b3"
-          roughness={0.14}
-          metalness={0.12}
-          transparent
-          opacity={0.44}
-        />
+        <meshStandardMaterial color="#22a6b3" roughness={0.14} metalness={0.12} transparent opacity={0.44} />
       </mesh>
 
       {/* Raised dry North & West Sidewalks */}
@@ -224,9 +243,29 @@ const FloodedStreetStatic: React.FC = React.memo(() => {
 
       {/* Sobrado 1: Warm Coral */}
       <group position={[-6.6, 0.4, -9.1]}>
-        <mesh position={[0, 1.85, 0]} scale={[3.7, 3.7, 2.4]} geometry={roundBox} castShadow receiveShadow material={houseCoral} />
-        <mesh position={[0, 3.66, 0.08]} scale={[3.82, 0.16, 2.52]} geometry={roundBox} castShadow material={trimMat} />
-        <mesh position={[0, 3.92, 0.12]} rotation={[0.18, 0, 0]} scale={[4.05, 0.36, 2.8]} geometry={roundBox} castShadow material={roofMat} />
+        <mesh
+          position={[0, 1.85, 0]}
+          scale={[3.7, 3.7, 2.4]}
+          geometry={roundBox}
+          castShadow
+          receiveShadow
+          material={houseCoral}
+        />
+        <mesh
+          position={[0, 3.66, 0.08]}
+          scale={[3.82, 0.16, 2.52]}
+          geometry={roundBox}
+          castShadow
+          material={trimMat}
+        />
+        <mesh
+          position={[0, 3.92, 0.12]}
+          rotation={[0.18, 0, 0]}
+          scale={[4.05, 0.36, 2.8]}
+          geometry={roundBox}
+          castShadow
+          material={roofMat}
+        />
         {[-0.8, 0.8].map((wx) => (
           <mesh key={wx} position={[wx, 2.4, 1.21]} material={windowMat}>
             <planeGeometry args={[0.74, 0.92]} />
@@ -239,9 +278,29 @@ const FloodedStreetStatic: React.FC = React.memo(() => {
 
       {/* Sobrado 2: Sunny Mustard Ochre */}
       <group position={[-1.8, 0.4, -9.15]}>
-        <mesh position={[0, 2.15, 0]} scale={[4.4, 4.3, 2.5]} geometry={roundBox} castShadow receiveShadow material={houseOchre} />
-        <mesh position={[0, 4.26, 0.08]} scale={[4.52, 0.16, 2.62]} geometry={roundBox} castShadow material={trimMat} />
-        <mesh position={[0, 4.52, 0.12]} rotation={[0.18, 0, 0]} scale={[4.75, 0.38, 2.9]} geometry={roundBox} castShadow material={roofMat} />
+        <mesh
+          position={[0, 2.15, 0]}
+          scale={[4.4, 4.3, 2.5]}
+          geometry={roundBox}
+          castShadow
+          receiveShadow
+          material={houseOchre}
+        />
+        <mesh
+          position={[0, 4.26, 0.08]}
+          scale={[4.52, 0.16, 2.62]}
+          geometry={roundBox}
+          castShadow
+          material={trimMat}
+        />
+        <mesh
+          position={[0, 4.52, 0.12]}
+          rotation={[0.18, 0, 0]}
+          scale={[4.75, 0.38, 2.9]}
+          geometry={roundBox}
+          castShadow
+          material={roofMat}
+        />
         {[-0.8, 0.8].map((wx) => (
           <mesh key={wx} position={[wx, 2.75, 1.26]} material={windowMat}>
             <planeGeometry args={[0.76, 0.94]} />
@@ -254,9 +313,29 @@ const FloodedStreetStatic: React.FC = React.memo(() => {
 
       {/* Sobrado 3: Mint Corner Boteco */}
       <group position={[2.3, 0.4, -9.1]}>
-        <mesh position={[0, 1.75, 0]} scale={[3.4, 3.5, 2.4]} geometry={roundBox} castShadow receiveShadow material={houseMint} />
-        <mesh position={[0, 3.46, 0.08]} scale={[3.52, 0.16, 2.52]} geometry={roundBox} castShadow material={trimMat} />
-        <mesh position={[0, 3.72, 0.12]} rotation={[0.18, 0, 0]} scale={[3.75, 0.36, 2.8]} geometry={roundBox} castShadow material={roofMat} />
+        <mesh
+          position={[0, 1.75, 0]}
+          scale={[3.4, 3.5, 2.4]}
+          geometry={roundBox}
+          castShadow
+          receiveShadow
+          material={houseMint}
+        />
+        <mesh
+          position={[0, 3.46, 0.08]}
+          scale={[3.52, 0.16, 2.52]}
+          geometry={roundBox}
+          castShadow
+          material={trimMat}
+        />
+        <mesh
+          position={[0, 3.72, 0.12]}
+          rotation={[0.18, 0, 0]}
+          scale={[3.75, 0.36, 2.8]}
+          geometry={roundBox}
+          castShadow
+          material={roofMat}
+        />
         {[-0.7, 0.7].map((wx) => (
           <mesh key={wx} position={[wx, 2.25, 1.21]} material={windowMat}>
             <planeGeometry args={[0.74, 0.9]} />
@@ -266,9 +345,29 @@ const FloodedStreetStatic: React.FC = React.memo(() => {
 
       {/* === WEST COLORFUL SOBRADOS (x = -10.5) === */}
       <group position={[-10.45, 0.4, -3.6]}>
-        <mesh position={[0, 1.85, 0]} scale={[2.1, 3.7, 4.4]} geometry={roundBox} castShadow receiveShadow material={houseBlue} />
-        <mesh position={[0.06, 3.66, 0]} scale={[2.22, 0.16, 4.52]} geometry={roundBox} castShadow material={trimMat} />
-        <mesh position={[0.12, 3.92, 0]} rotation={[0, 0, -0.18]} scale={[2.55, 0.36, 4.75]} geometry={roundBox} castShadow material={roofMat} />
+        <mesh
+          position={[0, 1.85, 0]}
+          scale={[2.1, 3.7, 4.4]}
+          geometry={roundBox}
+          castShadow
+          receiveShadow
+          material={houseBlue}
+        />
+        <mesh
+          position={[0.06, 3.66, 0]}
+          scale={[2.22, 0.16, 4.52]}
+          geometry={roundBox}
+          castShadow
+          material={trimMat}
+        />
+        <mesh
+          position={[0.12, 3.92, 0]}
+          rotation={[0, 0, -0.18]}
+          scale={[2.55, 0.36, 4.75]}
+          geometry={roundBox}
+          castShadow
+          material={roofMat}
+        />
         {[-0.8, 0.8].map((wz) => (
           <mesh key={wz} position={[1.07, 2.35, wz]} rotation={[0, Math.PI / 2, 0]} material={windowMat}>
             <planeGeometry args={[0.74, 0.92]} />
@@ -276,9 +375,29 @@ const FloodedStreetStatic: React.FC = React.memo(() => {
         ))}
       </group>
       <group position={[-10.45, 0.4, 1.3]}>
-        <mesh position={[0, 1.7, 0]} scale={[2.1, 3.4, 4.4]} geometry={roundBox} castShadow receiveShadow material={housePink} />
-        <mesh position={[0.06, 3.36, 0]} scale={[2.22, 0.16, 4.52]} geometry={roundBox} castShadow material={trimMat} />
-        <mesh position={[0.12, 3.62, 0]} rotation={[0, 0, -0.18]} scale={[2.55, 0.36, 4.75]} geometry={roundBox} castShadow material={roofMat} />
+        <mesh
+          position={[0, 1.7, 0]}
+          scale={[2.1, 3.4, 4.4]}
+          geometry={roundBox}
+          castShadow
+          receiveShadow
+          material={housePink}
+        />
+        <mesh
+          position={[0.06, 3.36, 0]}
+          scale={[2.22, 0.16, 4.52]}
+          geometry={roundBox}
+          castShadow
+          material={trimMat}
+        />
+        <mesh
+          position={[0.12, 3.62, 0]}
+          rotation={[0, 0, -0.18]}
+          scale={[2.55, 0.36, 4.75]}
+          geometry={roundBox}
+          castShadow
+          material={roofMat}
+        />
         {[-0.8, 0.8].map((wz) => (
           <mesh key={wz} position={[1.09, 2.2, wz]} rotation={[0, Math.PI / 2, 0]} material={windowMat}>
             <planeGeometry args={[0.74, 0.92]} />

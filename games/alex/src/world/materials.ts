@@ -124,7 +124,8 @@ export function getArchitecturalMaterial(
 
   const params: THREE.MeshStandardMaterialParameters = {
     color: opts.color ?? '#ffffff',
-    roughness: opts.roughness ?? (opts.texture === 'litWindow' ? 0.18 : opts.texture === 'clayRoof' ? 0.68 : 0.78),
+    roughness:
+      opts.roughness ?? (opts.texture === 'litWindow' ? 0.18 : opts.texture === 'clayRoof' ? 0.68 : 0.78),
     metalness: opts.metalness ?? (opts.texture === 'litWindow' ? 0.12 : 0.03),
   };
   if (map) params.map = map;

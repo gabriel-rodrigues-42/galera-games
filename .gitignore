@@ -19,3 +19,9 @@ games/*/desktop/release/
 
 # pnpm is the monorepo package manager (see "packageManager" in package.json)
 yarn.lock
+
+# Autonomous factory runtime lock & ephemeral artifacts
+.factory.lock
+tooling/factory/.runtime/
+docs/factory-logs/**/*.webm
+docs/factory-logs/**/*.mp4

@@ -38,15 +38,8 @@ export const ALEX_BARKS = {
     'Mais frágil que orçamento de obra!',
     'Achado auditado não é roubado!',
   ],
-  shieldBreak: [
-    'Escudo de fake news rasgado!',
-    'Sem filtro e sem blindagem agora!',
-    'Desmascarado ao vivo!',
-  ],
-  heal: [
-    'Ponto costurado, bora de novo!',
-    'Linha reforçada, tô novo em folha!',
-  ],
+  shieldBreak: ['Escudo de fake news rasgado!', 'Sem filtro e sem blindagem agora!', 'Desmascarado ao vivo!'],
+  heal: ['Ponto costurado, bora de novo!', 'Linha reforçada, tô novo em folha!'],
   dodge: [
     'Essa passou raspando na costura!',
     'Hoje eu não viro estatística!',

@@ -28,7 +28,7 @@ export interface SurfersCallbacks {
 }
 
 function createRng(seed: number) {
-  let s = (seed >>> 0) || 1;
+  let s = seed >>> 0 || 1;
   return () => {
     s = (s * 1664525 + 1013904223) >>> 0;
     return s / 4294967296;
@@ -371,19 +371,34 @@ export class SurfersRun {
   private spawnWave(zStart: number): void {
     this.waveCount++;
     const pattern = this.pickWavePattern(this.rng());
-    let waveLen = 22;
+    let waveLen: number;
 
     switch (pattern) {
       case 0: {
         // Barricade Blitz: 1-2 breakable barricades + ammo right ahead
         const bLane = this.waveCount === 1 ? (0 as Lane) : this.pickLane();
         const b2Lane = this.pickLane(bLane);
-        this.pushObstacle({ kind: 'barricade', lane: bLane, z: zStart - 6, length: 1.4, height: 1.75, bottomY: 0 });
+        this.pushObstacle({
+          kind: 'barricade',
+          lane: bLane,
+          z: zStart - 6,
+          length: 1.4,
+          height: 1.75,
+          bottomY: 0,
+        });
         if (this.waveCount > 1) {
-          this.pushObstacle({ kind: 'barricade', lane: b2Lane, z: zStart - 6, length: 1.4, height: 1.75, bottomY: 0 });
+          this.pushObstacle({
+            kind: 'barricade',
+            lane: b2Lane,
+            z: zStart - 6,
+            length: 1.4,
+            height: 1.75,
+            bottomY: 0,
+          });
         }
         this.addItem('ammo', bLane, zStart + 4.5, 0.95);
-        const safeLane = ([-1, 0, 1] as Lane[]).find((l) => l !== bLane && l !== b2Lane) ?? this.pickLane(bLane);
+        const safeLane =
+          ([-1, 0, 1] as Lane[]).find((l) => l !== bLane && l !== b2Lane) ?? this.pickLane(bLane);
         this.addYarnCurve(bLane, safeLane, zStart - 1, 4, 2.3);
         waveLen = 22;
         break;
@@ -421,9 +436,23 @@ export class SurfersRun {
         // Overhead roll sign + low jump hurdle + guided yarn trail
         const overLane = this.pickLane();
         const lowLane = this.pickLane(overLane);
-        this.pushObstacle({ kind: 'overhead', lane: overLane, z: zStart - 5, length: 1.2, height: 3.1, bottomY: 1.22 });
+        this.pushObstacle({
+          kind: 'overhead',
+          lane: overLane,
+          z: zStart - 5,
+          length: 1.2,
+          height: 3.1,
+          bottomY: 1.22,
+        });
         this.addYarnLine(overLane, zStart - 2, 4, 2.2, 0.65, false);
-        this.pushObstacle({ kind: 'low', lane: lowLane, z: zStart - 5, length: 1.0, height: 1.05, bottomY: 0 });
+        this.pushObstacle({
+          kind: 'low',
+          lane: lowLane,
+          z: zStart - 5,
+          length: 1.0,
+          height: 1.05,
+          bottomY: 0,
+        });
         this.addYarnLine(lowLane, zStart - 1.5, 5, 1.9, 0.9, true);
         waveLen = 20;
         break;
@@ -466,7 +495,14 @@ export class SurfersRun {
           });
         }
         this.addItem('ammo', center, zStart + 3.5, 0.95);
-        this.pushObstacle({ kind: 'barricade', lane: center, z: zStart - 8, length: 1.4, height: 1.75, bottomY: 0 });
+        this.pushObstacle({
+          kind: 'barricade',
+          lane: center,
+          z: zStart - 8,
+          length: 1.4,
+          height: 1.75,
+          bottomY: 0,
+        });
         this.addYarnLine(center, zStart - 11.5, 3, 2.2, 0.85, false);
         waveLen = 26;
         break;
@@ -479,8 +515,22 @@ export class SurfersRun {
         const l1 = lanes[(shift + 1) % 3];
         const l2 = lanes[(shift + 2) % 3];
         this.pushObstacle({ kind: 'low', lane: l0, z: zStart - 3, length: 1.0, height: 1.05, bottomY: 0 });
-        this.pushObstacle({ kind: 'barricade', lane: l1, z: zStart - 9, length: 1.4, height: 1.75, bottomY: 0 });
-        this.pushObstacle({ kind: 'overhead', lane: l2, z: zStart - 14, length: 1.2, height: 3.1, bottomY: 1.22 });
+        this.pushObstacle({
+          kind: 'barricade',
+          lane: l1,
+          z: zStart - 9,
+          length: 1.4,
+          height: 1.75,
+          bottomY: 0,
+        });
+        this.pushObstacle({
+          kind: 'overhead',
+          lane: l2,
+          z: zStart - 14,
+          length: 1.2,
+          height: 3.1,
+          bottomY: 1.22,
+        });
         this.addYarnCurve(l0, l2, zStart - 2, 5, 2.3);
         if (this.rng() > 0.4) {
           this.addItem('ammo', l1, zStart - 2, 0.95);
@@ -706,7 +756,9 @@ export class SurfersRun {
     this.spawnBurst(ox, 1.3, o.z, '#ffcf4d', 6, 4.8);
 
     const text =
-      this.smashCombo >= 2 ? `COMBO ×${this.smashCombo}! +${yarnDrop} 🧶` : `BARRICADA QUEBRADA! +${yarnDrop} 🧶`;
+      this.smashCombo >= 2
+        ? `COMBO ×${this.smashCombo}! +${yarnDrop} 🧶`
+        : `BARRICADA QUEBRADA! +${yarnDrop} 🧶`;
     this.emitCallout(text, '#ffdf66', 1.35);
   }
 
@@ -748,7 +800,11 @@ export class SurfersRun {
         this.cb.sfx?.('combo');
         this.cb.vibrate?.(12);
         this.spawnBurst(it.x, it.y, 0, '#ff734d', 8, 4.2);
-        this.emitCallout(added > 0 ? `+${added} ${this.map.throwableName}!` : 'Munição cheia!', '#ff9666', 1.15);
+        this.emitCallout(
+          added > 0 ? `+${added} ${this.map.throwableName}!` : 'Munição cheia!',
+          '#ff9666',
+          1.15,
+        );
         return;
       }
       case 'magnet':
@@ -788,7 +844,8 @@ export class SurfersRun {
         it.y += (playerCenterY - it.y) * pull;
         it.z += (0 - it.z) * pull;
       }
-      const inRange = Math.abs(it.x - this.x) < 1.24 && Math.abs(it.y - playerCenterY) < 1.3 && Math.abs(it.z) < 1.4;
+      const inRange =
+        Math.abs(it.x - this.x) < 1.24 && Math.abs(it.y - playerCenterY) < 1.3 && Math.abs(it.z) < 1.4;
       if (inRange) this.collectItem(it);
     }
   }

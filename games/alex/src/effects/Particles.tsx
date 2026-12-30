@@ -302,7 +302,15 @@ export const ParticlesLayer = memo(function ParticlesLayer({
       tr.color.set(hex);
     };
 
-    const spawnRing = (x: number, y: number, z: number, r0: number, r1: number, life: number, hex: string) => {
+    const spawnRing = (
+      x: number,
+      y: number,
+      z: number,
+      r0: number,
+      r1: number,
+      life: number,
+      hex: string,
+    ) => {
       const rg = rings[cur.ring];
       cur.ring = (cur.ring + 1) % MAX_RINGS;
       rg.active = true;
@@ -478,7 +486,15 @@ export const ParticlesLayer = memo(function ParticlesLayer({
       prev.turret = g.turret;
       prev.role = g.role;
       prev.enemies.clear();
-      for (const e of g.enemies) prev.enemies.set(e.body.handle, { x: e.x, z: e.z, hp: e.hp, max: e.max, shield: e.shield, kind: e.kind });
+      for (const e of g.enemies)
+        prev.enemies.set(e.body.handle, {
+          x: e.x,
+          z: e.z,
+          hp: e.hp,
+          max: e.max,
+          shield: e.shield,
+          kind: e.kind,
+        });
       prev.coins = g.coins.map((c) => ({ x: c.x, z: c.z }));
       prev.danger = g.danger.slice();
     } else if (g.playing) {
@@ -557,7 +573,18 @@ export const ParticlesLayer = memo(function ParticlesLayer({
           const mz = g.pos.z + Math.cos(g.yaw) * 0.7;
           for (let i = 0; i < 6; i++) {
             const spread = g.yaw + (Math.random() - 0.5) * 0.9;
-            spawnThread(mx, 0.95, mz, Math.sin(spread) * 5, 1.2, Math.cos(spread) * 5, 0.34, 0.045, 0.18, '#64dcf5');
+            spawnThread(
+              mx,
+              0.95,
+              mz,
+              Math.sin(spread) * 5,
+              1.2,
+              Math.cos(spread) * 5,
+              0.34,
+              0.045,
+              0.18,
+              '#64dcf5',
+            );
           }
           spawnRing(g.pos.x, 0.13, g.pos.z, 0.4, 1.75, 0.22, '#64dcf5');
         } else if (g.role === 2) {
@@ -575,7 +602,14 @@ export const ParticlesLayer = memo(function ParticlesLayer({
       // 6) Enemy hit, shield shatter, Phase 2 & defeat detection
       const nextEnemyMap = new Map<number, EnemySnap>();
       for (const e of g.enemies) {
-        nextEnemyMap.set(e.body.handle, { x: e.x, z: e.z, hp: e.hp, max: e.max, shield: e.shield, kind: e.kind });
+        nextEnemyMap.set(e.body.handle, {
+          x: e.x,
+          z: e.z,
+          hp: e.hp,
+          max: e.max,
+          shield: e.shield,
+          kind: e.kind,
+        });
         const old = prev.enemies.get(e.body.handle);
         if (old && old.shield > 0 && e.shield === 0) {
           emitHitBurst(e.x, e.z, '#6ef7ff', 14, 1.25);
@@ -867,7 +901,13 @@ export const ParticlesLayer = memo(function ParticlesLayer({
         frustumCulled={false}
         dispose={null}
       >
-        <meshBasicMaterial transparent opacity={0.84} depthWrite={false} toneMapped={false} side={T.DoubleSide} />
+        <meshBasicMaterial
+          transparent
+          opacity={0.84}
+          depthWrite={false}
+          toneMapped={false}
+          side={T.DoubleSide}
+        />
       </instancedMesh>
     </group>
   );

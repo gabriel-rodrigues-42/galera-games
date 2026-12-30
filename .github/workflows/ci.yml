@@ -39,6 +39,8 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Build shared workspace packages
+        run: pnpm --filter './packages/*' --if-present run build
       - name: Format (Prettier)
         run: pnpm --filter brasil-solarpunk-2030 run format:check
       - name: Lint (ESLint)
@@ -76,6 +78,8 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Build shared workspace packages
+        run: pnpm --filter './packages/*' --if-present run build
       - name: Typecheck + production build
         run: pnpm --filter brasil-solarpunk-2030 run build
       - name: Start dev server (window.__game is dev-only)

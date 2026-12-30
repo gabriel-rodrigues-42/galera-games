@@ -11,6 +11,10 @@ on:
         description: 'Solarpunk release tag to create or update (e.g. solarpunk-v0.9.9)'
         required: true
         type: string
+      robin_approval_ref:
+        description: 'Required Robin approval reference (thread 6583eb3b-b51c-4f1b-8e26-dfb84bf66a2c message ID)'
+        required: true
+        type: string
 
 permissions:
   contents: write
@@ -35,6 +39,21 @@ jobs:
           fi
 
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && format('refs/tags/{0}', inputs.tag) || github.ref }}
+          fetch-depth: 0
+
+      - name: Verify checked-out commit matches release tag SHA
+        env:
+          RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+        run: |
+          TAG_SHA="$(git rev-list -n 1 "refs/tags/${RELEASE_TAG}")"
+          HEAD_SHA="$(git rev-parse HEAD)"
+          if [[ "$TAG_SHA" != "$HEAD_SHA" ]]; then
+            echo "Refusing release: checked-out HEAD ($HEAD_SHA) does not match tag $RELEASE_TAG ($TAG_SHA)." >&2
+            exit 1
+          fi
+          echo "Verified release tag $RELEASE_TAG -> $HEAD_SHA"
 
       - uses: pnpm/action-setup@v4
 
@@ -42,6 +61,25 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
+
+      - name: Require explicit Robin release approval reference
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          ROBIN_REF: ${{ github.event_name == 'workflow_dispatch' && inputs.robin_approval_ref || '' }}
+          RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+        run: |
+          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
+            if [[ -z "${ROBIN_REF// }" ]]; then
+              echo "Refusing manual SteamOS publish without explicit Robin approval reference (thread 6583eb3b-b51c-4f1b-8e26-dfb84bf66a2c)." >&2
+              exit 1
+            fi
+          else
+            TAG_MSG="$(git for-each-ref --format='%(contents)' "refs/tags/${RELEASE_TAG}")"
+            if ! printf '%s' "$TAG_MSG" | grep -q 'Robin-Approved: 6583eb3b-b51c-4f1b-8e26-dfb84bf66a2c'; then
+              echo "Refusing tag-triggered SteamOS publish: annotated tag ${RELEASE_TAG} must carry 'Robin-Approved: 6583eb3b-b51c-4f1b-8e26-dfb84bf66a2c' trailer." >&2
+              exit 1
+            fi
+          fi
 
       - name: Install web & isolated desktop dependencies
         run: |

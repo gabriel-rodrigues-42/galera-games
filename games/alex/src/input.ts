@@ -2,7 +2,19 @@ import { Game, Role } from './engine';
 import { unlock } from './audio';
 function getGamepadMapping(panel: Game['panel'], playing: boolean): readonly string[] {
   if (panel === 'surfers') {
-    return ['Space', 'Space', 'KeyJ', '', '', 'KeyJ', 'Escape', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
+    return [
+      'Space',
+      'Space',
+      'KeyJ',
+      '',
+      '',
+      'KeyJ',
+      'Escape',
+      'ArrowUp',
+      'ArrowDown',
+      'ArrowLeft',
+      'ArrowRight',
+    ];
   }
   if (playing) {
     return ['KeyE', 'Space', '', 'KeyQ', 'KeyQ', 'KeyR', 'Escape'];
@@ -18,9 +30,9 @@ export class Input {
   pad = false;
   prev: boolean[] = [];
   menu(step: number) {
-    const btns = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-menu] button:not(:disabled)')).filter(
-      (b) => b.offsetWidth > 0,
-    );
+    const btns = Array.from(
+      document.querySelectorAll<HTMLButtonElement>('[data-menu] button:not(:disabled)'),
+    ).filter((b) => b.offsetWidth > 0);
     if (!btns.length) return;
     const ix = btns.indexOf(document.activeElement as HTMLButtonElement);
     if (!step) (btns[ix] || btns[0]).click();
@@ -57,8 +69,14 @@ export class Input {
   down = (e: KeyboardEvent) => {
     if (e.ctrlKey || e.altKey || e.metaKey) return;
     if (e.code === 'Tab') return;
-    if (!this.g.playing && document.activeElement?.tagName === 'BUTTON' && ['Enter', 'Space'].includes(e.code)) return;
-    if (['Space', 'Enter', 'ArrowLeft', 'ArrowUp', 'ArrowDown', 'ArrowRight'].includes(e.code)) e.preventDefault();
+    if (
+      !this.g.playing &&
+      document.activeElement?.tagName === 'BUTTON' &&
+      ['Enter', 'Space'].includes(e.code)
+    )
+      return;
+    if (['Space', 'Enter', 'ArrowLeft', 'ArrowUp', 'ArrowDown', 'ArrowRight'].includes(e.code))
+      e.preventDefault();
     if (e.repeat) return;
     this.pad = false;
     unlock();
@@ -116,9 +134,19 @@ export class Input {
     if (this.hold || b(2) || this.keys.has('KeyJ')) g.fire();
     const pressed = (a: string, b: string) => Number(this.keys.has(a) || this.keys.has(b));
     const dx =
-      this.x + pressed('KeyD', 'ArrowRight') - pressed('KeyA', 'ArrowLeft') + ax(0) + Number(b(15)) - Number(b(14));
+      this.x +
+      pressed('KeyD', 'ArrowRight') -
+      pressed('KeyA', 'ArrowLeft') +
+      ax(0) +
+      Number(b(15)) -
+      Number(b(14));
     const dy =
-      this.y + pressed('KeyS', 'ArrowDown') - pressed('KeyW', 'ArrowUp') + ax(1) + Number(b(13)) - Number(b(12));
+      this.y +
+      pressed('KeyS', 'ArrowDown') -
+      pressed('KeyW', 'ArrowUp') +
+      ax(1) +
+      Number(b(13)) -
+      Number(b(12));
     return [0.848 * dx + 0.53 * dy, -0.53 * dx + 0.848 * dy];
   }
 }

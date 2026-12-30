@@ -119,7 +119,13 @@ export const PlayerAura = memo(function PlayerAura({ game: g }: { game: Game }) 
 
   return (
     <group ref={rootRef} name="PlayerAura">
-      <mesh ref={shadowRef} position-y={0.036} rotation-x={-Math.PI / 2} geometry={geoms.plane} dispose={null}>
+      <mesh
+        ref={shadowRef}
+        position-y={0.036}
+        rotation-x={-Math.PI / 2}
+        geometry={geoms.plane}
+        dispose={null}
+      >
         <meshBasicMaterial
           color="#ffffff"
           map={shadowTex ?? undefined}
@@ -128,8 +134,21 @@ export const PlayerAura = memo(function PlayerAura({ game: g }: { game: Game }) 
           depthWrite={false}
         />
       </mesh>
-      <mesh ref={roleRingRef} position-y={0.105} rotation-x={-Math.PI / 2} geometry={geoms.ringThin} dispose={null}>
-        <meshBasicMaterial ref={roleMatRef} color={colors[0]} transparent opacity={0.62} depthWrite={false} toneMapped={false} />
+      <mesh
+        ref={roleRingRef}
+        position-y={0.105}
+        rotation-x={-Math.PI / 2}
+        geometry={geoms.ringThin}
+        dispose={null}
+      >
+        <meshBasicMaterial
+          ref={roleMatRef}
+          color={colors[0]}
+          transparent
+          opacity={0.62}
+          depthWrite={false}
+          toneMapped={false}
+        />
       </mesh>
       <mesh ref={arrowRef} scale={[0.38, 1, 0.38]} geometry={geoms.arrow} dispose={null}>
         <meshBasicMaterial ref={arrowMatRef} color={colors[0]} toneMapped={false} side={T.DoubleSide} />
@@ -142,16 +161,25 @@ export const PlayerAura = memo(function PlayerAura({ game: g }: { game: Game }) 
         geometry={geoms.ringMedium}
         dispose={null}
       >
-        <meshBasicMaterial ref={ultMatRef} color="#ffe45e" transparent opacity={0.7} depthWrite={false} toneMapped={false} />
+        <meshBasicMaterial
+          ref={ultMatRef}
+          color="#ffe45e"
+          transparent
+          opacity={0.7}
+          depthWrite={false}
+          toneMapped={false}
+        />
       </mesh>
-      <mesh
-        ref={meleeRef}
-        visible={false}
-        position-y={0.68}
-        geometry={geoms.slashArc}
-        dispose={null}
-      >
-        <meshBasicMaterial ref={meleeMatRef} color="#ffec89" transparent opacity={0.9} depthWrite={false} toneMapped={false} side={T.DoubleSide} />
+      <mesh ref={meleeRef} visible={false} position-y={0.68} geometry={geoms.slashArc} dispose={null}>
+        <meshBasicMaterial
+          ref={meleeMatRef}
+          color="#ffec89"
+          transparent
+          opacity={0.9}
+          depthWrite={false}
+          toneMapped={false}
+          side={T.DoubleSide}
+        />
       </mesh>
       <group ref={barrierRef} visible={false} position-y={1.18}>
         <mesh scale={[1.65, 1.55, 1.65]} geometry={geoms.icosahedron} dispose={null}>
@@ -166,7 +194,13 @@ export const PlayerAura = memo(function PlayerAura({ game: g }: { game: Game }) 
             roughness={0.2}
           />
         </mesh>
-        <mesh position-y={-1.06} rotation-x={-Math.PI / 2} scale={[1.7, 1.7, 1]} geometry={geoms.ringThin} dispose={null}>
+        <mesh
+          position-y={-1.06}
+          rotation-x={-Math.PI / 2}
+          scale={[1.7, 1.7, 1]}
+          geometry={geoms.ringThin}
+          dispose={null}
+        >
           <meshBasicMaterial ref={barrierRingMatRef} color="#6ef7ff" toneMapped={false} />
         </mesh>
       </group>
@@ -178,7 +212,14 @@ export const PlayerAura = memo(function PlayerAura({ game: g }: { game: Game }) 
         geometry={geoms.ringMedium}
         dispose={null}
       >
-        <meshBasicMaterial ref={hurtMatRef} color="#ff3b47" transparent opacity={0.85} depthWrite={false} toneMapped={false} />
+        <meshBasicMaterial
+          ref={hurtMatRef}
+          color="#ff3b47"
+          transparent
+          opacity={0.85}
+          depthWrite={false}
+          toneMapped={false}
+        />
       </mesh>
     </group>
   );
@@ -214,10 +255,28 @@ export const TurretMesh = memo(function TurretMesh({ game: g }: { game: Game }) 
 
   return (
     <group ref={rootRef} visible={false} name="EngineerTurret">
-      <mesh position-y={0.036} rotation-x={-Math.PI / 2} scale={[1.85, 1.85, 1]} geometry={geoms.plane} dispose={null}>
-        <meshBasicMaterial color="#ffffff" map={shadowTex ?? undefined} transparent opacity={shadowTex ? 0.85 : 0.24} depthWrite={false} />
+      <mesh
+        position-y={0.036}
+        rotation-x={-Math.PI / 2}
+        scale={[1.85, 1.85, 1]}
+        geometry={geoms.plane}
+        dispose={null}
+      >
+        <meshBasicMaterial
+          color="#ffffff"
+          map={shadowTex ?? undefined}
+          transparent
+          opacity={shadowTex ? 0.85 : 0.24}
+          depthWrite={false}
+        />
       </mesh>
-      <mesh ref={timerRingRef} position-y={0.095} rotation-x={-Math.PI / 2} geometry={geoms.ringThin} dispose={null}>
+      <mesh
+        ref={timerRingRef}
+        position-y={0.095}
+        rotation-x={-Math.PI / 2}
+        geometry={geoms.ringThin}
+        dispose={null}
+      >
         <meshBasicMaterial color="#ffcf4d" toneMapped={false} />
       </mesh>
       {/* Crafted wooden/amber base */}
@@ -225,7 +284,14 @@ export const TurretMesh = memo(function TurretMesh({ game: g }: { game: Game }) 
         <meshStandardMaterial color="#ec9a24" roughness={0.62} />
       </mesh>
       {/* Spinning brass gear collar */}
-      <mesh ref={gearRef} position-y={0.92} rotation-x={Math.PI / 2} scale={[0.42, 0.42, 0.42]} geometry={geoms.torusThin} dispose={null}>
+      <mesh
+        ref={gearRef}
+        position-y={0.92}
+        rotation-x={Math.PI / 2}
+        scale={[0.42, 0.42, 0.42]}
+        geometry={geoms.torusThin}
+        dispose={null}
+      >
         <meshStandardMaterial color="#ffe066" metalness={0.4} roughness={0.35} />
       </mesh>
       {/* Aiming turret head & barrel */}
@@ -233,7 +299,13 @@ export const TurretMesh = memo(function TurretMesh({ game: g }: { game: Game }) 
         <mesh scale={[0.38, 0.36, 0.38]} geometry={geoms.sphereLow} dispose={null}>
           <meshStandardMaterial color="#0e6a73" roughness={0.35} />
         </mesh>
-        <mesh position={[0, 0.02, 0.38]} rotation-x={Math.PI / 2} scale={[0.22, 0.56, 0.22]} geometry={geoms.cylinder} dispose={null}>
+        <mesh
+          position={[0, 0.02, 0.38]}
+          rotation-x={Math.PI / 2}
+          scale={[0.22, 0.56, 0.22]}
+          geometry={geoms.cylinder}
+          dispose={null}
+        >
           <meshStandardMaterial color="#56f7ff" emissive="#0ea5e9" emissiveIntensity={0.5} roughness={0.25} />
         </mesh>
       </group>
@@ -314,17 +386,43 @@ export const CoinsPool = memo(function CoinsPool({ game: g }: { game: Game }) {
 
   return (
     <group name="CoinsPool">
-      <instancedMesh ref={coreRef} args={[geoms.sphereLow, undefined, MAX_COINS]} frustumCulled={false} dispose={null}>
+      <instancedMesh
+        ref={coreRef}
+        args={[geoms.sphereLow, undefined, MAX_COINS]}
+        frustumCulled={false}
+        dispose={null}
+      >
         <meshStandardMaterial color="#ffbf24" emissive="#c26b06" emissiveIntensity={0.55} roughness={0.42} />
       </instancedMesh>
-      <instancedMesh ref={bandARef} args={[geoms.torusThin, undefined, MAX_COINS]} frustumCulled={false} dispose={null}>
+      <instancedMesh
+        ref={bandARef}
+        args={[geoms.torusThin, undefined, MAX_COINS]}
+        frustumCulled={false}
+        dispose={null}
+      >
         <meshBasicMaterial color="#fff7b8" toneMapped={false} />
       </instancedMesh>
-      <instancedMesh ref={bandBRef} args={[geoms.torusThin, undefined, MAX_COINS]} frustumCulled={false} dispose={null}>
+      <instancedMesh
+        ref={bandBRef}
+        args={[geoms.torusThin, undefined, MAX_COINS]}
+        frustumCulled={false}
+        dispose={null}
+      >
         <meshBasicMaterial color="#ffe47a" toneMapped={false} />
       </instancedMesh>
-      <instancedMesh ref={shadowRef} args={[geoms.plane, undefined, MAX_COINS]} frustumCulled={false} dispose={null}>
-        <meshBasicMaterial color="#ffffff" map={shadowTex ?? undefined} transparent opacity={shadowTex ? 0.72 : 0.22} depthWrite={false} />
+      <instancedMesh
+        ref={shadowRef}
+        args={[geoms.plane, undefined, MAX_COINS]}
+        frustumCulled={false}
+        dispose={null}
+      >
+        <meshBasicMaterial
+          color="#ffffff"
+          map={shadowTex ?? undefined}
+          transparent
+          opacity={shadowTex ? 0.72 : 0.22}
+          depthWrite={false}
+        />
       </instancedMesh>
     </group>
   );
@@ -393,10 +491,20 @@ export const ShotsPool = memo(function ShotsPool({ game: g }: { game: Game }) {
 
   return (
     <group name="ShotsPool">
-      <instancedMesh ref={coreRef} args={[geoms.sphereLow, undefined, MAX_SHOTS]} frustumCulled={false} dispose={null}>
+      <instancedMesh
+        ref={coreRef}
+        args={[geoms.sphereLow, undefined, MAX_SHOTS]}
+        frustumCulled={false}
+        dispose={null}
+      >
         <meshBasicMaterial toneMapped={false} />
       </instancedMesh>
-      <instancedMesh ref={haloRef} args={[geoms.octahedron, undefined, MAX_SHOTS]} frustumCulled={false} dispose={null}>
+      <instancedMesh
+        ref={haloRef}
+        args={[geoms.octahedron, undefined, MAX_SHOTS]}
+        frustumCulled={false}
+        dispose={null}
+      >
         <meshBasicMaterial transparent opacity={0.62} depthWrite={false} toneMapped={false} />
       </instancedMesh>
     </group>
@@ -470,12 +578,30 @@ const BeaconItem = memo(function BeaconItem({ spec, game: g }: { spec: BeaconSpe
 
   return (
     <group position={[spec.x, 0, spec.z]}>
-      <mesh ref={ringRef} position-y={0.095} rotation-x={-Math.PI / 2} geometry={geoms.ringThin} dispose={null}>
-        <meshBasicMaterial ref={ringMatRef} color={spec.color} transparent opacity={0.8} depthWrite={false} toneMapped={false} />
+      <mesh
+        ref={ringRef}
+        position-y={0.095}
+        rotation-x={-Math.PI / 2}
+        geometry={geoms.ringThin}
+        dispose={null}
+      >
+        <meshBasicMaterial
+          ref={ringMatRef}
+          color={spec.color}
+          transparent
+          opacity={0.8}
+          depthWrite={false}
+          toneMapped={false}
+        />
       </mesh>
       <group ref={pinRef} position-y={1.2}>
         <mesh rotation-x={Math.PI} scale={[0.56, 0.56, 0.56]} geometry={geoms.cone} dispose={null}>
-          <meshStandardMaterial color={spec.color} emissive={spec.color} emissiveIntensity={0.55} roughness={0.35} />
+          <meshStandardMaterial
+            color={spec.color}
+            emissive={spec.color}
+            emissiveIntensity={0.55}
+            roughness={0.35}
+          />
         </mesh>
         <mesh position-y={0.34} scale={[0.18, 0.18, 0.18]} geometry={geoms.octahedron} dispose={null}>
           <meshBasicMaterial color="#fff9dc" toneMapped={false} />
@@ -648,7 +774,9 @@ const EnemyUnit = memo(function EnemyUnit({ desc, game: g }: { desc: EnemyDescri
     const showTelegraph = (e.cool < 0.55 && e.cool > -0.18) || isRushingWindup;
     windGroupRef.current.visible = showTelegraph;
     if (showTelegraph) {
-      const p = isRushingWindup ? clamp(1 - e.rushWindup / 0.72, 0, 1) : clamp(1 - Math.max(0, e.cool) / 0.55, 0, 1);
+      const p = isRushingWindup
+        ? clamp(1 - e.rushWindup / 0.72, 0, 1)
+        : clamp(1 - Math.max(0, e.cool) / 0.55, 0, 1);
       const radius = isBoss ? 2.1 : 1.45;
       windGroupRef.current.scale.set(radius, 1, radius);
       _color.copy(_amber).lerp(_crimson, p);
@@ -666,9 +794,19 @@ const EnemyUnit = memo(function EnemyUnit({ desc, game: g }: { desc: EnemyDescri
     const showLane = (e.cool < 0.55 && e.cool > -0.15) || isRushingWindup;
     lungeLaneRef.current.visible = showLane;
     if (showLane) {
-      const p = isRushingWindup ? clamp(1 - e.rushWindup / 0.72, 0, 1) : clamp(1 - Math.max(0, e.cool) / 0.55, 0, 1);
+      const p = isRushingWindup
+        ? clamp(1 - e.rushWindup / 0.72, 0, 1)
+        : clamp(1 - Math.max(0, e.cool) / 0.55, 0, 1);
       lungeLaneRef.current.rotation.y = e.angle;
-      const maxLen = isRushingWindup ? 6.2 : isShooter ? (isBoss ? 3.8 : 3.2) : e.kind === 'stamp' ? 3.5 : 2.6;
+      const maxLen = isRushingWindup
+        ? 6.2
+        : isShooter
+          ? isBoss
+            ? 3.8
+            : 3.2
+          : e.kind === 'stamp'
+            ? 3.5
+            : 2.6;
       const curLen = maxLen * (0.45 + 0.55 * p);
       const laneW = isRushingWindup ? 1.55 : isShooter ? 0.52 : 0.96;
       lungeStripRef.current.position.set(0, 0, curLen * 0.5);
@@ -745,26 +883,66 @@ const EnemyUnit = memo(function EnemyUnit({ desc, game: g }: { desc: EnemyDescri
         geometry={geoms.plane}
         dispose={null}
       >
-        <meshBasicMaterial color="#ffffff" map={shadowTex ?? undefined} transparent opacity={shadowTex ? 0.92 : 0.28} depthWrite={false} />
+        <meshBasicMaterial
+          color="#ffffff"
+          map={shadowTex ?? undefined}
+          transparent
+          opacity={shadowTex ? 0.92 : 0.28}
+          depthWrite={false}
+        />
       </mesh>
 
       {/* Progressive windup ground ring + inner fill */}
       <group ref={windGroupRef} visible={false}>
         <mesh position-y={0.088} rotation-x={-Math.PI / 2} geometry={geoms.ringThin} dispose={null}>
-          <meshBasicMaterial ref={windRingMatRef} color="#ffae00" transparent opacity={0.85} depthWrite={false} toneMapped={false} />
+          <meshBasicMaterial
+            ref={windRingMatRef}
+            color="#ffae00"
+            transparent
+            opacity={0.85}
+            depthWrite={false}
+            toneMapped={false}
+          />
         </mesh>
-        <mesh ref={windFillRef} position-y={0.082} rotation-x={-Math.PI / 2} geometry={geoms.circle} dispose={null}>
-          <meshBasicMaterial ref={windFillMatRef} color="#ff3434" transparent opacity={0.32} depthWrite={false} toneMapped={false} />
+        <mesh
+          ref={windFillRef}
+          position-y={0.082}
+          rotation-x={-Math.PI / 2}
+          geometry={geoms.circle}
+          dispose={null}
+        >
+          <meshBasicMaterial
+            ref={windFillMatRef}
+            color="#ff3434"
+            transparent
+            opacity={0.32}
+            depthWrite={false}
+            toneMapped={false}
+          />
         </mesh>
       </group>
 
       {/* Directional melee lunge / ranged sightline indicator */}
       <group ref={lungeLaneRef} visible={false} position-y={0.086}>
         <mesh ref={lungeStripRef} rotation-x={-Math.PI / 2} geometry={geoms.plane} dispose={null}>
-          <meshBasicMaterial ref={lungeMatRef} color="#ff3434" transparent opacity={0.45} depthWrite={false} toneMapped={false} />
+          <meshBasicMaterial
+            ref={lungeMatRef}
+            color="#ff3434"
+            transparent
+            opacity={0.45}
+            depthWrite={false}
+            toneMapped={false}
+          />
         </mesh>
         <mesh ref={lungeTipRef} geometry={geoms.arrow} dispose={null}>
-          <meshBasicMaterial color="#ffe45e" transparent opacity={0.85} depthWrite={false} toneMapped={false} side={T.DoubleSide} />
+          <meshBasicMaterial
+            color="#ffe45e"
+            transparent
+            opacity={0.85}
+            depthWrite={false}
+            toneMapped={false}
+            side={T.DoubleSide}
+          />
         </mesh>
       </group>
 
@@ -806,8 +984,19 @@ const EnemyUnit = memo(function EnemyUnit({ desc, game: g }: { desc: EnemyDescri
       {!isBoss && (
         <group ref={hpGroupRef} position-y={2.35} renderOrder={7}>
           {/* Outer cream rim */}
-          <mesh position-z={-0.01} scale={[HP_BAR_W + 0.07, HP_BAR_H + 0.06, 1]} geometry={geoms.plane} dispose={null}>
-            <meshBasicMaterial color="#fff6db" transparent opacity={0.92} depthWrite={false} toneMapped={false} />
+          <mesh
+            position-z={-0.01}
+            scale={[HP_BAR_W + 0.07, HP_BAR_H + 0.06, 1]}
+            geometry={geoms.plane}
+            dispose={null}
+          >
+            <meshBasicMaterial
+              color="#fff6db"
+              transparent
+              opacity={0.92}
+              depthWrite={false}
+              toneMapped={false}
+            />
           </mesh>
           {/* Dark plum trough */}
           <mesh position-z={0} scale={[HP_BAR_W, HP_BAR_H, 1]} geometry={geoms.plane} dispose={null}>
@@ -823,7 +1012,13 @@ const EnemyUnit = memo(function EnemyUnit({ desc, game: g }: { desc: EnemyDescri
           </mesh>
           {/* Segment notches */}
           {dividers.map((x, idx) => (
-            <mesh key={idx} position={[x, 0, 0.018]} scale={[0.032, HP_BAR_H - 0.04, 1]} geometry={geoms.plane} dispose={null}>
+            <mesh
+              key={idx}
+              position={[x, 0, 0.018]}
+              scale={[0.032, HP_BAR_H - 0.04, 1]}
+              geometry={geoms.plane}
+              dispose={null}
+            >
               <meshBasicMaterial color="#2a1426" depthWrite={false} toneMapped={false} />
             </mesh>
           ))}

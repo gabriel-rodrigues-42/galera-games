@@ -1,0 +1,232 @@
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import {
+  ROBIN_THREAD_ID,
+  acquireLock,
+  heartbeatLock,
+  loadState,
+  recordCycleResult,
+  recordInfraFailure,
+  recordShipped,
+  releaseLock,
+  requestRobinReview,
+  saveState,
+  verifyRobinPromotion,
+} from './cli.mjs';
+
+function makeTempRuntime() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'galera-factory-test-'));
+  const state = loadState(dir);
+  state.items = [
+    {
+      id: 'pilot-01',
+      title: 'Pilot Game 1',
+      status: 'in_progress',
+      stage: 'codex_audit',
+      cycle: 2,
+    },
+  ];
+  saveState(dir, state);
+  return dir;
+}
+
+function makeApprovalText({ verdict = 'APPROVED', itemId, requestId, candidateSha, baseSha }) {
+  return [
+    `ROBIN_VERDICT: ${verdict}`,
+    `ROBIN_ITEM_ID: ${itemId}`,
+    `ROBIN_REQUEST_ID: ${requestId}`,
+    `ROBIN_CANDIDATE_SHA: ${candidateSha}`,
+    `ROBIN_BASE_SHA: ${baseSha}`,
+  ].join('\n');
+}
+
+test('atomic lease lock enforces owner tokens, TTL expiry, and heartbeat validation', () => {
+  const dir = makeTempRuntime();
+  const t0 = 1_700_000_000_000;
+
+  assert.equal(acquireLock(dir, 'owner-A', 60, t0).acquired, true);
+  assert.equal(acquireLock(dir, 'owner-B', 60, t0 + 1000).acquired, false);
+  assert.equal(heartbeatLock(dir, 'owner-B', 60, t0 + 2000).ok, false);
+  assert.equal(heartbeatLock(dir, 'owner-A', 60, t0 + 2000).ok, true);
+  assert.equal(releaseLock(dir, 'owner-B').released, false);
+  assert.equal(releaseLock(dir, 'owner-A').released, true);
+
+  assert.equal(acquireLock(dir, 'owner-C', 1, t0).acquired, true);
+  assert.equal(acquireLock(dir, 'owner-D', 60, t0 + 120_000).acquired, true);
+});
+
+test('Robin promotion gate enforces requestId nonce, itemId, exact structured verdict, senderThreadId, and live git SHAs', () => {
+  const dir = makeTempRuntime();
+  const cand = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+  const base = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
+
+  const requested = requestRobinReview(dir, 'pilot-01', {
+    candidateSha: cand,
+    baseSha: base,
+    branch: 'feat/pilot-01',
+    evidencePath: 'docs/factory-logs/pilot-01/cycle-2/',
+  });
+  const reqId = requested.robinRequest.requestId;
+  assert.match(reqId, /^req-[0-9a-f]{24}$/);
+
+  const validText = makeApprovalText({
+    itemId: 'pilot-01',
+    requestId: reqId,
+    candidateSha: cand,
+    baseSha: base,
+  });
+
+  // Generic VERDICT: APPROVED without ROBIN_* structured binding -> blocked
+  const genericVerdict = verifyRobinPromotion({
+    runtimeDir: dir,
+    itemId: 'pilot-01',
+    candidateSha: cand,
+    baseSha: base,
+    stage: 'pre-merge',
+    liveOriginMainSha: base,
+    liveHeadSha: cand,
+    robinThreadRead: {
+      provenance: 't3_thread_read',
+      items: [
+        { createdBy: 'agent', senderThreadId: ROBIN_THREAD_ID, messageId: 'm1', position: 1, text: `VERDICT: APPROVED ${cand} ${base}` },
+      ],
+    },
+  });
+  assert.equal(genericVerdict.allowed, false);
+
+  // Wrong requestId nonce -> blocked
+  const wrongNonce = verifyRobinPromotion({
+    runtimeDir: dir,
+    itemId: 'pilot-01',
+    candidateSha: cand,
+    baseSha: base,
+    stage: 'pre-merge',
+    liveOriginMainSha: base,
+    liveHeadSha: cand,
+    robinThreadRead: {
+      provenance: 't3_thread_read',
+      items: [
+        {
+          createdBy: 'agent',
+          senderThreadId: ROBIN_THREAD_ID,
+          messageId: 'm2',
+          position: 2,
+          text: makeApprovalText({ itemId: 'pilot-01', requestId: 'req-wrong', candidateSha: cand, baseSha: base }),
+        },
+      ],
+    },
+  });
+  assert.equal(wrongNonce.allowed, false);
+
+  // Pre-merge blocks if origin/main moved
+  const movedMain = verifyRobinPromotion({
+    runtimeDir: dir,
+    itemId: 'pilot-01',
+    candidateSha: cand,
+    baseSha: base,
+    stage: 'pre-merge',
+    liveOriginMainSha: 'cccccccccccccccccccccccccccccccccccccccc',
+    liveHeadSha: cand,
+    robinThreadRead: {
+      provenance: 't3_thread_read',
+      items: [{ createdBy: 'agent', senderThreadId: ROBIN_THREAD_ID, messageId: 'm3', position: 3, text: validText }],
+    },
+  });
+  assert.equal(movedMain.allowed, false);
+
+  // Pre-deploy blocks if HEAD != candidateSha
+  const wrongHead = verifyRobinPromotion({
+    runtimeDir: dir,
+    itemId: 'pilot-01',
+    candidateSha: cand,
+    baseSha: base,
+    stage: 'pre-deploy',
+    liveOriginMainSha: cand,
+    liveHeadSha: base,
+    robinThreadRead: {
+      provenance: 't3_thread_read',
+      items: [{ createdBy: 'agent', senderThreadId: ROBIN_THREAD_ID, messageId: 'm3', position: 3, text: validText }],
+    },
+  });
+  assert.equal(wrongHead.allowed, false);
+
+  // Ed25519 signature verification when configured + ordering by position
+  const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519');
+  const pubPem = publicKey.export({ type: 'spki', format: 'pem' }).toString();
+  const sig = crypto.sign(null, Buffer.from(validText, 'utf8'), privateKey).toString('base64');
+
+  const validRead = {
+    provenance: 't3_thread_read',
+    items: [
+      { createdBy: 'agent', senderThreadId: ROBIN_THREAD_ID, messageId: 'm4', position: 10, text: validText, signatureBase64: sig },
+      { createdBy: 'agent', senderThreadId: ROBIN_THREAD_ID, messageId: 'm0', position: 2, text: 'ROBIN_VERDICT: HOLD' },
+    ],
+  };
+
+  assert.equal(
+    verifyRobinPromotion({
+      runtimeDir: dir,
+      itemId: 'pilot-01',
+      candidateSha: cand,
+      baseSha: base,
+      stage: 'pre-merge',
+      liveOriginMainSha: base,
+      liveHeadSha: cand,
+      robinThreadRead: validRead,
+      robinPublicKeyPem: pubPem,
+    }).allowed,
+    true,
+  );
+
+  // recordShipped re-verifies internally and refuses without portal registration + live smoke
+  assert.throws(() =>
+    recordShipped(dir, 'pilot-01', {
+      candidateSha: cand,
+      baseSha: base,
+      liveOriginMainSha: cand,
+      liveHeadSha: cand,
+      robinThreadRead: validRead,
+      robinPublicKeyPem: pubPem,
+      liveUrl: 'https://galera.workers.dev',
+      liveSmokePassed: true,
+      portalRegistered: false,
+    }),
+  );
+
+  const shipped = recordShipped(dir, 'pilot-01', {
+    candidateSha: cand,
+    baseSha: base,
+    liveOriginMainSha: cand,
+    liveHeadSha: cand,
+    robinThreadRead: validRead,
+    robinPublicKeyPem: pubPem,
+    liveUrl: 'https://galera.workers.dev',
+    liveSmokePassed: true,
+    portalRegistered: true,
+  });
+  assert.equal(shipped.status, 'shipped');
+  assert.equal(shipped.shippedRequestId, reqId);
+});
+
+test('circuit breakers quarantine on 5th failed polish cycle or 3rd infra failure', () => {
+  const dir1 = makeTempRuntime();
+  let item = loadState(dir1).items[0];
+  item.cycle = 0;
+  saveState(dir1, { ...loadState(dir1), items: [item] });
+
+  for (let i = 0; i < 4; i++) {
+    item = recordCycleResult(dir1, 'pilot-01', { score: 82, passed: false, reason: 'needs polish' });
+    assert.notEqual(item.status, 'quarantined');
+  }
+  item = recordCycleResult(dir1, 'pilot-01', { score: 84, passed: false, reason: 'still below 90' });
+  assert.equal(item.status, 'quarantined');
+
+  const dir2 = makeTempRuntime();
+  recordInfraFailure(dir2, 'pilot-01', 'timeout 1');
+  recordInfraFailure(dir2, 'pilot-01', 'timeout 2');
+  assert.equal(recordInfraFailure(dir2, 'pilot-01', 'timeout 3').status, 'quarantined');
+});

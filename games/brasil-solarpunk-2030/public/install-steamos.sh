@@ -3,7 +3,7 @@ set -euo pipefail
 
 GAME_NAME="Brasil Solarpunk 2030"
 GAME_URL="https://brasil-solarpunk-2030.gabrielr47.workers.dev"
-GITHUB_REPO="gabriel-rodrigues-42/brasil-solarpunk-2030"
+GITHUB_REPO="gabriel-rodrigues-42/galera-games"
 RELEASES_API_URL="https://api.github.com/repos/${GITHUB_REPO}/releases?per_page=30"
 EXPECTED_APPIMAGE_NAME="Brasil-Solarpunk-2030-x86_64.AppImage"
 EXPECTED_CHECKSUMS_NAME="SHA256SUMS.txt"

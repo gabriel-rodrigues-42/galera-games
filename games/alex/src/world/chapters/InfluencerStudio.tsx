@@ -16,11 +16,25 @@ const InfluencerStudioStatic: React.FC = React.memo(() => {
   const floorTex = useMemo(() => getTexture('herringboneParquet', 4, 3), []);
 
   const cycMat = useMemo(
-    () => getArchitecturalMaterial('inf:cyc', { color: '#fdfaf8', texture: 'stuccoWall', repeatX: 3, repeatY: 1, roughness: 0.68 }),
+    () =>
+      getArchitecturalMaterial('inf:cyc', {
+        color: '#fdfaf8',
+        texture: 'stuccoWall',
+        repeatX: 3,
+        repeatY: 1,
+        roughness: 0.68,
+      }),
     [],
   );
   const pastelWallMat = useMemo(
-    () => getArchitecturalMaterial('inf:pastelWall', { color: '#f6d9e8', texture: 'stuccoWall', repeatX: 2, repeatY: 1, roughness: 0.74 }),
+    () =>
+      getArchitecturalMaterial('inf:pastelWall', {
+        color: '#f6d9e8',
+        texture: 'stuccoWall',
+        repeatX: 2,
+        repeatY: 1,
+        roughness: 0.74,
+      }),
     [],
   );
   const sofaMat = useMemo(
@@ -28,7 +42,8 @@ const InfluencerStudioStatic: React.FC = React.memo(() => {
     [],
   );
   const tripodMat = useMemo(
-    () => getTextileMaterial('inf:tripod', { color: '#1e293b', roughness: 0.3, metalness: 0.72, bump: 'none' }),
+    () =>
+      getTextileMaterial('inf:tripod', { color: '#1e293b', roughness: 0.3, metalness: 0.72, bump: 'none' }),
     [],
   );
   const goldMat = useMemo(
@@ -301,21 +316,11 @@ export const InfluencerStudio: React.FC<ChapterSceneProps> = ({ time }) => {
       {/* Vertical Glowing LED Neon Light Tubes Framing the Cyclorama */}
       <mesh position={[-3.6, 2.35, -9.12]}>
         <cylinderGeometry args={[0.075, 0.075, 3.9, 10]} />
-        <meshStandardMaterial
-          ref={neonLeftRef}
-          color="#f472b6"
-          emissive="#ec4899"
-          emissiveIntensity={1.0}
-        />
+        <meshStandardMaterial ref={neonLeftRef} color="#f472b6" emissive="#ec4899" emissiveIntensity={1.0} />
       </mesh>
       <mesh position={[3.6, 2.35, -9.12]}>
         <cylinderGeometry args={[0.075, 0.075, 3.9, 10]} />
-        <meshStandardMaterial
-          ref={neonRightRef}
-          color="#22d3ee"
-          emissive="#06b6d4"
-          emissiveIntensity={1.0}
-        />
+        <meshStandardMaterial ref={neonRightRef} color="#22d3ee" emissive="#06b6d4" emissiveIntensity={1.0} />
       </mesh>
       {/* Top Horizontal Neon Accent Bar */}
       <mesh position={[0, 4.25, -9.12]} rotation={[0, 0, Math.PI / 2]}>

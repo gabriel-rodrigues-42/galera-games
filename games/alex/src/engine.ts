@@ -1,4 +1,4 @@
-import {formation,volley,phaseLines,sidestep} from './encounters'
+import { formation, volley, phaseLines, sidestep } from './encounters';
 import { zones, inside, warnings, type Zone } from './hazards';
 import { createChapterProps, type ArenaProp } from './props';
 import { ALEX_BARKS, BOSS_TAUNTS, pickBark, type Bark, type BarkSpeaker } from './barks';
@@ -123,9 +123,25 @@ type Enemy = Point & {
 };
 type ShotSource = 'wise' | 'reflect' | 'turret' | 'enemy';
 type DamageSource = 'cool' | 'wise' | 'reflect' | 'turret' | 'ult';
-type Shot = Point & { dx: number; dz: number; ally: boolean; life: number; dmg: number; charge: number; source: ShotSource };
+type Shot = Point & {
+  dx: number;
+  dz: number;
+  ally: boolean;
+  life: number;
+  dmg: number;
+  charge: number;
+  source: ShotSource;
+};
 type Marker = Point & { role: Role; label: string };
-export type Popup = { id: number; x: number; z: number; text: string; color: string; age: number; life: number };
+export type Popup = {
+  id: number;
+  x: number;
+  z: number;
+  text: string;
+  color: string;
+  age: number;
+  life: number;
+};
 export class Game {
   save = load();
   saved = true;
@@ -142,7 +158,7 @@ export class Game {
   speed = 0;
   inv = 0;
   attack = 0;
-  missed=0;
+  missed = 0;
   dash = 0;
   lunge = 0;
   lungeAngle = 0;
@@ -345,23 +361,34 @@ export class Game {
   }
   body(p: Point, r: number) {
     const b = this.world.createRigidBody(
-      R.RigidBodyDesc.dynamic().setTranslation(p.x, 0, p.z).enabledTranslations(true, false, true).lockRotations(),
+      R.RigidBodyDesc.dynamic()
+        .setTranslation(p.x, 0, p.z)
+        .enabledTranslations(true, false, true)
+        .lockRotations(),
     );
     this.world.createCollider(R.ColliderDesc.ball(r).setRestitution(0.45).setFriction(0), b);
     return b;
   }
-  get checkpoint(){return this.save.checkpoints[this.chapter-1]}
-  private record(clues:number, boss=false){
-    this.save.checkpoints[this.chapter-1]={clues,boss,wrong:this.wrong,charge:this.charge,yarn:this.earned}
-    this.persist()
+  get checkpoint() {
+    return this.save.checkpoints[this.chapter - 1];
   }
-  restart(){
-    this.save.checkpoints[this.chapter-1]=null
-    this.enter(this.chapter)
+  private record(clues: number, boss = false) {
+    this.save.checkpoints[this.chapter - 1] = {
+      clues,
+      boss,
+      wrong: this.wrong,
+      charge: this.charge,
+      yarn: this.earned,
+    };
+    this.persist();
   }
-  toggleAssist(){
-    this.save.assist=!this.save.assist
-    this.persist()
+  restart() {
+    this.save.checkpoints[this.chapter - 1] = null;
+    this.enter(this.chapter);
+  }
+  toggleAssist() {
+    this.save.assist = !this.save.assist;
+    this.persist();
   }
   enter(ch: number, arcade = false) {
     quiet();
@@ -435,18 +462,21 @@ export class Game {
     if (ch) {
       this.save.chapter = ch;
       this.persist();
-      const cp=this.checkpoint
-      if(!cp){
-        this.nextRoom()
-        this.open('intro')
-      }else{
-        this.charge=cp.charge;this.earned=cp.yarn;this.wrong=cp.wrong;this.stage=cp.clues
-        if(cp.clues===3&&!cp.boss){
-          this.found=[true]
-          this.open('deduce')
-        }else{
-          this.nextRoom()
-          this.open('resume')
+      const cp = this.checkpoint;
+      if (!cp) {
+        this.nextRoom();
+        this.open('intro');
+      } else {
+        this.charge = cp.charge;
+        this.earned = cp.yarn;
+        this.wrong = cp.wrong;
+        this.stage = cp.clues;
+        if (cp.clues === 3 && !cp.boss) {
+          this.found = [true];
+          this.open('deduce');
+        } else {
+          this.nextRoom();
+          this.open('resume');
         }
       }
     }
@@ -588,10 +618,25 @@ export class Game {
     this.ttl = 0;
     this.danger = [];
     this.delay = 2.2;
-    this.turn=0
-    this.attack=this.dash=this.lunge=this.cool=this.cooldown=this.combo=this.comboTimer=this.empoweredWhip=this.attackBuffer=this.jumpBuffer=this.barrier=this.reflect=this.reflectCool=this.reflectCharges=0
+    this.turn = 0;
+    this.attack =
+      this.dash =
+      this.lunge =
+      this.cool =
+      this.cooldown =
+      this.combo =
+      this.comboTimer =
+      this.empoweredWhip =
+      this.attackBuffer =
+      this.jumpBuffer =
+      this.barrier =
+      this.reflect =
+      this.reflectCool =
+      this.reflectCharges =
+        0;
     this.pendingSwing = false;
-    this.missed=0;this.fx=[]
+    this.missed = 0;
+    this.fx = [];
     this.stage++;
     if (this.stage === 4) this.delay = 1.1;
     this.hp = Math.min(this.max, this.hp + (this.bossRush ? 1 : 2));
@@ -650,8 +695,8 @@ export class Game {
     this.sfx('pick');
   }
   collect() {
-    if(this.found[0]||!this.chapter||this.stage>3)return
-    this.record(this.stage)
+    if (this.found[0] || !this.chapter || this.stage > 3) return;
+    this.record(this.stage);
     this.found[0] = true;
     this.clue = this.stage - 1;
     this.sfx('pick');
@@ -697,7 +742,7 @@ export class Game {
     }
     if (m.role !== this.role) {
       this.equip(m.role);
-      this.say(roles[m.role]+' a postos! '+m.label+' agora.');
+      this.say(roles[m.role] + ' a postos! ' + m.label + ' agora.');
       return;
     }
     if (m.role === 2) this.open('repair');
@@ -794,7 +839,7 @@ export class Game {
     this.sfx('hit');
     vibrate(source === 'reflect' ? 20 : 10);
     const isWhip = source === 'cool' && this.combo === 3;
-    const knock = e.kind === 'boss' ? (isWhip ? 6.8 : 2) : (isWhip ? 17.5 : 9);
+    const knock = e.kind === 'boss' ? (isWhip ? 6.8 : 2) : isWhip ? 17.5 : 9;
     const v = toward(this.pos, e, knock);
     e.body.setLinvel(v, true);
     if (isWhip) e.knockTimer = 0.34;
@@ -858,8 +903,26 @@ export class Game {
     this.popup(this.pos, '-' + dmg + ' ♥', '#ff5b5b', 0.8);
     if (this.hp <= 0) this.open('lost');
   }
-  shoot(p: Point, a: number, s: number, ally = false, dmg = 2, charge = 7, source: ShotSource = ally ? 'wise' : 'enemy') {
-    this.shots.push({ x: p.x, z: p.z, dx: Math.sin(a) * s, dz: Math.cos(a) * s, life: 2.9, ally, dmg, charge, source });
+  shoot(
+    p: Point,
+    a: number,
+    s: number,
+    ally = false,
+    dmg = 2,
+    charge = 7,
+    source: ShotSource = ally ? 'wise' : 'enemy',
+  ) {
+    this.shots.push({
+      x: p.x,
+      z: p.z,
+      dx: Math.sin(a) * s,
+      dz: Math.cos(a) * s,
+      life: 2.9,
+      ally,
+      dmg,
+      charge,
+      source,
+    });
   }
   auto(p: Point) {
     const e = this.enemies.slice().sort((a, b) => distance(a, p) - distance(b, p))[0];
@@ -999,7 +1062,10 @@ export class Game {
   }
   ultimate() {
     if (!this.playing || !this.chapter) return;
-    if(!this.enemies.length){this.say('Guarde o poder para a próxima luta!');return}
+    if (!this.enemies.length) {
+      this.say('Guarde o poder para a próxima luta!');
+      return;
+    }
     if (this.charge < 100) {
       this.say('Acertar inimigos carrega o poder');
       return;
@@ -1084,9 +1150,12 @@ export class Game {
     if (e.cool > 0.55) e.angle = Math.atan2(this.pos.x - e.x, this.pos.z - e.z);
     const markSlow = e.marked > 0 ? (this.hasPerk(2) ? 0.6 : 0.72) : 1;
     const speed = (boss ? 1.5 : e.kind === 'stamp' ? 1.9 : 2.25) * (this.save.assist ? 0.72 : 1) * markSlow;
-    const moveTo=e.sidestep>0?sidestep(this.chapter,e.turn,e):null
-    e.sidestep-=dt
-    const v = moveTo && distance(e,moveTo)>.4 ? toward(e,moveTo,3.5*speed) : toward(e, this.pos, (shoot && d < 4 ? -0.5 : 1) * speed);
+    const moveTo = e.sidestep > 0 ? sidestep(this.chapter, e.turn, e) : null;
+    e.sidestep -= dt;
+    const v =
+      moveTo && distance(e, moveTo) > 0.4
+        ? toward(e, moveTo, 3.5 * speed)
+        : toward(e, this.pos, (shoot && d < 4 ? -0.5 : 1) * speed);
     if (e.cool > 0) e.body.setLinvel(e.cool < 0.55 ? vec(0, 0) : v, true);
     else if (shoot) {
       const pattern = boss ? this.chapter : 0;
@@ -1099,10 +1168,10 @@ export class Game {
         this.popup(e, 'INVESTIDA!', '#ff5668', 0.85);
         return;
       }
-      for(const shot of volley(pattern,e.turn,enraged,e.angle))this.shoot(e,shot.angle,shot.speed)
+      for (const shot of volley(pattern, e.turn, enraged, e.angle)) this.shoot(e, shot.angle, shot.speed);
       e.turn++;
-      e.cool=boss ? Math.max(1.25, (enraged?1.55:1.9)-this.chapter*.06):2.2;
-      if(boss)e.sidestep=.64
+      e.cool = boss ? Math.max(1.25, (enraged ? 1.55 : 1.9) - this.chapter * 0.06) : 2.2;
+      if (boss) e.sidestep = 0.64;
     } else {
       const k = (e.kind === 'stamp' ? 12 : 8) * (this.save.assist ? 0.72 : 1) * markSlow;
       e.body.setLinvel(vec(Math.sin(e.angle) * k, Math.cos(e.angle) * k), true);
@@ -1188,14 +1257,17 @@ export class Game {
     this.speed = Math.min(1, len);
     this.moveDir = len > 0.05 ? { x: x / len, z: z / len } : { x: 0, z: 0 };
     if (len > 0.1 && this.dash <= 0 && this.lunge <= 0 && this.attack < 0.65) this.yaw = Math.atan2(x, z);
-    if(this.dash>.92 && len>.1)this.yaw=Math.atan2(x,z)
+    if (this.dash > 0.92 && len > 0.1) this.yaw = Math.atan2(x, z);
     const moveVx = (x * 5.7) / Math.max(1, len);
     const moveVz = (z * 5.7) / Math.max(1, len);
     this.player.setLinvel(
       this.dash > 0
         ? vec(15 * Math.sin(this.yaw), 15 * Math.cos(this.yaw))
         : this.lunge > 0
-          ? vec(moveVx * 0.45 + 10.5 * Math.sin(this.lungeAngle), moveVz * 0.45 + 10.5 * Math.cos(this.lungeAngle))
+          ? vec(
+              moveVx * 0.45 + 10.5 * Math.sin(this.lungeAngle),
+              moveVz * 0.45 + 10.5 * Math.cos(this.lungeAngle),
+            )
           : vec(moveVx, moveVz),
       true,
     );
@@ -1230,7 +1302,9 @@ export class Game {
       // Elastic Whip Wall-Slam & Prop-Slam bonus impact!
       if (e.knockTimer > 0 && e.hp > 0) {
         const hitWall = Math.abs(e.x) >= 7.55 || Math.abs(e.z) >= 5.55;
-        const hitProp = !hitWall ? this.props.find((pr) => distance(e, pr) < pr.radius + (e.kind === 'boss' ? 0.95 : 0.65)) : undefined;
+        const hitProp = !hitWall
+          ? this.props.find((pr) => distance(e, pr) < pr.radius + (e.kind === 'boss' ? 0.95 : 0.65))
+          : undefined;
         if (hitWall || hitProp) {
           e.knockTimer = 0;
           e.stun = Math.max(e.stun, e.kind === 'boss' ? 0.85 : 1.1);
@@ -1240,12 +1314,16 @@ export class Game {
           this.burst(e, '#ffcf4d');
           this.popup(e, 'NA PAREDE!', '#ffe45e', 1.0);
           if (hitProp) this.chipCover(hitProp, 2);
-          const slamDmg = 2 + (this.hasPerk(0) ? 1 : 0) + (this.dailyMode && this.dailySpec?.modId === 'whip' ? 2 : 0);
+          const slamDmg =
+            2 + (this.hasPerk(0) ? 1 : 0) + (this.dailyMode && this.dailySpec?.modId === 'whip' ? 2 : 0);
           this.damage(e, slamDmg, 10, 'ult');
         }
       }
     }
-    if (this.pendingSwing && (this.enemies.some((e) => distance(e, this.pos) < 3.25) || (wasLunging && this.lunge <= 0))) {
+    if (
+      this.pendingSwing &&
+      (this.enemies.some((e) => distance(e, this.pos) < 3.25) || (wasLunging && this.lunge <= 0))
+    ) {
       this.pendingSwing = false;
       this.swingCool();
     }
@@ -1261,19 +1339,32 @@ export class Game {
         const superMode = this.overdrive > 0;
         const rateMul = this.hasPerk(2) ? 0.75 : 1;
         this.bolts = (superMode ? 0.28 : 0.62) * rateMul;
-        this.shoot(this.device, this.auto(this.device), 12, true, superMode ? 2 : 1, superMode ? 0 : 4, 'turret');
+        this.shoot(
+          this.device,
+          this.auto(this.device),
+          12,
+          true,
+          superMode ? 2 : 1,
+          superMode ? 0 : 4,
+          'turret',
+        );
       }
     }
     this.shots = this.shots.filter((s) => {
       if (!this.playing) return false;
-      s.x += s.dx * (s.ally?dt:threatDt);
-      s.z += s.dz * (s.ally?dt:threatDt);
-      s.life -= s.ally?dt:threatDt;
+      s.x += s.dx * (s.ally ? dt : threatDt);
+      s.z += s.dz * (s.ally ? dt : threatDt);
+      s.life -= s.ally ? dt : threatDt;
       const canReflect = this.barrier > 0 || (this.reflect > 0 && this.reflectCharges > 0);
       if (s.ally) {
         const e = this.enemies.find((f) => distance(f, s) < (f.kind === 'boss' ? 1.45 : 0.95));
         if (e) {
-          this.damage(e, s.dmg, s.charge, s.source === 'reflect' ? 'reflect' : s.source === 'turret' ? 'turret' : 'wise');
+          this.damage(
+            e,
+            s.dmg,
+            s.charge,
+            s.source === 'reflect' ? 'reflect' : s.source === 'turret' ? 'turret' : 'wise',
+          );
           return false;
         }
       } else {
@@ -1313,7 +1404,7 @@ export class Game {
       }
       return Math.abs(s.x) < 9 && Math.abs(s.z) < 7 && s.life > 0;
     });
-    if(!this.playing)return
+    if (!this.playing) return;
     this.fx = this.fx.filter((f) => (f.life -= dt) > 0);
     for (const c of [...this.coins])
       if (distance(c, this.pos) < 1.15) {

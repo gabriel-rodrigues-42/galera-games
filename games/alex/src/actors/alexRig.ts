@@ -122,14 +122,11 @@ function sampleSockRestPoint(y: number, theta: number, lipTuck: number): THREE.V
     const fold1 = Math.sin(y * 23.0 + sinT * 1.45 + 0.5) * 0.017;
     const fold2 = Math.sin(y * 41.0 - sinT * 2.1 + 1.2) * 0.008;
     const diagonalCrease =
-      Math.exp(-Math.pow((y + 0.62 - sinT * 0.09) / 0.07, 2)) *
-      -0.024 *
-      (0.5 + 0.5 * frontFactor);
+      Math.exp(-Math.pow((y + 0.62 - sinT * 0.09) / 0.07, 2)) * -0.024 * (0.5 + 0.5 * frontFactor);
     wrinkle = neckEnv * (fold1 + fold2 + diagonalCrease);
   }
 
-  const browRidge =
-    0.022 * Math.exp(-Math.pow((y - 0.76) / 0.11, 2)) * Math.pow(frontFactor, 1.8);
+  const browRidge = 0.022 * Math.exp(-Math.pow((y - 0.76) / 0.11, 2)) * Math.pow(frontFactor, 1.8);
 
   const effRx = Math.max(0.0001, rx + cheekPinch + wrinkle);
   const effRz = Math.max(0.0001, rz + wrinkle);
@@ -548,10 +545,7 @@ function buildEngineerHardHat(disposables: Array<{ dispose: () => void }>): THRE
       const z = cosT * rLocal * 1.01;
       let py = baseY + visorDrop;
 
-      py +=
-        0.042 *
-        Math.pow(Math.max(0, cosT), 2.2) *
-        (1 - smoothstep(0.14, 0.42, v));
+      py += 0.042 * Math.pow(Math.max(0, cosT), 2.2) * (1 - smoothstep(0.14, 0.42, v));
 
       if (v > 0.28) {
         const absSin = Math.abs(sinT);
@@ -1169,15 +1163,7 @@ export class AlexGameRig {
     const pupilGeo = new THREE.SphereGeometry(eyeRadius * 1.015, 14, 10, 0, Math.PI * 2, 0, 0.33);
     pupilGeo.rotateX(Math.PI / 2);
 
-    const upperLidGeo = new THREE.SphereGeometry(
-      eyeRadius * 1.09,
-      16,
-      10,
-      0,
-      Math.PI * 2,
-      0,
-      Math.PI * 0.56,
-    );
+    const upperLidGeo = new THREE.SphereGeometry(eyeRadius * 1.09, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.56);
     const lidRimGeo = new THREE.TorusGeometry(eyeRadius * 1.08, 0.015, 6, 16, Math.PI);
     lidRimGeo.rotateX(Math.PI / 2);
 
@@ -1600,7 +1586,7 @@ export class AlexGameRig {
           this.pendingDoubleBlink = false;
           this.blinkTimer = 0.09;
         } else {
-          this.blinkTimer = 2.3 + ((Math.sin(this.elapsed * 13.7) + 1) * 0.5) * 2.4;
+          this.blinkTimer = 2.3 + (Math.sin(this.elapsed * 13.7) + 1) * 0.5 * 2.4;
         }
       } else {
         blink = Math.sin(this.blinkProgress * Math.PI);
@@ -1616,13 +1602,13 @@ export class AlexGameRig {
     // Persona resting character expressions (faithful to CHARACTER.md!)
     let baseEyeX = 0;
     let baseEyeY = 0;
-    let baseBrowL = 0.08;
-    let baseBrowR = 0.0;
+    let baseBrowL: number;
+    let baseBrowR: number;
     let baseTiltL = 0;
     let baseTiltR = 0;
     let baseOpenL = 0;
     let baseOpenR = 0;
-    let baseSmile = 0.12;
+    let baseSmile: number;
     let baseRoll = 0;
 
     if (state.persona === 0) {
@@ -1709,7 +1695,9 @@ export class AlexGameRig {
     // Body posture
     const headPitch = walkLean + atkPitch + hurtPitch;
     const headRoll = baseRoll + idleSway + walkWaddle + atkRoll + hurtShake;
-    const headYaw = Math.sin(this.elapsed * 0.7) * 3.5 * (1 - this.moveBlend) + (state.persona === 0 ? -4 : state.persona === 1 ? 4 : 0);
+    const headYaw =
+      Math.sin(this.elapsed * 0.7) * 3.5 * (1 - this.moveBlend) +
+      (state.persona === 0 ? -4 : state.persona === 1 ? 4 : 0);
 
     this.bodyGroup.rotation.order = 'YXZ';
     this.bodyGroup.rotation.set(
@@ -1721,7 +1709,11 @@ export class AlexGameRig {
     // Mouth & facial expression channels
     const moveChatter = this.moveBlend * Math.max(0, Math.sin(this.walkPhase * 2)) * 0.14;
     const popJaw = this.popTimer > 0.45 ? (this.popTimer - 0.45) * 0.75 : 0;
-    const jaw = clamp(Math.max(state.speech ?? 0, moveChatter, popJaw, atkJaw, this.hurtBlend * 0.82), 0, 1.05);
+    const jaw = clamp(
+      Math.max(state.speech ?? 0, moveChatter, popJaw, atkJaw, this.hurtBlend * 0.82),
+      0,
+      1.05,
+    );
     const lipRound = clamp(this.hurtBlend * 0.86, 0, 1);
     const smile = clamp(baseSmile + this.moveBlend * 0.22 - this.hurtBlend * 0.65, -0.7, 0.7);
 
@@ -1749,8 +1741,16 @@ export class AlexGameRig {
 
     const restHoodL = -0.64 - openL * 0.48;
     const restHoodR = -0.56 - openR * 0.48;
-    this.leftUpperLid.rotation.set(THREE.MathUtils.lerp(restHoodL, 0.62, blink), 0, tiltL * 0.18 * (1 - blink));
-    this.rightUpperLid.rotation.set(THREE.MathUtils.lerp(restHoodR, 0.64, blink), 0, -tiltR * 0.18 * (1 - blink));
+    this.leftUpperLid.rotation.set(
+      THREE.MathUtils.lerp(restHoodL, 0.62, blink),
+      0,
+      tiltL * 0.18 * (1 - blink),
+    );
+    this.rightUpperLid.rotation.set(
+      THREE.MathUtils.lerp(restHoodR, 0.64, blink),
+      0,
+      -tiltR * 0.18 * (1 - blink),
+    );
     this.leftLowerLid.rotation.x = THREE.MathUtils.lerp(0.34, -0.18, blink);
     this.rightLowerLid.rotation.x = THREE.MathUtils.lerp(0.34, -0.18, blink);
 
@@ -1789,7 +1789,8 @@ export class AlexGameRig {
     }
 
     // Hurt emissive flash tint
-    const flashIntensity = this.hurtBlend > 0.02 ? 0.45 * this.hurtBlend * (0.65 + 0.35 * Math.sin(this.elapsed * 40)) : 0;
+    const flashIntensity =
+      this.hurtBlend > 0.02 ? 0.45 * this.hurtBlend * (0.65 + 0.35 * Math.sin(this.elapsed * 40)) : 0;
     for (const mat of this.flashMaterials) {
       mat.emissive.copy(this.flashColor);
       mat.emissiveIntensity = flashIntensity;
@@ -1807,8 +1808,10 @@ export class AlexGameRig {
         const idleZ = Math.sin(this.elapsed * 2.4 + strand.phase) * 0.03;
         const idleX = Math.cos(this.elapsed * 1.9 + strand.phase) * 0.025;
 
-        const accZ = -strand.stiffness * (strand.angleZ - idleZ) - strand.damping * strand.velZ + impulseZ * 18;
-        const accX = -strand.stiffness * (strand.angleX - idleX) - strand.damping * strand.velX + impulseX * 18;
+        const accZ =
+          -strand.stiffness * (strand.angleZ - idleZ) - strand.damping * strand.velZ + impulseZ * 18;
+        const accX =
+          -strand.stiffness * (strand.angleX - idleX) - strand.damping * strand.velX + impulseX * 18;
 
         strand.velZ += accZ * safeDt;
         strand.velX += accX * safeDt;

@@ -118,26 +118,24 @@ export const InstancedCylinders: React.FC<{
   segments?: number;
   castShadow?: boolean;
   receiveShadow?: boolean;
-}> = React.memo(
-  ({ items, finish = 'felt', segments = 12, castShadow = true, receiveShadow = true }) => {
-    const geom = useMemo(() => getUnitCylinderGeometry(segments), [segments]);
-    const mat = useMemo(() => {
-      if (finish === 'linen') return getInstancedLinenMaterial();
-      if (finish === 'satin') return getInstancedSatinMaterial();
-      if (finish === 'metal') return getInstancedMetalMaterial();
-      return getInstancedFeltMaterial();
-    }, [finish]);
-    return (
-      <InstancedBatch
-        geometry={geom}
-        material={mat}
-        items={items}
-        castShadow={castShadow}
-        receiveShadow={receiveShadow}
-      />
-    );
-  },
-);
+}> = React.memo(({ items, finish = 'felt', segments = 12, castShadow = true, receiveShadow = true }) => {
+  const geom = useMemo(() => getUnitCylinderGeometry(segments), [segments]);
+  const mat = useMemo(() => {
+    if (finish === 'linen') return getInstancedLinenMaterial();
+    if (finish === 'satin') return getInstancedSatinMaterial();
+    if (finish === 'metal') return getInstancedMetalMaterial();
+    return getInstancedFeltMaterial();
+  }, [finish]);
+  return (
+    <InstancedBatch
+      geometry={geom}
+      material={mat}
+      items={items}
+      castShadow={castShadow}
+      receiveShadow={receiveShadow}
+    />
+  );
+});
 InstancedCylinders.displayName = 'InstancedCylinders';
 
 export const InstancedSpheres: React.FC<{
@@ -146,26 +144,24 @@ export const InstancedSpheres: React.FC<{
   segments?: number;
   castShadow?: boolean;
   receiveShadow?: boolean;
-}> = React.memo(
-  ({ items, finish = 'felt', segments = 12, castShadow = true, receiveShadow = true }) => {
-    const geom = useMemo(() => getUnitSphereGeometry(segments), [segments]);
-    const mat = useMemo(() => {
-      if (finish === 'linen') return getInstancedLinenMaterial();
-      if (finish === 'satin') return getInstancedSatinMaterial();
-      if (finish === 'metal') return getInstancedMetalMaterial();
-      return getInstancedFeltMaterial();
-    }, [finish]);
-    return (
-      <InstancedBatch
-        geometry={geom}
-        material={mat}
-        items={items}
-        castShadow={castShadow}
-        receiveShadow={receiveShadow}
-      />
-    );
-  },
-);
+}> = React.memo(({ items, finish = 'felt', segments = 12, castShadow = true, receiveShadow = true }) => {
+  const geom = useMemo(() => getUnitSphereGeometry(segments), [segments]);
+  const mat = useMemo(() => {
+    if (finish === 'linen') return getInstancedLinenMaterial();
+    if (finish === 'satin') return getInstancedSatinMaterial();
+    if (finish === 'metal') return getInstancedMetalMaterial();
+    return getInstancedFeltMaterial();
+  }, [finish]);
+  return (
+    <InstancedBatch
+      geometry={geom}
+      material={mat}
+      items={items}
+      castShadow={castShadow}
+      receiveShadow={receiveShadow}
+    />
+  );
+});
 InstancedSpheres.displayName = 'InstancedSpheres';
 
 export const InstancedCones: React.FC<{
@@ -174,26 +170,24 @@ export const InstancedCones: React.FC<{
   segments?: number;
   castShadow?: boolean;
   receiveShadow?: boolean;
-}> = React.memo(
-  ({ items, finish = 'felt', segments = 10, castShadow = true, receiveShadow = true }) => {
-    const geom = useMemo(() => getUnitConeGeometry(segments), [segments]);
-    const mat = useMemo(() => {
-      if (finish === 'linen') return getInstancedLinenMaterial();
-      if (finish === 'satin') return getInstancedSatinMaterial();
-      if (finish === 'metal') return getInstancedMetalMaterial();
-      return getInstancedFeltMaterial();
-    }, [finish]);
-    return (
-      <InstancedBatch
-        geometry={geom}
-        material={mat}
-        items={items}
-        castShadow={castShadow}
-        receiveShadow={receiveShadow}
-      />
-    );
-  },
-);
+}> = React.memo(({ items, finish = 'felt', segments = 10, castShadow = true, receiveShadow = true }) => {
+  const geom = useMemo(() => getUnitConeGeometry(segments), [segments]);
+  const mat = useMemo(() => {
+    if (finish === 'linen') return getInstancedLinenMaterial();
+    if (finish === 'satin') return getInstancedSatinMaterial();
+    if (finish === 'metal') return getInstancedMetalMaterial();
+    return getInstancedFeltMaterial();
+  }, [finish]);
+  return (
+    <InstancedBatch
+      geometry={geom}
+      material={mat}
+      items={items}
+      castShadow={castShadow}
+      receiveShadow={receiveShadow}
+    />
+  );
+});
 InstancedCones.displayName = 'InstancedCones';
 
 export interface DioramaBaseProps {
@@ -445,42 +439,40 @@ export const FeltTree: React.FC<{
   accentColor: string;
   scale?: number;
   sway?: number;
-}> = React.memo(
-  ({ position, trunkHeight = 1.6, canopyColor, accentColor, scale = 1, sway = 0 }) => {
-    const trunkMat = useMemo(
-      () => getTextileMaterial('tree:trunk', { color: '#6b4c35', roughness: 0.92, bump: 'felt' }),
-      [],
-    );
-    const mainMat = useMemo(
-      () => getTextileMaterial(`tree:${canopyColor}`, { color: canopyColor, roughness: 0.92, bump: 'felt' }),
-      [canopyColor],
-    );
-    const accentMat = useMemo(
-      () => getTextileMaterial(`tree:${accentColor}`, { color: accentColor, roughness: 0.9, bump: 'felt' }),
-      [accentColor],
-    );
+}> = React.memo(({ position, trunkHeight = 1.6, canopyColor, accentColor, scale = 1, sway = 0 }) => {
+  const trunkMat = useMemo(
+    () => getTextileMaterial('tree:trunk', { color: '#6b4c35', roughness: 0.92, bump: 'felt' }),
+    [],
+  );
+  const mainMat = useMemo(
+    () => getTextileMaterial(`tree:${canopyColor}`, { color: canopyColor, roughness: 0.92, bump: 'felt' }),
+    [canopyColor],
+  );
+  const accentMat = useMemo(
+    () => getTextileMaterial(`tree:${accentColor}`, { color: accentColor, roughness: 0.9, bump: 'felt' }),
+    [accentColor],
+  );
 
-    return (
-      <group position={position} scale={scale}>
-        <mesh position={[0, trunkHeight * 0.5, 0]} castShadow receiveShadow material={trunkMat}>
-          <cylinderGeometry args={[0.16, 0.24, trunkHeight, 10]} />
+  return (
+    <group position={position} scale={scale}>
+      <mesh position={[0, trunkHeight * 0.5, 0]} castShadow receiveShadow material={trunkMat}>
+        <cylinderGeometry args={[0.16, 0.24, trunkHeight, 10]} />
+      </mesh>
+      <group position={[0, trunkHeight, 0]} rotation={[0, 0, sway]}>
+        <mesh position={[0, 0.55, 0]} castShadow receiveShadow material={mainMat}>
+          <sphereGeometry args={[0.92, 14, 12]} />
         </mesh>
-        <group position={[0, trunkHeight, 0]} rotation={[0, 0, sway]}>
-          <mesh position={[0, 0.55, 0]} castShadow receiveShadow material={mainMat}>
-            <sphereGeometry args={[0.92, 14, 12]} />
-          </mesh>
-          <mesh position={[-0.58, 0.28, 0.32]} castShadow receiveShadow material={accentMat}>
-            <sphereGeometry args={[0.62, 12, 10]} />
-          </mesh>
-          <mesh position={[0.56, 0.34, -0.25]} castShadow receiveShadow material={accentMat}>
-            <sphereGeometry args={[0.66, 12, 10]} />
-          </mesh>
-          <mesh position={[0.15, 0.96, 0.22]} castShadow receiveShadow material={accentMat}>
-            <sphereGeometry args={[0.54, 12, 10]} />
-          </mesh>
-        </group>
+        <mesh position={[-0.58, 0.28, 0.32]} castShadow receiveShadow material={accentMat}>
+          <sphereGeometry args={[0.62, 12, 10]} />
+        </mesh>
+        <mesh position={[0.56, 0.34, -0.25]} castShadow receiveShadow material={accentMat}>
+          <sphereGeometry args={[0.66, 12, 10]} />
+        </mesh>
+        <mesh position={[0.15, 0.96, 0.22]} castShadow receiveShadow material={accentMat}>
+          <sphereGeometry args={[0.54, 12, 10]} />
+        </mesh>
       </group>
-    );
-  },
-);
+    </group>
+  );
+});
 FeltTree.displayName = 'FeltTree';

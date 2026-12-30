@@ -22,12 +22,7 @@ function makeCanvas(width: number, height: number): HTMLCanvasElement | null {
 
 function makeFallbackTexture(hex: string, isColor: boolean): THREE.DataTexture {
   const c = new THREE.Color(hex);
-  const data = new Uint8Array([
-    Math.round(c.r * 255),
-    Math.round(c.g * 255),
-    Math.round(c.b * 255),
-    255,
-  ]);
+  const data = new Uint8Array([Math.round(c.r * 255), Math.round(c.g * 255), Math.round(c.b * 255), 255]);
   const tex = new THREE.DataTexture(data, 1, 1);
   if (isColor) tex.colorSpace = THREE.SRGBColorSpace;
   tex.needsUpdate = true;
@@ -123,8 +118,7 @@ export function getRibbedKnitTextures(): KnitTextureSuite {
     for (let x = 0; x < size; x++) {
       const u = x / size;
       const warp =
-        0.08 * Math.sin(2 * Math.PI * (u * 3 + v * 2)) +
-        0.04 * Math.cos(2 * Math.PI * (u * 5 - v * 3));
+        0.08 * Math.sin(2 * Math.PI * (u * 3 + v * 2)) + 0.04 * Math.cos(2 * Math.PI * (u * 5 - v * 3));
       const waleF = u * numWales + warp + numWales;
       const waleIdx = Math.floor(waleF) % numWales;
       const wf = waleF - Math.floor(waleF);

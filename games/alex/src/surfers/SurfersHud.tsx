@@ -301,7 +301,11 @@ export function SurfersHud({ g }: SurfersHudProps) {
       )}
 
       {run.callout && (
-        <div className="objective surfersCallout" style={{ borderColor: run.callout.color }} aria-live="polite">
+        <div
+          className="objective surfersCallout"
+          style={{ borderColor: run.callout.color }}
+          aria-live="polite"
+        >
           {run.callout.text}
         </div>
       )}

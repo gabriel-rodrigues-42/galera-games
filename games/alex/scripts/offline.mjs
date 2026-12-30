@@ -14,7 +14,8 @@ const css = read('assets/' + sheets[0])
   .toString()
   .replace(
     /url\(\.?\/?([\w.-]+\.(woff2?))\)/g,
-    (_, name, format) => 'url(data:font/' + format + ';base64,' + read('assets/' + name).toString('base64') + ')',
+    (_, name, format) =>
+      'url(data:font/' + format + ';base64,' + read('assets/' + name).toString('base64') + ')',
   );
 const js = read('assets/' + script[0])
   .toString()
@@ -23,7 +24,10 @@ const iconDataUri = 'data:image/png;base64,' + read('icon-192.png').toString('ba
 html = html.replace(/href="\.\/icon-192\.png"/g, () => 'href="' + iconDataUri + '"');
 html = html.replace(/src="\.\/icon-192\.png"/g, () => 'src="' + iconDataUri + '"');
 html = html.replace(/<link rel="stylesheet"[^>]+>/, () => '<style>' + css + '</style>');
-html = html.replace(/<script type="module"[^>]*><\/script>/, () => '<script type="module">' + js + '</script>');
+html = html.replace(
+  /<script type="module"[^>]*><\/script>/,
+  () => '<script type="module">' + js + '</script>',
+);
 const audio = readdirSync(resolve(dir, 'voice')).filter((n) => /^[1-6]-(intro|verdict)\.mp3$/.test(n));
 if (audio.length !== 12) throw Error('Expected two voice clips per chapter');
 const clips = audio

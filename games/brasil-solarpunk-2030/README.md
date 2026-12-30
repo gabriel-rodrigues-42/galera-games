@@ -12,7 +12,7 @@
 <p align="center">
   <a href="https://brasil-solarpunk-2030.gabrielr47.workers.dev"><strong>▶ Play Live (Web &amp; Mobile)</strong></a>
   &nbsp;•&nbsp;
-  <a href="https://github.com/gabriel-rodrigues-42/brasil-solarpunk-2030/releases"><strong>🎮 Download SteamOS / Linux AppImage</strong></a>
+  <a href="https://github.com/gabriel-rodrigues-42/galera-games/releases"><strong>🎮 Download SteamOS / Linux AppImage</strong></a>
   &nbsp;•&nbsp;
   <a href="../../LICENSE"><strong>MIT License (Code)</strong></a>
   &nbsp;•&nbsp;

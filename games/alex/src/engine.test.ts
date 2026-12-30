@@ -49,7 +49,10 @@ describe('campaign', () => {
               [1, 1],
               [-1, -1],
             ].find(([cx, cz]) => {
-              const p = { x: Math.max(-7.5, Math.min(7.5, g.pos.x + cx * 2.6)), z: Math.max(-5.5, Math.min(5.5, g.pos.z + cz * 2.6)) };
+              const p = {
+                x: Math.max(-7.5, Math.min(7.5, g.pos.x + cx * 2.6)),
+                z: Math.max(-5.5, Math.min(5.5, g.pos.z + cz * 2.6)),
+              };
               return !g.danger.some((z) => inside(p, z));
             });
             if (safe) [dx, dz] = safe;
@@ -64,7 +67,8 @@ describe('campaign', () => {
         approach(g, m);
         g.equip(0);
         g.use();
-        expect(g.playing).toBe(true);expect(g.role).toBe(m.role);
+        expect(g.playing).toBe(true);
+        expect(g.role).toBe(m.role);
         g.equip(m.role);
         g.use();
         if (stage === 2) {

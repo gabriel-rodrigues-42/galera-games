@@ -245,10 +245,7 @@ export const ChapterLighting = memo(function ChapterLighting({
 
   return (
     <>
-      <hemisphereLight
-        ref={hemiRef}
-        args={[preset.hemiSky, preset.hemiGround, preset.hemiIntensity]}
-      />
+      <hemisphereLight ref={hemiRef} args={[preset.hemiSky, preset.hemiGround, preset.hemiIntensity]} />
       <directionalLight
         ref={keyRef}
         castShadow={enableShadows}

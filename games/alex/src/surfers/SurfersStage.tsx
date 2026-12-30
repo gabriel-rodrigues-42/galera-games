@@ -104,7 +104,12 @@ function getSockPitch(rolling: boolean, throwing: boolean, active: boolean): num
   return active ? 0.14 : 0;
 }
 
-function getSockStretch(rolling: boolean, grounded: boolean, active: boolean, elapsed: number): [number, number] {
+function getSockStretch(
+  rolling: boolean,
+  grounded: boolean,
+  active: boolean,
+  elapsed: number,
+): [number, number] {
   if (rolling) return [1.24, 0.48];
   if (!grounded) return [0.88, 1.18];
   const bounce = active ? Math.sin(elapsed * 30) * 0.045 : 0;
@@ -299,7 +304,13 @@ const SurfersHero = memo(function SurfersHero({
         {/* 3D Ironing-Board Hoverboard (Tábua de Passar) */}
         <group ref={boardRef} visible={false} position={[0, -0.05, 0]}>
           <mesh geometry={boxGeo} scale={[0.92, 0.12, 2.25]} castShadow>
-            <meshStandardMaterial color="#57e6ff" roughness={0.35} metalness={0.2} emissive="#25b8db" emissiveIntensity={0.35} />
+            <meshStandardMaterial
+              color="#57e6ff"
+              roughness={0.35}
+              metalness={0.2}
+              emissive="#25b8db"
+              emissiveIntensity={0.35}
+            />
           </mesh>
           <mesh geometry={boxGeo} position={[0, 0.04, 0]} scale={[0.68, 0.07, 1.92]}>
             <meshStandardMaterial color="#ffdf5c" roughness={0.55} />
@@ -573,20 +584,18 @@ const SurfersTrackWorld = memo(function SurfersTrackWorld({
           }}
           position={[0, 0.02, 12 - i * SLEEPER_SPACING]}
         >
-          {map.hasRails ? (
-            [-1, 0, 1].map((lane) => (
-              <mesh key={lane} position={[lane * LANE_WIDTH, 0.02, 0]} material={woodMat} receiveShadow>
-                <boxGeometry args={[1.65, 0.05, 0.34]} />
-              </mesh>
-            ))
-          ) : (
-            [-LANE_WIDTH * 0.5, LANE_WIDTH * 0.5].map((dx) => (
-              <mesh key={dx} position={[dx, 0.03, 0]}>
-                <boxGeometry args={[0.14, 0.02, 1.55]} />
-                <meshBasicMaterial color="#ffe27a" transparent opacity={0.75} />
-              </mesh>
-            ))
-          )}
+          {map.hasRails
+            ? [-1, 0, 1].map((lane) => (
+                <mesh key={lane} position={[lane * LANE_WIDTH, 0.02, 0]} material={woodMat} receiveShadow>
+                  <boxGeometry args={[1.65, 0.05, 0.34]} />
+                </mesh>
+              ))
+            : [-LANE_WIDTH * 0.5, LANE_WIDTH * 0.5].map((dx) => (
+                <mesh key={dx} position={[dx, 0.03, 0]}>
+                  <boxGeometry args={[0.14, 0.02, 1.55]} />
+                  <meshBasicMaterial color="#ffe27a" transparent opacity={0.75} />
+                </mesh>
+              ))}
         </group>
       ))}
 
@@ -620,7 +629,11 @@ const SurfersTrackWorld = memo(function SurfersTrackWorld({
               <meshStandardMaterial color={map.accentBadge} roughness={0.6} />
             </mesh>
             {/* Facing lit windows */}
-            <mesh position={[s.leftW * 0.5 + 0.04, s.leftH * 0.58, 0]} rotation={[0, Math.PI / 2, 0]} material={windowMat}>
+            <mesh
+              position={[s.leftW * 0.5 + 0.04, s.leftH * 0.58, 0]}
+              rotation={[0, Math.PI / 2, 0]}
+              material={windowMat}
+            >
               <planeGeometry args={[5.4, Math.min(3.0, s.leftH * 0.48)]} />
             </mesh>
             {/* Golden Ipê tree (Brasília) or tropical foliage */}
@@ -710,7 +723,9 @@ const SurfersEntitiesLayer = memo(function SurfersEntitiesLayer({
   const lowRefs = useRef<(T.Group | null)[]>([]);
   const yarnRefs = useRef<(T.Group | null)[]>([]);
   const specialRefs = useRef<(T.Group | null)[]>([]);
-  const specialKindsRef = useRef<(T.Group | null)[][]>(Array.from({ length: MAX_SPECIALS }, () => [null, null, null, null]));
+  const specialKindsRef = useRef<(T.Group | null)[][]>(
+    Array.from({ length: MAX_SPECIALS }, () => [null, null, null, null]),
+  );
   const projRefs = useRef<(T.Group | null)[]>([]);
   const particleMeshRef = useRef<T.InstancedMesh>(null);
 
@@ -921,7 +936,12 @@ const SurfersEntitiesLayer = memo(function SurfersEntitiesLayer({
           {/* Front windshield & bumper facing Alex (+z) */}
           <mesh position={[0, 1.66, 6.08]}>
             <boxGeometry args={[1.68, 0.76, 0.08]} />
-            <meshStandardMaterial color={map.vehicleWindow} emissive={map.vehicleWindow} emissiveIntensity={0.4} roughness={0.15} />
+            <meshStandardMaterial
+              color={map.vehicleWindow}
+              emissive={map.vehicleWindow}
+              emissiveIntensity={0.4}
+              roughness={0.15}
+            />
           </mesh>
           <mesh geometry={boxGeo} position={[0, 0.42, 6.12]} scale={[2.16, 0.28, 0.22]}>
             <meshStandardMaterial color="#253646" roughness={0.5} metalness={0.4} />
@@ -957,7 +977,12 @@ const SurfersEntitiesLayer = memo(function SurfersEntitiesLayer({
             castShadow
             receiveShadow
           >
-            <meshStandardMaterial color="#ffca44" roughness={0.45} emissive="#e07c1f" emissiveIntensity={0.18} />
+            <meshStandardMaterial
+              color="#ffca44"
+              roughness={0.45}
+              emissive="#e07c1f"
+              emissiveIntensity={0.18}
+            />
           </mesh>
         </group>
       ))}
@@ -982,7 +1007,12 @@ const SurfersEntitiesLayer = memo(function SurfersEntitiesLayer({
           />
           {/* High-contrast hazard bands */}
           <mesh geometry={boxGeo} position={[0, 1.24, 0.03]} scale={[2.24, 0.28, 1.1]}>
-            <meshStandardMaterial color={map.barricadeAccent} roughness={0.38} emissive={map.barricadeAccent} emissiveIntensity={0.28} />
+            <meshStandardMaterial
+              color={map.barricadeAccent}
+              roughness={0.38}
+              emissive={map.barricadeAccent}
+              emissiveIntensity={0.28}
+            />
           </mesh>
           <mesh geometry={boxGeo} position={[0, 0.56, 0.03]} scale={[2.24, 0.22, 1.1]}>
             <meshStandardMaterial color="#1b2d3c" roughness={0.55} />
@@ -1002,7 +1032,12 @@ const SurfersEntitiesLayer = memo(function SurfersEntitiesLayer({
             position={[0, 2.35, 0]}
           >
             <octahedronGeometry args={[0.3, 0]} />
-            <meshStandardMaterial color="#ffdf52" emissive="#ff6b2b" emissiveIntensity={0.8} roughness={0.2} />
+            <meshStandardMaterial
+              color="#ffdf52"
+              emissive="#ff6b2b"
+              emissiveIntensity={0.8}
+              roughness={0.2}
+            />
           </mesh>
         </group>
       ))}
@@ -1101,7 +1136,12 @@ const SurfersEntitiesLayer = memo(function SurfersEntitiesLayer({
           >
             <mesh position={[0, -0.08, 0]}>
               <cylinderGeometry args={[0.42, 0.46, 0.3, 12]} />
-              <meshStandardMaterial color="#ff5938" emissive="#ff3814" emissiveIntensity={0.45} roughness={0.35} />
+              <meshStandardMaterial
+                color="#ff5938"
+                emissive="#ff3814"
+                emissiveIntensity={0.45}
+                roughness={0.35}
+              />
             </mesh>
             <mesh position={[0, 0.25, 0]}>
               <cylinderGeometry args={[0.16, 0.22, 0.42, 10]} />
@@ -1118,7 +1158,12 @@ const SurfersEntitiesLayer = memo(function SurfersEntitiesLayer({
           >
             <mesh rotation={[0, 0, Math.PI]}>
               <torusGeometry args={[0.42, 0.14, 8, 16, Math.PI]} />
-              <meshStandardMaterial color="#e63946" emissive="#b5172e" emissiveIntensity={0.4} roughness={0.35} />
+              <meshStandardMaterial
+                color="#e63946"
+                emissive="#b5172e"
+                emissiveIntensity={0.4}
+                roughness={0.35}
+              />
             </mesh>
             {[-0.42, 0.42].map((mx) => (
               <mesh key={mx} position={[mx, 0.15, 0]}>
@@ -1137,7 +1182,12 @@ const SurfersEntitiesLayer = memo(function SurfersEntitiesLayer({
             rotation={[0.35, 0.3, 0.25]}
           >
             <mesh geometry={boxGeo} scale={[0.56, 0.12, 1.28]}>
-              <meshStandardMaterial color="#4de8ff" emissive="#12b8d6" emissiveIntensity={0.55} roughness={0.25} />
+              <meshStandardMaterial
+                color="#4de8ff"
+                emissive="#12b8d6"
+                emissiveIntensity={0.55}
+                roughness={0.25}
+              />
             </mesh>
             <mesh geometry={boxGeo} position={[0, 0.05, 0]} scale={[0.36, 0.06, 1.0]}>
               <meshStandardMaterial color="#ffdf5c" roughness={0.4} />
@@ -1154,7 +1204,12 @@ const SurfersEntitiesLayer = memo(function SurfersEntitiesLayer({
             {[-0.22, 0, 0.22].map((sy) => (
               <mesh key={sy} position={[0, sy, 0]} rotation={[Math.PI / 2, 0, 0]}>
                 <torusGeometry args={[0.36, 0.08, 8, 16]} />
-                <meshStandardMaterial color="#5be86b" emissive="#25b83b" emissiveIntensity={0.45} roughness={0.3} />
+                <meshStandardMaterial
+                  color="#5be86b"
+                  emissive="#25b83b"
+                  emissiveIntensity={0.45}
+                  roughness={0.3}
+                />
               </mesh>
             ))}
           </group>
@@ -1172,7 +1227,12 @@ const SurfersEntitiesLayer = memo(function SurfersEntitiesLayer({
         >
           <mesh>
             <sphereGeometry args={[0.38, 12, 10]} />
-            <meshStandardMaterial color="#ff5e3a" emissive="#ff9c24" emissiveIntensity={0.8} roughness={0.3} />
+            <meshStandardMaterial
+              color="#ff5e3a"
+              emissive="#ff9c24"
+              emissiveIntensity={0.8}
+              roughness={0.3}
+            />
           </mesh>
           <mesh>
             <torusGeometry args={[0.46, 0.08, 6, 14]} />
@@ -1201,7 +1261,9 @@ export function SurfersStage({
   skin: SockSkinId;
   quality: 'auto' | 'high' | 'low';
 }) {
-  const [compact, setCompact] = useState(() => (typeof window !== 'undefined' ? window.innerWidth <= 760 : false));
+  const [compact, setCompact] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth <= 760 : false,
+  );
 
   useEffect(() => {
     const sync = () => setCompact(window.innerWidth <= 760);

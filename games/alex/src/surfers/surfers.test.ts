@@ -243,9 +243,7 @@ describe('Alex Surfers — core runner physics, throwables & accessories', () =>
   it('forgives 1st low hurdle stumble (Boss closes in) and catches Alex on 2nd consecutive stumble', () => {
     const onFinish = vi.fn();
     const run = new SurfersRun(0, [0, 0, 0], 0, { onFinish }, 202);
-    run.obstacles = [
-      { id: 901, kind: 'low', lane: 0, z: -1.2, length: 1.0, height: 1.05, bottomY: 0 },
-    ];
+    run.obstacles = [{ id: 901, kind: 'low', lane: 0, z: -1.2, length: 1.0, height: 1.05, bottomY: 0 }];
     for (let i = 0; i < 12; i++) run.tick(1 / 60);
     expect(run.over).toBe(false);
     expect(run.stumbled).toBe(true);
@@ -254,9 +252,7 @@ describe('Alex Surfers — core runner physics, throwables & accessories', () =>
 
     // Wait out brief stumble invulnerability then hit a 2nd low hurdle while Boss is right behind!
     run.invulnTimer = 0;
-    run.obstacles = [
-      { id: 902, kind: 'low', lane: 0, z: -1.2, length: 1.0, height: 1.05, bottomY: 0 },
-    ];
+    run.obstacles = [{ id: 902, kind: 'low', lane: 0, z: -1.2, length: 1.0, height: 1.05, bottomY: 0 }];
     for (let i = 0; i < 12; i++) run.tick(1 / 60);
     expect(run.over).toBe(true);
     expect(onFinish).toHaveBeenCalledTimes(1);
@@ -279,7 +275,16 @@ describe('Alex Surfers — core runner physics, throwables & accessories', () =>
     const run = new SurfersRun(2, [0, 0, 0], 0, {}, 204);
     run.obstacles = [
       { id: 904, kind: 'train', lane: -1, z: -60, length: 12, height: TRAIN_HEIGHT, bottomY: 0 },
-      { id: 905, kind: 'train', lane: 1, z: -60, length: 12, height: TRAIN_HEIGHT, bottomY: 0, movingSpeed: 12 },
+      {
+        id: 905,
+        kind: 'train',
+        lane: 1,
+        z: -60,
+        length: 12,
+        height: TRAIN_HEIGHT,
+        bottomY: 0,
+        movingSpeed: 12,
+      },
     ];
     for (let i = 0; i < 30; i++) run.tick(1 / 60);
     const stat = run.obstacles.find((o) => o.id === 904)!;

@@ -413,9 +413,7 @@ describe('Chapter 6 — Relógio do Loop de Brasília (Brasilia)', () => {
 
     const keyOf = (d: readonly [number, number, number]) => d.join(',');
     const visited = new Map<string, number[]>([[keyOf(init.dials), []]]);
-    const queue: { dials: [number, number, number]; path: number[] }[] = [
-      { dials: init.dials, path: [] },
-    ];
+    const queue: { dials: [number, number, number]; path: number[] }[] = [{ dials: init.dials, path: [] }];
     let shortest: number[] | null = null;
 
     while (queue.length > 0) {
@@ -458,7 +456,10 @@ describe('Chapter 6 — Relógio do Loop de Brasília (Brasilia)', () => {
     for (let d0 = 0; d0 < BRASILIA_MOD; d0++) {
       for (let d1 = 0; d1 < BRASILIA_MOD; d1++) {
         for (let d2 = 0; d2 < BRASILIA_MOD; d2++) {
-          let s = { dials: [d0, d1, d2] as [number, number, number], history: [] as [number, number, number][] };
+          let s = {
+            dials: [d0, d1, d2] as [number, number, number],
+            history: [] as [number, number, number][],
+          };
           const counts = solveBrasiliaMinCounts(s.dials);
           const expectedMoves = counts[0] + counts[1] + counts[2];
 
@@ -495,9 +496,7 @@ describe('Repair component SSR smoke tests', () => {
 
   for (let chapter = 1; chapter <= 6; chapter++) {
     it(`renders chapter ${chapter} with PT-BR title, progressive hint control, and interactive buttons`, () => {
-      const html = renderToStaticMarkup(
-        createElement(Repair, { chapter, onSolved: () => undefined }),
-      );
+      const html = renderToStaticMarkup(createElement(Repair, { chapter, onSolved: () => undefined }));
       expect(html).toContain(expectedTitles[chapter]!);
       expect(html).toContain('<button');
       expect(html).toContain('Dica');
@@ -507,9 +506,7 @@ describe('Repair component SSR smoke tests', () => {
   }
 
   it('gracefully falls back to chapter 1 for out-of-range chapter numbers and safe focus no-ops in SSR', () => {
-    const html = renderToStaticMarkup(
-      createElement(Repair, { chapter: 99, onSolved: () => undefined }),
-    );
+    const html = renderToStaticMarkup(createElement(Repair, { chapter: 99, onSolved: () => undefined }));
     expect(html).toContain('A Ponte de Papelão');
     expect(() => scheduleFocusRecovery(null)).not.toThrow();
   });

@@ -1,23 +1,35 @@
 # Galera Games (`galera-games`)
 
-A **pnpm** monorepo hosting independent web, mobile, and SteamOS games plus shared packages and apps.
+A **pnpm** monorepo hosting web, mobile-first, and SteamOS games plus shared runtime packages, portal/API apps, Antigravity + Codex agent skills, and an autonomous perfectionist game-factory pipeline.
 
 ## Workspace Layout
 
 ```text
 .
+├── AGENTS.md                    # Shared agent rules (Antigravity + Codex)
+├── GEMINI.md                    # Antigravity multi-agent & skill guide
+├── .agents/skills/              # Game-factory, visual QA, audit & engine skills
 ├── games/
-│   ├── alex/                    # Alex e as Meias-Verdades (Three.js + React Three Fiber + Rapier)
-│   └── brasil-solarpunk-2030/   # Brasil Solarpunk 2030 — Gratidão & Reforma (Phaser 3 + React 19 + Worker + SteamOS AppImage)
-├── packages/                    # Shared libraries across games (optional / as added)
-├── apps/                        # Companion apps or portals (optional / as added)
-├── docs/                        # Shared documentation, audits, roadmap & migration notes
-├── .claude/                     # Shared agent skills (e.g. Phaser 3)
-├── .github/workflows/           # Independent per-game CI & scoped release workflows
+│   ├── alex/                    # Alex e as Meias-Verdades (Three.js + R3F + Rapier + Surfers)
+│   └── brasil-solarpunk-2030/   # Brasil Solarpunk 2030 (Phaser 3 + React 19 + Worker/D1 + SteamOS AppImage)
+├── packages/
+│   ├── config/                  # Shared tsconfig, ESLint 10, Prettier presets
+│   ├── game-kit/                # GameManifest, GameShell, window.__galeraQA contract
+│   ├── audio/                   # WebAudio lookahead scheduler, BR grooves, iOS unlock, ?mute=1
+│   ├── input/                   # Gamepad poller, swipe recognizer, keyboard controller, haptics
+│   ├── save/                    # Versioned storage, legacy migration, calendar-safe dates, UTC daily seed
+│   ├── share/                   # 2D Canvas score cards, Web Share -> WhatsApp / PNG fallback
+│   ├── ui/                      # ErrorBoundary, safe-area CSS, ModalViewport
+│   ├── analytics/               # Cookieless telemetry (?mute=1 & localhost opt-out)
+│   └── qa/                      # Playwright SwiftShader + 45s gameplay bot + ffmpeg motion strips
+├── apps/                        # Unified portal & shared Cloudflare Worker/D1 API (Phase 4)
+├── tooling/
+│   ├── scaffold-game/           # `pnpm new:game <slug> --engine=phaser|three`
+│   └── factory/                 # Atomic lease lock, SHA-bound Robin gate, contract checks & workflow.py
+├── docs/                        # Blueprints, audits, Top 10 study, factory backlog & logs
+├── .github/workflows/           # Monorepo, Solarpunk, Alex & scoped SteamOS release workflows
 ├── pnpm-workspace.yaml          # Workspace globs: games/*, packages/*, apps/*
-├── lefthook.yml                 # Scoped git hooks
-├── LICENSE                      # MIT License (code)
-└── LICENSE-ART.md               # CC BY-NC-SA 4.0 (Brasil Solarpunk 2030 art & likeness)
+└── lefthook.yml                 # Scoped git hooks
 ```
 
 ## Quick Start
@@ -26,46 +38,26 @@ Requires **Node.js 22.13+** and **pnpm 11.3.0**:
 
 ```bash
 pnpm install
+pnpm run check:contracts
+pnpm run build
+pnpm run test
 ```
 
-### Alex e as Meias-Verdades
-
-Run `pnpm alex:dev` for the six-case campaign. Run `pnpm alex:offline` to build the web edition and an offline HTML copy with embedded fonts and voices. See [the controls and test guide](games/alex/README.md).
-
-### Independent Game Commands (Brasil Solarpunk 2030)
+### Scaffold a New Game
 
 ```bash
-# Development & production web build
-pnpm --filter brasil-solarpunk-2030 run dev
-pnpm --filter brasil-solarpunk-2030 run build
-pnpm --filter brasil-solarpunk-2030 run preview
-
-# Quality checks & tests
-pnpm --filter brasil-solarpunk-2030 run format:check
-pnpm --filter brasil-solarpunk-2030 run lint
-pnpm --filter brasil-solarpunk-2030 run typecheck
-pnpm --filter brasil-solarpunk-2030 run test
-
-# Headless Chrome playtest smoke (requires dev server on :5173)
-pnpm --filter brasil-solarpunk-2030 run smoke
-
-# Standalone SteamOS / Linux AppImage (isolated Electron package)
-npm --prefix games/brasil-solarpunk-2030/desktop ci
-pnpm --filter brasil-solarpunk-2030 run desktop:build
+pnpm run new:game <slug> --engine=phaser   # or --engine=three
 ```
 
-Root convenience shortcuts are also available (`pnpm run solarpunk:dev`, `pnpm run solarpunk:build`, `pnpm run solarpunk:test`, etc.) alongside workspace-wide fan-out scripts (`pnpm build`, `pnpm test`, `pnpm typecheck`, `pnpm lint`, `pnpm format:check`).
+### Flagship Game Commands
 
-For full gameplay, SteamOS installer, and architecture details for Brasil Solarpunk 2030, see [games/brasil-solarpunk-2030/README.md](games/brasil-solarpunk-2030/README.md).
+- **Alex e as Meias-Verdades:** `pnpm alex:dev`, `pnpm alex:lint`, `pnpm alex:format:check`, `pnpm alex:test`, `pnpm alex:build`, `pnpm alex:offline`
+- **Brasil Solarpunk 2030:** `pnpm solarpunk:dev`, `pnpm solarpunk:lint`, `pnpm solarpunk:format:check`, `pnpm solarpunk:test`, `pnpm solarpunk:build`, `pnpm solarpunk:smoke`
 
-## Releases
+## Releases & Quality Gates
 
-GitHub Releases are **scoped per game** so one game's release never triggers or overwrites another:
-
-- **Brasil Solarpunk 2030 SteamOS AppImage:** tag with `solarpunk-v<semver>` (e.g. `solarpunk-v0.9.9`) or `brasil-solarpunk-2030-v<semver>`.
-- Both `games/brasil-solarpunk-2030/public/install-steamos.sh` and `games/brasil-solarpunk-2030/desktop/updater.cjs` filter GitHub Releases strictly by Solarpunk tags (`solarpunk-v*`, `brasil-solarpunk-2030-v*`, or legacy `v*`) and exact asset filename (`Brasil-Solarpunk-2030-x86_64.AppImage`).
-
-See [docs/MONOREPO_MIGRATION.md](docs/MONOREPO_MIGRATION.md) for migration notes, testing commands, and operational risks.
+- **Mandatory Robin Release Gate:** Every game and production deployment requires explicit approval from Robin (independent quality guardian, T3 thread `6583eb3b-b51c-4f1b-8e26-dfb84bf66a2c`) bound to exact `{ itemId, requestId, candidateSha, baseSha }`.
+- **Scoped Solarpunk SteamOS Releases:** Tag strictly with `solarpunk-v<semver>` or `brasil-solarpunk-2030-v<semver>` (never generic `v*`).
 
 ## License
 

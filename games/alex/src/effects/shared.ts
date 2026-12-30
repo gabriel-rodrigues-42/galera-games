@@ -153,11 +153,10 @@ export function createBeaconLabelTexture(label: string, color: string): LabelSpe
   c.height = h;
   c.width = 512;
   const ctx = c.getContext('2d');
-  let pillW = 300;
   if (ctx) {
     ctx.font = '800 34px Nunito, sans-serif';
     const textW = ctx.measureText(label).width;
-    pillW = Math.min(488, Math.max(176, Math.ceil(textW + 74)));
+    const pillW = Math.min(488, Math.max(176, Math.ceil(textW + 74)));
     c.width = pillW + 20;
 
     // Re-apply font after canvas width resize

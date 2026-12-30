@@ -257,7 +257,9 @@ export function Stage({ game: g, revealVerdict = true }: { game: Game; revealVer
   const persona: AlexPersona = g.panel === 'intro' ? 0 : talking && g.panel === 'verdict' ? 1 : g.role;
 
   const feedbackRef = useRef<StageFeedback>(createStageFeedback());
-  const [compact, setCompact] = useState(() => (typeof window !== 'undefined' ? window.innerWidth <= 760 : false));
+  const [compact, setCompact] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth <= 760 : false,
+  );
 
   useEffect(() => {
     const syncViewport = () => {
@@ -290,7 +292,12 @@ export function Stage({ game: g, revealVerdict = true }: { game: Game; revealVer
         camera={{ position: [7.6, 14.2, 16.4], near: 0.05, far: 95 }}
       >
         <CameraRig cover={title} game={g} feedbackRef={feedbackRef} enableShadows={enableShadows} />
-        <ChapterLighting chapter={g.chapter} cover={title} enableShadows={enableShadows} highQuality={highQuality} />
+        <ChapterLighting
+          chapter={g.chapter}
+          cover={title}
+          enableShadows={enableShadows}
+          highQuality={highQuality}
+        />
         {!title && (
           <>
             <Backdrop chapter={g.chapter} time={0} />

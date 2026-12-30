@@ -10,7 +10,13 @@ export const warnings = [
 ];
 export type Zone = Point & { width: number; depth: number; angle: number };
 export function zones(chapter: number, target: Point, turn: number): Zone[] {
-  const rect = (x: number, z: number, width: number, depth: number, angle = 0) => ({ x, z, width, depth, angle });
+  const rect = (x: number, z: number, width: number, depth: number, angle = 0) => ({
+    x,
+    z,
+    width,
+    depth,
+    angle,
+  });
   switch (chapter) {
     case 1:
       return [rect(target.x, 0, 2.4, 12)];

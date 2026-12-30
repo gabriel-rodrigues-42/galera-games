@@ -2,7 +2,11 @@
 
 .ar-root {
   color: #18354a;
-  font-family: 'Nunito', system-ui, -apple-system, sans-serif;
+  font-family:
+    'Nunito',
+    system-ui,
+    -apple-system,
+    sans-serif;
   font-weight: 700;
   display: flex;
   flex-direction: column;
@@ -72,7 +76,9 @@
     radial-gradient(rgba(24, 53, 74, 0.065) 1px, transparent 1px),
     radial-gradient(rgba(255, 255, 255, 0.45) 1px, transparent 1px);
   background-size: 10px 10px;
-  background-position: 0 0, 5px 5px;
+  background-position:
+    0 0,
+    5px 5px;
   border: 2px dashed #b99e6b;
   box-shadow: inset 0 2px 5px rgba(24, 53, 74, 0.08);
 }
@@ -83,7 +89,9 @@
     radial-gradient(rgba(255, 245, 220, 0.08) 1px, transparent 1px),
     radial-gradient(rgba(10, 26, 38, 0.25) 1px, transparent 1px);
   background-size: 10px 10px;
-  background-position: 0 0, 5px 5px;
+  background-position:
+    0 0,
+    5px 5px;
   border: 2px dashed rgba(255, 245, 220, 0.42);
   color: #fff5dc;
 }
@@ -291,7 +299,9 @@
 .ar-root .ar-btn-hint.is-suggested {
   background: #ffd97d;
   border-color: #b55808;
-  box-shadow: 0 0 0 2px rgba(217, 132, 22, 0.35), 0 3px 0 rgba(92, 55, 0, 0.28);
+  box-shadow:
+    0 0 0 2px rgba(217, 132, 22, 0.35),
+    0 3px 0 rgba(92, 55, 0, 0.28);
 }
 
 .ar-root .ar-btn-primary {
@@ -308,10 +318,14 @@
 @keyframes ar-hint-pulse {
   0%,
   100% {
-    box-shadow: 0 0 0 3px rgba(232, 168, 56, 0.9), 0 3px 0 rgba(24, 53, 74, 0.25);
+    box-shadow:
+      0 0 0 3px rgba(232, 168, 56, 0.9),
+      0 3px 0 rgba(24, 53, 74, 0.25);
   }
   50% {
-    box-shadow: 0 0 0 6px rgba(255, 209, 102, 0.55), 0 3px 0 rgba(24, 53, 74, 0.25);
+    box-shadow:
+      0 0 0 6px rgba(255, 209, 102, 0.55),
+      0 3px 0 rgba(24, 53, 74, 0.25);
   }
 }
 
@@ -686,7 +700,9 @@
 }
 
 .ar-root .ar-bot-btn.is-preview {
-  box-shadow: 0 0 0 2.5px #e8a838, 0 3px 0 rgba(24, 53, 74, 0.25);
+  box-shadow:
+    0 0 0 2.5px #e8a838,
+    0 3px 0 rgba(24, 53, 74, 0.25);
 }
 
 .ar-bot-top {

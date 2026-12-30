@@ -146,14 +146,7 @@ export function BrasiliaRepair({ solved, onComplete }: ChapterRepairProps) {
                 {delta > 0 && (
                   <g>
                     <rect x={cx - 17} y="16" width="34" height="18" rx="9" fill="#ffd166" />
-                    <text
-                      x={cx}
-                      y="29"
-                      textAnchor="middle"
-                      fill="#18354a"
-                      fontSize="12"
-                      fontWeight="900"
-                    >
+                    <text x={cx} y="29" textAnchor="middle" fill="#18354a" fontSize="12" fontWeight="900">
                       +{delta}
                     </text>
                   </g>
@@ -169,14 +162,7 @@ export function BrasiliaRepair({ solved, onComplete }: ChapterRepairProps) {
                   strokeWidth={isAligned || delta > 0 ? '4.2' : '3'}
                   strokeDasharray="8 4"
                 />
-                <circle
-                  cx={cx}
-                  cy={GEAR_CY}
-                  r={GEAR_R - 7}
-                  fill="#fff5dc"
-                  stroke="#18354a"
-                  strokeWidth="2"
-                />
+                <circle cx={cx} cy={GEAR_CY} r={GEAR_R - 7} fill="#fff5dc" stroke="#18354a" strokeWidth="2" />
 
                 {/* 5 stop dots */}
                 {[0, 1, 2, 3, 4].map((stop) => {
@@ -246,11 +232,7 @@ export function BrasiliaRepair({ solved, onComplete }: ChapterRepairProps) {
                 <span className="ar-gear-name">{gear.name}</span>
                 <span className="ar-gear-stop">{BRASILIA_STOPS[val]}</span>
                 <span className="ar-gear-meta">
-                  {nextStop
-                    ? `→ ${nextStop}`
-                    : isAligned
-                      ? 'Alinhado!'
-                      : `Falta +${stepsLeft}`}
+                  {nextStop ? `→ ${nextStop}` : isAligned ? 'Alinhado!' : `Falta +${stepsLeft}`}
                 </span>
               </div>
             );
@@ -285,11 +267,7 @@ export function BrasiliaRepair({ solved, onComplete }: ChapterRepairProps) {
                   const d = lever.deltas[gi]!;
                   if (d === 0) return null;
                   return (
-                    <span
-                      key={gear.id}
-                      className="ar-delta-chip"
-                      style={{ backgroundColor: gear.color }}
-                    >
+                    <span key={gear.id} className="ar-delta-chip" style={{ backgroundColor: gear.color }}>
                       {gear.name.slice(0, 4)} +{d}
                     </span>
                   );
@@ -300,11 +278,7 @@ export function BrasiliaRepair({ solved, onComplete }: ChapterRepairProps) {
         })}
       </div>
 
-      <div
-        className={`ar-feedback ${solved ? 'ar-feedback-ok' : ''}`}
-        role="status"
-        aria-live="polite"
-      >
+      <div className={`ar-feedback ${solved ? 'ar-feedback-ok' : ''}`} role="status" aria-live="polite">
         <Clock size={16} aria-hidden="true" style={{ flexShrink: 0 }} />
         <span>{feedbackText}</span>
       </div>

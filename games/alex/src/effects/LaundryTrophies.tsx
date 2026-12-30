@@ -21,7 +21,12 @@ const TrophySculpt = memo(function TrophySculpt({ index }: { index: number }) {
       return (
         <group>
           <mesh position={[-0.14, 0.28, 0]} scale={[0.42, 0.28, 0.08]} geometry={geoms.box} dispose={null}>
-            <meshStandardMaterial color="#facc15" emissive="#ca8a04" emissiveIntensity={0.35} roughness={0.4} />
+            <meshStandardMaterial
+              color="#facc15"
+              emissive="#ca8a04"
+              emissiveIntensity={0.35}
+              roughness={0.4}
+            />
           </mesh>
           <mesh position={[0.2, 0.22, 0.08]} scale={[0.22, 0.42, 0.22]} geometry={geoms.cone} dispose={null}>
             <meshStandardMaterial color="#f97316" roughness={0.5} />
@@ -49,7 +54,12 @@ const TrophySculpt = memo(function TrophySculpt({ index }: { index: number }) {
             <meshStandardMaterial color="#e2e8f0" metalness={0.5} roughness={0.35} />
           </mesh>
           <mesh position={[0, 0.46, 0]} scale={[0.48, 0.22, 0.48]} geometry={geoms.cone} dispose={null}>
-            <meshStandardMaterial color="#38bdf8" emissive="#0284c7" emissiveIntensity={0.35} roughness={0.4} />
+            <meshStandardMaterial
+              color="#38bdf8"
+              emissive="#0284c7"
+              emissiveIntensity={0.35}
+              roughness={0.4}
+            />
           </mesh>
         </group>
       );
@@ -60,7 +70,12 @@ const TrophySculpt = memo(function TrophySculpt({ index }: { index: number }) {
             <meshStandardMaterial color="#1e293b" roughness={0.4} />
           </mesh>
           <mesh position={[0, 0.48, 0]} scale={[0.28, 0.28, 0.28]} geometry={geoms.torusThin} dispose={null}>
-            <meshStandardMaterial color="#ff6ac2" emissive="#ec4899" emissiveIntensity={0.75} roughness={0.25} />
+            <meshStandardMaterial
+              color="#ff6ac2"
+              emissive="#ec4899"
+              emissiveIntensity={0.75}
+              roughness={0.25}
+            />
           </mesh>
         </group>
       );
@@ -79,10 +94,21 @@ const TrophySculpt = memo(function TrophySculpt({ index }: { index: number }) {
       return (
         <group>
           <mesh position={[0, 0.34, 0]} scale={[0.32, 0.32, 0.32]} geometry={geoms.torusThin} dispose={null}>
-            <meshStandardMaterial color="#fde047" emissive="#ca8a04" emissiveIntensity={0.45} metalness={0.6} roughness={0.25} />
+            <meshStandardMaterial
+              color="#fde047"
+              emissive="#ca8a04"
+              emissiveIntensity={0.45}
+              metalness={0.6}
+              roughness={0.25}
+            />
           </mesh>
           <mesh position={[0, 0.34, 0]} scale={[0.16, 0.16, 0.16]} geometry={geoms.octahedron} dispose={null}>
-            <meshStandardMaterial color="#fff7cc" emissive="#eab308" emissiveIntensity={0.5} roughness={0.25} />
+            <meshStandardMaterial
+              color="#fff7cc"
+              emissive="#eab308"
+              emissiveIntensity={0.5}
+              roughness={0.25}
+            />
           </mesh>
         </group>
       );
@@ -153,7 +179,13 @@ export const LaundryTrophies = memo(function LaundryTrophies({ game: g }: { game
             }}
           >
             {[-0.22, 0, 0.22].map((ox, s) => (
-              <mesh key={s} position={[ox, 0, 0]} scale={[0.08, 0.08, 0.08]} geometry={geoms.octahedron} dispose={null}>
+              <mesh
+                key={s}
+                position={[ox, 0, 0]}
+                scale={[0.08, 0.08, 0.08]}
+                geometry={geoms.octahedron}
+                dispose={null}
+              >
                 <meshBasicMaterial color="#ffe45e" toneMapped={false} />
               </mesh>
             ))}

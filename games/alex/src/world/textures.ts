@@ -102,11 +102,7 @@ function finalizeTexture(
   return tex;
 }
 
-export function getTexture(
-  key: TextureKey,
-  repeatX = 1,
-  repeatY = 1,
-): THREE.CanvasTexture | null {
+export function getTexture(key: TextureKey, repeatX = 1, repeatY = 1): THREE.CanvasTexture | null {
   const cacheId = `${key}:${repeatX}:${repeatY}`;
   const existing = textureCache.get(cacheId);
   if (existing) return existing;
@@ -242,8 +238,7 @@ export function getTexture(
         const x = rand() * size;
         const y = rand() * size;
         const r = 2 + rand() * 10;
-        ctx.fillStyle =
-          rand() > 0.5 ? 'rgba(181,132,88,0.22)' : 'rgba(220,192,155,0.22)';
+        ctx.fillStyle = rand() > 0.5 ? 'rgba(181,132,88,0.22)' : 'rgba(220,192,155,0.22)';
         ctx.beginPath();
         ctx.arc(x, y, r, 0, Math.PI * 2);
         ctx.fill();
@@ -627,9 +622,18 @@ export function getTexture(
           const y = r * rh;
           const tint = (rand() - 0.5) * 18;
           const g = ctx.createLinearGradient(x, y, x + cw, y);
-          g.addColorStop(0, `rgb(${Math.round(162 + tint)},${Math.round(64 + tint * 0.5)},${Math.round(40 + tint * 0.4)})`);
-          g.addColorStop(0.45, `rgb(${Math.round(212 + tint)},${Math.round(98 + tint * 0.5)},${Math.round(62 + tint * 0.4)})`);
-          g.addColorStop(1, `rgb(${Math.round(145 + tint)},${Math.round(54 + tint * 0.5)},${Math.round(35 + tint * 0.4)})`);
+          g.addColorStop(
+            0,
+            `rgb(${Math.round(162 + tint)},${Math.round(64 + tint * 0.5)},${Math.round(40 + tint * 0.4)})`,
+          );
+          g.addColorStop(
+            0.45,
+            `rgb(${Math.round(212 + tint)},${Math.round(98 + tint * 0.5)},${Math.round(62 + tint * 0.4)})`,
+          );
+          g.addColorStop(
+            1,
+            `rgb(${Math.round(145 + tint)},${Math.round(54 + tint * 0.5)},${Math.round(35 + tint * 0.4)})`,
+          );
           ctx.fillStyle = g;
           ctx.fillRect(x, y, cw, rh);
           // Shadow under overlapping tile lip

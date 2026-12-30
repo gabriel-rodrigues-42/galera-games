@@ -38,8 +38,7 @@ const CHAPTER_META: Record<number, ChapterMeta> = {
   2: {
     eyebrow: 'Reparo 02 • Cartório Central',
     title: 'Cartório 2ª Via Infinita',
-    instruction:
-      'Aplique os 5 carimbos na única ordem que cumpre todas as 4 normas do mural ao mesmo tempo.',
+    instruction: 'Aplique os 5 carimbos na única ordem que cumpre todas as 4 normas do mural ao mesmo tempo.',
     solvedMessage: 'Carimbado e deferido! Nem o tabelião encontrou falha na burocracia.',
   },
   3: {

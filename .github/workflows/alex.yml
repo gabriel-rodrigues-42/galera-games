@@ -8,10 +8,13 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: ci-alex-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   season:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -20,6 +23,10 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter './packages/*' --if-present run build
+      - run: pnpm alex:format:check
+      - run: pnpm alex:lint
+      - run: pnpm alex:typecheck
       - run: pnpm alex:test
       - run: pnpm alex:build
       - run: pnpm alex:offline

@@ -2,12 +2,7 @@ import React, { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { getArchitecturalMaterial, getTextileMaterial } from '../materials';
-import {
-  DioramaBase,
-  FeltTree,
-  InstancedBoxes,
-  InstancedCylinders,
-} from '../primitives';
+import { DioramaBase, FeltTree, InstancedBoxes, InstancedCylinders } from '../primitives';
 import { getTexture } from '../textures';
 import type { ChapterSceneProps, InstanceItem } from '../types';
 
@@ -16,15 +11,39 @@ const BrasiliaPlazaStatic: React.FC = React.memo(() => {
   const athosTex = useMemo(() => getTexture('athosMural', 3, 2), []);
 
   const marbleMat = useMemo(
-    () => getArchitecturalMaterial('bsb:marble', { color: '#faf7f0', texture: 'stuccoWall', repeatX: 2, repeatY: 1, roughness: 0.54 }),
+    () =>
+      getArchitecturalMaterial('bsb:marble', {
+        color: '#faf7f0',
+        texture: 'stuccoWall',
+        repeatX: 2,
+        repeatY: 1,
+        roughness: 0.54,
+      }),
     [],
   );
   const alabasterMat = useMemo(
-    () => getArchitecturalMaterial('bsb:alabaster', { color: '#efe8d8', texture: 'stuccoWall', repeatX: 2, repeatY: 1, roughness: 0.62 }),
+    () =>
+      getArchitecturalMaterial('bsb:alabaster', {
+        color: '#efe8d8',
+        texture: 'stuccoWall',
+        repeatX: 2,
+        repeatY: 1,
+        roughness: 0.62,
+      }),
     [],
   );
   const towerGlassMat = useMemo(
-    () => getArchitecturalMaterial('bsb:glass', { color: '#58cbff', texture: 'litWindow', repeatX: 2, repeatY: 4, roughness: 0.16, metalness: 0.42, emissive: '#0ea5e9', emissiveIntensity: 0.24 }),
+    () =>
+      getArchitecturalMaterial('bsb:glass', {
+        color: '#58cbff',
+        texture: 'litWindow',
+        repeatX: 2,
+        repeatY: 4,
+        roughness: 0.16,
+        metalness: 0.42,
+        emissive: '#0ea5e9',
+        emissiveIntensity: 0.24,
+      }),
     [],
   );
   const lawnMat = useMemo(
@@ -43,8 +62,18 @@ const BrasiliaPlazaStatic: React.FC = React.memo(() => {
     // 1) Flush dark basalt modernist compass lines on the Praça dos Três Poderes floor
     items.push({ position: [0, 0.008, 0], scale: [14.6, 0.01, 0.18], color: '#475569' });
     items.push({ position: [0, 0.008, 0], scale: [0.18, 0.01, 10.6], color: '#475569' });
-    items.push({ position: [0, 0.008, 0], rotation: [0, Math.PI / 4, 0], scale: [10.4, 0.01, 0.12], color: '#64748b' });
-    items.push({ position: [0, 0.008, 0], rotation: [0, -Math.PI / 4, 0], scale: [10.4, 0.01, 0.12], color: '#64748b' });
+    items.push({
+      position: [0, 0.008, 0],
+      rotation: [0, Math.PI / 4, 0],
+      scale: [10.4, 0.01, 0.12],
+      color: '#64748b',
+    });
+    items.push({
+      position: [0, 0.008, 0],
+      rotation: [0, -Math.PI / 4, 0],
+      scale: [10.4, 0.01, 0.12],
+      color: '#64748b',
+    });
 
     // 2) Modernist Niemeyer Colonnade Pillars (Palácio da Alvorada silhouette) along West (x = -9.35)
     for (let i = 0; i < 6; i++) {
@@ -160,7 +189,13 @@ const BrasiliaPlazaStatic: React.FC = React.memo(() => {
           <boxGeometry args={[11.2, 1.24, 2.55]} />
         </mesh>
         {/* Ceremonial white ramp leading up from the reflecting pool */}
-        <mesh position={[0, 0.36, 1.5]} rotation={[0.38, 0, 0]} castShadow receiveShadow material={alabasterMat}>
+        <mesh
+          position={[0, 0.36, 1.5]}
+          rotation={[0.38, 0, 0]}
+          castShadow
+          receiveShadow
+          material={alabasterMat}
+        >
           <boxGeometry args={[2.4, 0.14, 1.4]} />
         </mesh>
 
@@ -183,7 +218,13 @@ const BrasiliaPlazaStatic: React.FC = React.memo(() => {
         </mesh>
 
         {/* Left: Upturned Cupola Bowl (Câmara dos Deputados) */}
-        <mesh position={[-3.35, 1.85, 0.1]} rotation={[Math.PI, 0, 0]} castShadow receiveShadow material={marbleMat}>
+        <mesh
+          position={[-3.35, 1.85, 0.1]}
+          rotation={[Math.PI, 0, 0]}
+          castShadow
+          receiveShadow
+          material={marbleMat}
+        >
           <sphereGeometry args={[1.45, 22, 14, 0, Math.PI * 2, 0, Math.PI * 0.48]} />
         </mesh>
         <mesh position={[-3.35, 1.38, 0.1]} castShadow material={alabasterMat}>
@@ -271,13 +312,31 @@ export const BrasiliaPlaza: React.FC<ChapterSceneProps> = ({ time }) => {
 
       {/* Blooming Golden Cerrado Ipê-Amarelo Felt Trees */}
       <group ref={treeARef} position={[7.2, 0.05, -9.2]}>
-        <FeltTree position={[0, 0, 0]} trunkHeight={1.55} canopyColor="#facc15" accentColor="#fde047" scale={1.08} />
+        <FeltTree
+          position={[0, 0, 0]}
+          trunkHeight={1.55}
+          canopyColor="#facc15"
+          accentColor="#fde047"
+          scale={1.08}
+        />
       </group>
       <group ref={treeBRef} position={[-8.2, 0.05, -8.9]}>
-        <FeltTree position={[0, 0, 0]} trunkHeight={1.45} canopyColor="#eab308" accentColor="#fef08a" scale={0.96} />
+        <FeltTree
+          position={[0, 0, 0]}
+          trunkHeight={1.45}
+          canopyColor="#eab308"
+          accentColor="#fef08a"
+          scale={0.96}
+        />
       </group>
       <group ref={treeCRef} position={[-8.8, 0.05, 5.2]}>
-        <FeltTree position={[0, 0, 0]} trunkHeight={1.1} canopyColor="#facc15" accentColor="#fde047" scale={0.78} />
+        <FeltTree
+          position={[0, 0, 0]}
+          trunkHeight={1.1}
+          canopyColor="#facc15"
+          accentColor="#fde047"
+          scale={0.78}
+        />
       </group>
 
       {/* Waving Handcrafted Brazilian Textile Flag hinged at NE Ceremonial Mast */}

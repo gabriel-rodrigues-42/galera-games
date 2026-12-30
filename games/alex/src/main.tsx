@@ -99,9 +99,16 @@ function MusicToggle({ g }: { g: Game }) {
     </button>
   );
 }
-function Assistance({g}:{g:Game}){
- return <button className="assist" aria-pressed={g.save.assist} onClick={()=>g.toggleAssist()}>
- <ShieldIcon/><span>Assistência {g.save.assist?'ligada':'desligada'}<small>Inimigos mais lentos e proteção extra após um golpe.</small></span></button>
+function Assistance({ g }: { g: Game }) {
+  return (
+    <button className="assist" aria-pressed={g.save.assist} onClick={() => g.toggleAssist()}>
+      <ShieldIcon />
+      <span>
+        Assistência {g.save.assist ? 'ligada' : 'desligada'}
+        <small>Inimigos mais lentos e proteção extra após um golpe.</small>
+      </span>
+    </button>
+  );
 }
 function Title({ g }: { g: Game }) {
   return (
@@ -129,7 +136,11 @@ function Title({ g }: { g: Game }) {
             }}
           >
             <Play fill="currentColor" />
-            {g.save.chapter ? (g.save.checkpoints[g.save.chapter - 1] ? 'Continuar' : 'Reabrir caso') : 'Jogar'}
+            {g.save.chapter
+              ? g.save.checkpoints[g.save.chapter - 1]
+                ? 'Continuar'
+                : 'Reabrir caso'
+              : 'Jogar'}
             <ArrowRight />
           </button>
           <button className="outline" onClick={() => g.enter(0)}>
@@ -228,11 +239,21 @@ function Hud({ g, input }: { g: Game; input: Input }) {
   const [attackPressed, setAttackPressed] = useState(false);
   const c = cases[g.chapter - 1],
     boss = g.boss;
-  const m=missions[g.chapter-1]
-  const atTarget=g.target
-  const swap=atTarget&&g.role!==atTarget.role
+  const m = missions[g.chapter - 1];
+  const atTarget = g.target;
+  const swap = atTarget && g.role !== atTarget.role;
   const prompt =
-    g.arcade || boss ? '' : !g.chapter ? g.near?.name || 'Escolher caso' : g.found[0] ? 'Ver pistas' :g.enemies.length?'':swap?'Usar '+roles[atTarget.role]:atTarget?.label;
+    g.arcade || boss
+      ? ''
+      : !g.chapter
+        ? g.near?.name || 'Escolher caso'
+        : g.found[0]
+          ? 'Ver pistas'
+          : g.enemies.length
+            ? ''
+            : swap
+              ? 'Usar ' + roles[atTarget.role]
+              : atTarget?.label;
   const hint = g.arcade
     ? 'Pegue os novelos!'
     : !c
@@ -240,10 +261,14 @@ function Hud({ g, input }: { g: Game; input: Input }) {
       : boss
         ? m.boss
         : g.enemies.length
-          ? (g.time<5&&g.chapter===1 ? 'Segure o ataque e chegue perto' : 'Derrote os guardas · ' + g.enemies.length)
+          ? g.time < 5 && g.chapter === 1
+            ? 'Segure o ataque e chegue perto'
+            : 'Derrote os guardas · ' + g.enemies.length
           : g.found[0]
             ? 'Ligue as pistas'
-            : g.stage===2?m.repair+' com Engenheiro':'Leve Wise até a pista azul';
+            : g.stage === 2
+              ? m.repair + ' com Engenheiro'
+              : 'Leve Wise até a pista azul';
   const releaseAttack = (e: PointerEvent<HTMLButtonElement>) => {
     if (attackPointerRef.current !== e.pointerId) return;
     attackPointerRef.current = null;
@@ -268,7 +293,7 @@ function Hud({ g, input }: { g: Game; input: Input }) {
           {c ? (
             <>
               <strong>{c.title}</strong>
-              <div className="life" aria-label={g.hp+' de '+g.max+' pontos de vida'}>
+              <div className="life" aria-label={g.hp + ' de ' + g.max + ' pontos de vida'}>
                 {Array.from({ length: g.max }, (_, i) => (
                   <Heart key={i} size={17} fill={i < g.hp ? '#ff795f' : 'transparent'} />
                 ))}
@@ -283,7 +308,13 @@ function Hud({ g, input }: { g: Game; input: Input }) {
         <div className="tools">
           <span className="thread" aria-label={g.bossRush ? 'Cronômetro' : 'Novelos'}>
             {g.bossRush ? <Trophy /> : <Disc3 />}
-            {g.bossRush ? formatRushTime(g.rushTime) : g.chapter ? g.earned + '/9' : g.arcade ? g.earned : g.save.yarn}
+            {g.bossRush
+              ? formatRushTime(g.rushTime)
+              : g.chapter
+                ? g.earned + '/9'
+                : g.arcade
+                  ? g.earned
+                  : g.save.yarn}
           </span>
           {!g.chapter && !g.arcade && (
             <button className="round" aria-label="Guarda-roupa" {...tapProps(() => g.open('wardrobe'))}>
@@ -304,11 +335,15 @@ function Hud({ g, input }: { g: Game; input: Input }) {
           <progress value={boss.hp} max={boss.max} />
         </div>
       )}
-      <div className={'objective'+(g.danger.length?' warning':'')} aria-live="polite">
+      <div className={'objective' + (g.danger.length ? ' warning' : '')} aria-live="polite">
         {g.ttl > 0 ? g.message : hint}
       </div>
       {g.bark && (
-        <div className={'bark ' + (g.bark.speaker === 'boss' ? 'isBoss' : 'isAlex') + (boss ? ' underBoss' : '')} role="status" aria-live="off">
+        <div
+          className={'bark ' + (g.bark.speaker === 'boss' ? 'isBoss' : 'isAlex') + (boss ? ' underBoss' : '')}
+          role="status"
+          aria-live="off"
+        >
           <b>{g.bark.name}</b>
           <span>“{g.bark.text}”</span>
         </div>
@@ -317,7 +352,10 @@ function Hud({ g, input }: { g: Game; input: Input }) {
         {roleIcons.map((Icon, i) => (
           <button
             key={i}
-            className={(g.role === i ? 'on' : '')+(!g.enemies.length && g.markers[0]?.role===i && g.role!==i?' needed':'')}
+            className={
+              (g.role === i ? 'on' : '') +
+              (!g.enemies.length && g.markers[0]?.role === i && g.role !== i ? ' needed' : '')
+            }
             style={{ '--role': colors[i] } as React.CSSProperties}
             aria-label={roles[i]}
             aria-pressed={g.role === i}
@@ -350,7 +388,11 @@ function Hud({ g, input }: { g: Game; input: Input }) {
             <kbd>{input.pad ? 'RB' : 'R'}</kbd>
           </button>
         )}
-        <button aria-label="Salto" className={'jump' + (g.cooldown > 0 ? ' cool' : '')} {...tapProps(() => g.jump())}>
+        <button
+          aria-label="Salto"
+          className={'jump' + (g.cooldown > 0 ? ' cool' : '')}
+          {...tapProps(() => g.jump())}
+        >
           <Wind />
           <span>Saltar</span>
           <kbd>{input.pad ? 'B' : 'Espaço'}</kbd>
@@ -428,18 +470,38 @@ function Dialog({ g }: { g: Game }) {
       ))}
     </ol>
   );
-  const mission=missions[g.chapter-1]
-  const point=g.checkpoint
-  const where=g.boss?'Confronto com '+c.boss:g.stage===2?mission?.repair:'Pista '+g.stage+' de 3'
+  const mission = missions[g.chapter - 1];
+  const point = g.checkpoint;
+  const where = g.boss
+    ? 'Confronto com ' + c.boss
+    : g.stage === 2
+      ? mission?.repair
+      : 'Pista ' + g.stage + ' de 3';
   const body = () => {
     switch (g.panel) {
       case 'resume':
-        return <><small>CASO 0{g.chapter} • PROGRESSO SALVO</small><h2>{c.title}</h2>
-          <p>{where} · {g.earned} novelos — {g.boss?mission.boss:mission.threat}</p>
-          <div className="dialogActions">{line('Continuar',()=>g.close())}{home}</div>
-          <details><summary>Rever as pistas ({point?.clues ?? 0})</summary><ol>{c.clues.slice(0,point?.clues).map(k=><li key={k}>{k}</li>)}</ol></details>
-          <Assistance g={g}/>
-        </>
+        return (
+          <>
+            <small>CASO 0{g.chapter} • PROGRESSO SALVO</small>
+            <h2>{c.title}</h2>
+            <p>
+              {where} · {g.earned} novelos — {g.boss ? mission.boss : mission.threat}
+            </p>
+            <div className="dialogActions">
+              {line('Continuar', () => g.close())}
+              {home}
+            </div>
+            <details>
+              <summary>Rever as pistas ({point?.clues ?? 0})</summary>
+              <ol>
+                {c.clues.slice(0, point?.clues).map((k) => (
+                  <li key={k}>{k}</li>
+                ))}
+              </ol>
+            </details>
+            <Assistance g={g} />
+          </>
+        );
       case 'pause':
         return (
           <>
@@ -485,7 +547,9 @@ function Dialog({ g }: { g: Game }) {
                 }}
               >
                 <span>Gráficos</span>
-                <small>{g.save.quality === 'high' ? 'Alta' : g.save.quality === 'low' ? 'Leve' : 'Auto'}</small>
+                <small>
+                  {g.save.quality === 'high' ? 'Alta' : g.save.quality === 'low' ? 'Leve' : 'Auto'}
+                </small>
               </button>
               <MusicToggle g={g} />
               <Volume g={g} />
@@ -498,8 +562,8 @@ function Dialog({ g }: { g: Game }) {
             <small>MANUAL DA LAVANDERIA</small>
             <h2>Como jogar</h2>
             <p>
-              Encontre três pistas e desmonte a desculpa do chefe. Pegue 9 novelos e acerte de primeira para ganhar as
-              três estrelas.
+              Encontre três pistas e desmonte a desculpa do chefe. Pegue 9 novelos e acerte de primeira para
+              ganhar as três estrelas.
             </p>
             <div className="guide">
               {[
@@ -516,8 +580,8 @@ function Dialog({ g }: { g: Game }) {
               ))}
             </div>
             <p>
-              Use os botões na tela ou segure J para atacar. O alvo é automático. O salto evita golpes. Carregue o poder
-              acertando inimigos.
+              Use os botões na tela ou segure J para atacar. O alvo é automático. O salto evita golpes.
+              Carregue o poder acertando inimigos.
             </p>
             <table>
               <tbody>
@@ -578,12 +642,19 @@ function Dialog({ g }: { g: Game }) {
               <>
                 <div className="casesList">
                   {cases.map((v, i) => (
-                    <button key={v.title} className="case" disabled={i >= g.next} onClick={() => g.enter(i + 1)}>
+                    <button
+                      key={v.title}
+                      className="case"
+                      disabled={i >= g.next}
+                      onClick={() => g.enter(i + 1)}
+                    >
                       <b>0{i + 1}</b>
                       <span>
                         {v.title}
                         {g.save.checkpoints[i] && (
-                          <small className="continue">Continuar • {g.save.checkpoints[i]?.clues}/3 pistas</small>
+                          <small className="continue">
+                            Continuar • {g.save.checkpoints[i]?.clues}/3 pistas
+                          </small>
                         )}
                       </span>
                       {i >= g.next ? <Lock /> : <Stars n={g.save.stars[i]} />}
@@ -625,8 +696,8 @@ function Dialog({ g }: { g: Game }) {
                   })}
                 </div>
                 <p className="hintNote">
-                  Colete novelos, pegue acessórios na pista e arremesse carimbos nas barricadas! Novelos e skins são
-                  compartilhados com a Lavanderia.
+                  Colete novelos, pegue acessórios na pista e arremesse carimbos nas barricadas! Novelos e
+                  skins são compartilhados com a Lavanderia.
                 </p>
               </>
             )}
@@ -636,7 +707,9 @@ function Dialog({ g }: { g: Game }) {
         const earnedStars = totalStars(g.save.stars);
         return (
           <>
-            <small>{g.save.yarn} NOVELOS • {earnedStars}/18 ★</small>
+            <small>
+              {g.save.yarn} NOVELOS • {earnedStars}/18 ★
+            </small>
             <h2>Guarda-roupa</h2>
             <div className="looks">
               {roleIcons.map((I, i) => (
@@ -738,7 +811,8 @@ function Dialog({ g }: { g: Game }) {
                   })}
                 </div>
                 <p className="hintNote">
-                  Ímã + aumenta Ímã e Mola · Tábua + aumenta a Tábua de Passar · Munição + dá mais Carimbos no início.
+                  Ímã + aumenta Ímã e Mola · Tábua + aumenta a Tábua de Passar · Munição + dá mais Carimbos no
+                  início.
                 </p>
               </>
             )}
@@ -774,7 +848,10 @@ function Dialog({ g }: { g: Game }) {
         const rushBestText = g.save.rushBest > 0 ? formatRushTime(g.save.rushBest / 10) : '--:--.-';
         const rushBestMedal = g.save.rushBest > 0 ? rushMedal(g.save.rushBest / 10).label : '';
         const daily = getDailyChallenge();
-        const dailyBest = g.save.dailyDate === daily.dateKey && g.save.dailyBest > 0 ? formatRushTime(g.save.dailyBest / 10) : '--:--.-';
+        const dailyBest =
+          g.save.dailyDate === daily.dateKey && g.save.dailyBest > 0
+            ? formatRushTime(g.save.dailyBest / 10)
+            : '--:--.-';
         return (
           <>
             <small>FLIPERAMA DA LAVANDERIA</small>
@@ -794,7 +871,10 @@ function Dialog({ g }: { g: Game }) {
               <div className="arcadeSplit">
                 <div className="modeCard">
                   <strong>Corre, Alex! (30 s)</strong>
-                  <p>Recorde: {g.save.best}{medal ? ` (${medal})` : ''}</p>
+                  <p>
+                    Recorde: {g.save.best}
+                    {medal ? ` (${medal})` : ''}
+                  </p>
                   {line(g.panel === 'score' ? 'De novo' : 'Correr', () => g.enter(0, true))}
                 </div>
                 <div className="modeCard">
@@ -873,17 +953,29 @@ function Dialog({ g }: { g: Game }) {
             <small>ALEX COOL • CASO 0{g.chapter}</small>
             <h2>{c.title}</h2>
             <blockquote>“{c.intro}”</blockquote>
-            <p>{g.chapter===1?'Segure o ataque (J ou X) perto dos guardas. Depois, use a lupa de Wise na pista azul.':mission.threat}</p>
+            <p>
+              {g.chapter === 1
+                ? 'Segure o ataque (J ou X) perto dos guardas. Depois, use a lupa de Wise na pista azul.'
+                : mission.threat}
+            </p>
             {line('Investigar', () => g.close())}
           </>
         );
       case 'clue':
         return (
           <>
-            <small>PISTA 0{g.stage} / 03 {g.saved?'• SALVA':''}</small>
+            <small>
+              PISTA 0{g.stage} / 03 {g.saved ? '• SALVA' : ''}
+            </small>
             <h2>{g.clue === 1 ? 'Belo conserto!' : 'Olha o que achei!'}</h2>
             <blockquote>{c.clues[g.clue]}</blockquote>
-            <p>{g.stage===1?mission.repair+' com o capacete do Engenheiro.':g.stage===2?'Procure a última pista com Wise.':'Compare as três pistas para derrubar o escudo do chefe.'}</p>
+            <p>
+              {g.stage === 1
+                ? mission.repair + ' com o capacete do Engenheiro.'
+                : g.stage === 2
+                  ? 'Procure a última pista com Wise.'
+                  : 'Compare as três pistas para derrubar o escudo do chefe.'}
+            </p>
             {line(g.stage === 3 ? 'Ligar as pistas' : 'Seguir o fio', () => g.follow())}
           </>
         );
@@ -941,7 +1033,9 @@ function Dialog({ g }: { g: Game }) {
                   : 'ACABARAM OS PONTOS'}
             </small>
             <h2>Deu um nó!</h2>
-            <p>Use a torre do Engenheiro para marcar o chefe e reflita tiros com Wise para carregar o Chicote.</p>
+            <p>
+              Use a torre do Engenheiro para marcar o chefe e reflita tiros com Wise para carregar o Chicote.
+            </p>
             <div className="dialogActions">
               <button
                 className="primary"
@@ -950,7 +1044,13 @@ function Dialog({ g }: { g: Game }) {
                 }
               >
                 <RotateCcw />
-                {g.dailyMode ? 'Tentar Diário' : g.bossRush ? 'Recomeçar Maratona' : point ? 'Último ponto' : 'Tentar de novo'}
+                {g.dailyMode
+                  ? 'Tentar Diário'
+                  : g.bossRush
+                    ? 'Recomeçar Maratona'
+                    : point
+                      ? 'Último ponto'
+                      : 'Tentar de novo'}
               </button>
               {home}
             </div>
@@ -968,7 +1068,16 @@ function Dialog({ g }: { g: Game }) {
             <blockquote>“{c.verdict}”</blockquote>
             <p className="rewardLine">
               <strong>+{g.earned + 2} novelos</strong>
-              {g.stars<3&&<span className="goal"> · Para 3★: {[g.earned<9?'pegue 9 novelos':'',g.wrong!==-1?'acerte de primeira':''].filter(Boolean).join(' e ')}.</span>}
+              {g.stars < 3 && (
+                <span className="goal">
+                  {' '}
+                  · Para 3★:{' '}
+                  {[g.earned < 9 ? 'pegue 9 novelos' : '', g.wrong !== -1 ? 'acerte de primeira' : '']
+                    .filter(Boolean)
+                    .join(' e ')}
+                  .
+                </span>
+              )}
             </p>
             <div className="dialogActions">
               {g.chapter < 6
@@ -1037,7 +1146,9 @@ function Dialog({ g }: { g: Game }) {
                 }}
               >
                 <span>Gráficos</span>
-                <small>{g.save.quality === 'high' ? 'Alta' : g.save.quality === 'low' ? 'Leve' : 'Auto'}</small>
+                <small>
+                  {g.save.quality === 'high' ? 'Alta' : g.save.quality === 'low' ? 'Leve' : 'Auto'}
+                </small>
               </button>
               <MusicToggle g={g} />
               <Volume g={g} />
@@ -1127,12 +1238,12 @@ function Dialog({ g }: { g: Game }) {
             <small>GALERA GAMES • TEMPORADA 01</small>
             <h2>Lavamos a roupa suja!</h2>
             <p>
-              Seis casos resolvidos, {g.save.stars.reduce((a, b) => a + b, 0)} de 18 estrelas. Alex já pendurou o dossiê
-              no varal.
+              Seis casos resolvidos, {g.save.stars.reduce((a, b) => a + b, 0)} de 18 estrelas. Alex já
+              pendurou o dossiê no varal.
             </p>
             <p>
-              Personagem e vozes de G-Studio. Curtiu a sátira? Acompanhe os novos episódios do Alex no YouTube e desafie
-              seus amigos no Fliperama!
+              Personagem e vozes de G-Studio. Curtiu a sátira? Acompanhe os novos episódios do Alex no YouTube
+              e desafie seus amigos no Fliperama!
             </p>
             <div className="dialogActions">
               <button
@@ -1193,7 +1304,7 @@ function App({ g, input }: { g: Game; input: Input }) {
       prev = g.panel;
     const frame = (now: number) => {
       const [x, z] = input.sample();
-      lag += Math.min(0.1, Math.max(0,(now-last)/1000));
+      lag += Math.min(0.1, Math.max(0, (now - last) / 1000));
       last = now;
       while (lag >= 1 / 60) {
         g.tick(1 / 60, x, z);
@@ -1216,8 +1327,13 @@ function App({ g, input }: { g: Game; input: Input }) {
     };
     window.addEventListener('keydown', input.down);
     window.addEventListener('keyup', input.up);
-    const hidden=()=>{if(document.hidden){input.blur();quiet()}}
-    document.addEventListener('visibilitychange',hidden)
+    const hidden = () => {
+      if (document.hidden) {
+        input.blur();
+        quiet();
+      }
+    };
+    document.addEventListener('visibilitychange', hidden);
     window.addEventListener('blur', input.blur);
     window.addEventListener('pointerdown', unlock);
     raf = requestAnimationFrame(frame);
@@ -1226,7 +1342,7 @@ function App({ g, input }: { g: Game; input: Input }) {
       music('off');
       window.removeEventListener('keydown', input.down);
       window.removeEventListener('keyup', input.up);
-      document.removeEventListener('visibilitychange',hidden)
+      document.removeEventListener('visibilitychange', hidden);
       window.removeEventListener('blur', input.blur);
       window.removeEventListener('pointerdown', unlock);
     };
@@ -1306,4 +1422,6 @@ R.init()
       </Safe>,
     );
   })
-  .catch(() => game.render(<div className="loading">Falha ao carregar a física. Recarregue para tentar de novo.</div>));
+  .catch(() =>
+    game.render(<div className="loading">Falha ao carregar a física. Recarregue para tentar de novo.</div>),
+  );

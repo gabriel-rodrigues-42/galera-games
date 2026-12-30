@@ -18,27 +18,61 @@ const LaundryHubStatic: React.FC = React.memo(() => {
   const tvTex = useMemo(() => getTexture('tvBars', 1, 1), []);
 
   const wallMat = useMemo(
-    () => getArchitecturalMaterial('hub:wall', { color: '#fbf4e6', texture: 'stuccoWall', repeatX: 3, repeatY: 1, roughness: 0.78 }),
+    () =>
+      getArchitecturalMaterial('hub:wall', {
+        color: '#fbf4e6',
+        texture: 'stuccoWall',
+        repeatX: 3,
+        repeatY: 1,
+        roughness: 0.78,
+      }),
     [],
   );
   const wainscotMat = useMemo(
-    () => getArchitecturalMaterial('hub:wainscot', { color: '#9cd0c0', texture: 'stuccoWall', repeatX: 3, repeatY: 1, roughness: 0.62 }),
+    () =>
+      getArchitecturalMaterial('hub:wainscot', {
+        color: '#9cd0c0',
+        texture: 'stuccoWall',
+        repeatX: 3,
+        repeatY: 1,
+        roughness: 0.62,
+      }),
     [],
   );
   const washerBodyMat = useMemo(
-    () => getTextileMaterial('hub:washerBody', { color: '#f8f5ee', roughness: 0.34, metalness: 0.14, bump: 'none' }),
+    () =>
+      getTextileMaterial('hub:washerBody', {
+        color: '#f8f5ee',
+        roughness: 0.34,
+        metalness: 0.14,
+        bump: 'none',
+      }),
     [],
   );
   const washerTrimMat = useMemo(
-    () => getTextileMaterial('hub:washerTrim', { color: '#3b82f6', roughness: 0.42, metalness: 0.12, bump: 'none' }),
+    () =>
+      getTextileMaterial('hub:washerTrim', {
+        color: '#3b82f6',
+        roughness: 0.42,
+        metalness: 0.12,
+        bump: 'none',
+      }),
     [],
   );
   const chromeMat = useMemo(
-    () => getTextileMaterial('hub:chrome', { color: '#dce4ee', roughness: 0.18, metalness: 0.82, bump: 'none' }),
+    () =>
+      getTextileMaterial('hub:chrome', { color: '#dce4ee', roughness: 0.18, metalness: 0.82, bump: 'none' }),
     [],
   );
   const woodMat = useMemo(
-    () => getArchitecturalMaterial('hub:wood', { color: '#cc905c', texture: 'woodPlank', repeatX: 1, repeatY: 1, roughness: 0.7 }),
+    () =>
+      getArchitecturalMaterial('hub:wood', {
+        color: '#cc905c',
+        texture: 'woodPlank',
+        repeatX: 1,
+        repeatY: 1,
+        roughness: 0.7,
+      }),
     [],
   );
   const tvCaseMat = useMemo(
@@ -46,11 +80,19 @@ const LaundryHubStatic: React.FC = React.memo(() => {
     [],
   );
   const concreteMat = useMemo(
-    () => getArchitecturalMaterial('hub:concrete', { color: '#d4dadf', texture: 'stuccoWall', repeatX: 2, repeatY: 1, roughness: 0.8 }),
+    () =>
+      getArchitecturalMaterial('hub:concrete', {
+        color: '#d4dadf',
+        texture: 'stuccoWall',
+        repeatX: 2,
+        repeatY: 1,
+        roughness: 0.8,
+      }),
     [],
   );
   const terracottaMat = useMemo(
-    () => getArchitecturalMaterial('hub:terracotta', { color: '#d96b48', texture: 'clayRoof', roughness: 0.68 }),
+    () =>
+      getArchitecturalMaterial('hub:terracotta', { color: '#d96b48', texture: 'clayRoof', roughness: 0.68 }),
     [],
   );
   const bucketMat = useMemo(
@@ -114,7 +156,11 @@ const LaundryHubStatic: React.FC = React.memo(() => {
     const leafAngles = [-0.22, -0.08, 0.06, 0.18, -0.15, 0.12];
     leafAngles.forEach((ang, i) => {
       items.push({
-        position: [-9.5 + (i % 3 - 1) * 0.16, 1.35 + (i % 2) * 0.18, 4.6 + (Math.floor(i / 3) - 0.5) * 0.18],
+        position: [
+          -9.5 + ((i % 3) - 1) * 0.16,
+          1.35 + (i % 2) * 0.18,
+          4.6 + (Math.floor(i / 3) - 0.5) * 0.18,
+        ],
         rotation: [ang * 0.5, i * 0.55, ang],
         scale: [0.18, 1.1 + (i % 3) * 0.24, 0.05],
         color: i % 2 === 0 ? '#15803d' : '#4ade80',

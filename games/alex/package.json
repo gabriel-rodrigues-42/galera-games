@@ -6,6 +6,10 @@
   "scripts": {
     "dev": "vite",
     "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
     "build": "npm run typecheck && vite build",
     "build:offline": "npm run typecheck && vite build --mode offline",
     "test": "vitest run",
@@ -24,6 +28,7 @@
     "three": "0.175.0"
   },
   "devDependencies": {
+    "@galera/config": "workspace:*",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",
     "@types/three": "0.175.0",

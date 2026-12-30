@@ -6,7 +6,13 @@ import type { ArenaProp, PropVisual } from '../props';
 import { getSharedGeometries, getSoftShadowTexture } from './shared';
 import { getTexture } from '../world/textures';
 
-const PropVisualMesh = memo(function PropVisualMesh({ kind, breakable }: { kind: PropVisual; breakable: boolean }) {
+const PropVisualMesh = memo(function PropVisualMesh({
+  kind,
+  breakable,
+}: {
+  kind: PropVisual;
+  breakable: boolean;
+}) {
   const geoms = getSharedGeometries();
   const brickTex = useMemo(() => getTexture('brickFacade', 1, 1), []);
   const woodTex = useMemo(() => getTexture('woodPlank', 1, 1), []);
@@ -15,13 +21,33 @@ const PropVisualMesh = memo(function PropVisualMesh({ kind, breakable }: { kind:
     case 'brick':
       return (
         <group>
-          <mesh position={[-0.22, 0.25, 0]} scale={[0.56, 0.5, 0.72]} geometry={geoms.box} castShadow receiveShadow dispose={null}>
+          <mesh
+            position={[-0.22, 0.25, 0]}
+            scale={[0.56, 0.5, 0.72]}
+            geometry={geoms.box}
+            castShadow
+            receiveShadow
+            dispose={null}
+          >
             <meshStandardMaterial color="#e0744e" map={brickTex ?? undefined} roughness={0.8} />
           </mesh>
-          <mesh position={[0.25, 0.38, -0.05]} scale={[0.52, 0.76, 0.68]} geometry={geoms.box} castShadow receiveShadow dispose={null}>
+          <mesh
+            position={[0.25, 0.38, -0.05]}
+            scale={[0.52, 0.76, 0.68]}
+            geometry={geoms.box}
+            castShadow
+            receiveShadow
+            dispose={null}
+          >
             <meshStandardMaterial color="#cf6340" map={brickTex ?? undefined} roughness={0.8} />
           </mesh>
-          <mesh position={[0.02, 0.94, 0.04]} scale={[0.36, 0.55, 0.36]} geometry={geoms.cone} castShadow dispose={null}>
+          <mesh
+            position={[0.02, 0.94, 0.04]}
+            scale={[0.36, 0.55, 0.36]}
+            geometry={geoms.cone}
+            castShadow
+            dispose={null}
+          >
             <meshStandardMaterial color="#f97316" roughness={0.42} metalness={0.05} />
           </mesh>
         </group>
@@ -32,10 +58,22 @@ const PropVisualMesh = memo(function PropVisualMesh({ kind, breakable }: { kind:
           <mesh position={[0, 0.24, 0]} scale={[0.92, 0.44, 0.78]} geometry={geoms.box} dispose={null}>
             <meshStandardMaterial color="#f3e6c8" roughness={0.85} />
           </mesh>
-          <mesh position={[0.04, 0.64, -0.02]} rotation-y={0.14} scale={[0.82, 0.38, 0.72]} geometry={geoms.box} dispose={null}>
+          <mesh
+            position={[0.04, 0.64, -0.02]}
+            rotation-y={0.14}
+            scale={[0.82, 0.38, 0.72]}
+            geometry={geoms.box}
+            dispose={null}
+          >
             <meshStandardMaterial color="#ebd7b2" roughness={0.85} />
           </mesh>
-          <mesh position={[-0.03, 0.98, 0.03]} rotation-y={-0.12} scale={[0.74, 0.3, 0.66]} geometry={geoms.box} dispose={null}>
+          <mesh
+            position={[-0.03, 0.98, 0.03]}
+            rotation-y={-0.12}
+            scale={[0.74, 0.3, 0.66]}
+            geometry={geoms.box}
+            dispose={null}
+          >
             <meshStandardMaterial color="#fff3d9" roughness={0.85} />
           </mesh>
           <mesh position={[0, 0.62, 0]} scale={[0.96, 0.08, 0.14]} geometry={geoms.box} dispose={null}>
@@ -46,10 +84,20 @@ const PropVisualMesh = memo(function PropVisualMesh({ kind, breakable }: { kind:
     case 'sandbag':
       return (
         <group>
-          <mesh position={[-0.24, 0.24, 0.12]} scale={[0.52, 0.26, 0.32]} geometry={geoms.sphereLow} dispose={null}>
+          <mesh
+            position={[-0.24, 0.24, 0.12]}
+            scale={[0.52, 0.26, 0.32]}
+            geometry={geoms.sphereLow}
+            dispose={null}
+          >
             <meshStandardMaterial color="#d4b98c" roughness={0.94} />
           </mesh>
-          <mesh position={[0.24, 0.24, -0.1]} scale={[0.52, 0.26, 0.32]} geometry={geoms.sphereLow} dispose={null}>
+          <mesh
+            position={[0.24, 0.24, -0.1]}
+            scale={[0.52, 0.26, 0.32]}
+            geometry={geoms.sphereLow}
+            dispose={null}
+          >
             <meshStandardMaterial color="#c7aa7c" roughness={0.94} />
           </mesh>
           <mesh position={[0, 0.56, 0]} scale={[0.58, 0.28, 0.34]} geometry={geoms.sphereLow} dispose={null}>
@@ -64,20 +112,44 @@ const PropVisualMesh = memo(function PropVisualMesh({ kind, breakable }: { kind:
             <meshStandardMaterial color="#27364a" roughness={0.4} metalness={0.5} />
           </mesh>
           <mesh position={[0, 1.28, 0]} scale={[0.48, 0.48, 0.48]} geometry={geoms.torusThin} dispose={null}>
-            <meshStandardMaterial color="#ff56b2" emissive="#ec4899" emissiveIntensity={0.6} roughness={0.25} />
+            <meshStandardMaterial
+              color="#ff56b2"
+              emissive="#ec4899"
+              emissiveIntensity={0.6}
+              roughness={0.25}
+            />
           </mesh>
         </group>
       );
     case 'pallet':
       return (
         <group>
-          <mesh position={[0, 0.22, 0]} scale={[1.05, 0.44, 0.92]} geometry={geoms.box} castShadow receiveShadow dispose={null}>
+          <mesh
+            position={[0, 0.22, 0]}
+            scale={[1.05, 0.44, 0.92]}
+            geometry={geoms.box}
+            castShadow
+            receiveShadow
+            dispose={null}
+          >
             <meshStandardMaterial color="#c48a54" map={woodTex ?? undefined} roughness={0.76} />
           </mesh>
-          <mesh position={[-0.22, 0.72, 0]} scale={[0.38, 0.58, 0.38]} geometry={geoms.cylinder} castShadow dispose={null}>
+          <mesh
+            position={[-0.22, 0.72, 0]}
+            scale={[0.38, 0.58, 0.38]}
+            geometry={geoms.cylinder}
+            castShadow
+            dispose={null}
+          >
             <meshStandardMaterial color="#ea580c" roughness={0.38} metalness={0.18} />
           </mesh>
-          <mesh position={[0.26, 0.66, 0.08]} scale={[0.42, 0.46, 0.42]} geometry={geoms.box} castShadow dispose={null}>
+          <mesh
+            position={[0.26, 0.66, 0.08]}
+            scale={[0.42, 0.46, 0.42]}
+            geometry={geoms.box}
+            castShadow
+            dispose={null}
+          >
             <meshStandardMaterial color="#fbbf24" map={woodTex ?? undefined} roughness={0.62} />
           </mesh>
         </group>
@@ -85,13 +157,33 @@ const PropVisualMesh = memo(function PropVisualMesh({ kind, breakable }: { kind:
     case 'pillar':
       return (
         <group>
-          <mesh position={[0, 0.14, 0]} scale={[0.96, 0.28, 0.96]} geometry={geoms.box} castShadow receiveShadow dispose={null}>
+          <mesh
+            position={[0, 0.14, 0]}
+            scale={[0.96, 0.28, 0.96]}
+            geometry={geoms.box}
+            castShadow
+            receiveShadow
+            dispose={null}
+          >
             <meshStandardMaterial color="#ede9df" map={stuccoTex ?? undefined} roughness={0.55} />
           </mesh>
-          <mesh position={[0, 0.74, 0]} scale={[0.62, 1.0, 0.62]} geometry={geoms.cylinder} castShadow receiveShadow dispose={null}>
+          <mesh
+            position={[0, 0.74, 0]}
+            scale={[0.62, 1.0, 0.62]}
+            geometry={geoms.cylinder}
+            castShadow
+            receiveShadow
+            dispose={null}
+          >
             <meshStandardMaterial color="#f8f6ef" map={stuccoTex ?? undefined} roughness={0.44} />
           </mesh>
-          <mesh position={[0, 1.28, 0]} scale={[0.84, 0.16, 0.84]} geometry={geoms.box} castShadow dispose={null}>
+          <mesh
+            position={[0, 1.28, 0]}
+            scale={[0.84, 0.16, 0.84]}
+            geometry={geoms.box}
+            castShadow
+            dispose={null}
+          >
             <meshStandardMaterial color="#eab308" metalness={0.52} roughness={0.3} />
           </mesh>
         </group>
@@ -114,11 +206,34 @@ const PropVisualMesh = memo(function PropVisualMesh({ kind, breakable }: { kind:
       const tex = kind === 'cooler' || kind === 'merchBox' ? stuccoTex : woodTex;
       return (
         <group>
-          <mesh position={[0, 0.42, 0]} scale={[0.82, 0.8, 0.82]} geometry={geoms.box} castShadow receiveShadow dispose={null}>
-            <meshStandardMaterial color={bodyColor} map={tex ?? undefined} roughness={kind === 'cooler' ? 0.35 : 0.66} />
+          <mesh
+            position={[0, 0.42, 0]}
+            scale={[0.82, 0.8, 0.82]}
+            geometry={geoms.box}
+            castShadow
+            receiveShadow
+            dispose={null}
+          >
+            <meshStandardMaterial
+              color={bodyColor}
+              map={tex ?? undefined}
+              roughness={kind === 'cooler' ? 0.35 : 0.66}
+            />
           </mesh>
-          <mesh position={[0, 0.44, 0]} scale={[0.88, 0.16, 0.88]} geometry={geoms.box} castShadow dispose={null}>
-            <meshStandardMaterial color={trimColor} emissive="#d97706" emissiveIntensity={0.25} roughness={0.38} metalness={0.18} />
+          <mesh
+            position={[0, 0.44, 0]}
+            scale={[0.88, 0.16, 0.88]}
+            geometry={geoms.box}
+            castShadow
+            dispose={null}
+          >
+            <meshStandardMaterial
+              color={trimColor}
+              emissive="#d97706"
+              emissiveIntensity={0.25}
+              roughness={0.38}
+              metalness={0.18}
+            />
           </mesh>
           <mesh position={[0, 0.86, 0]} scale={[0.24, 0.24, 0.24]} geometry={geoms.octahedron} dispose={null}>
             <meshBasicMaterial color="#fff8d6" toneMapped={false} />
@@ -163,11 +278,29 @@ const PropUnit = memo(function PropUnit({ spec, game: g }: { spec: ArenaProp; ga
         geometry={geoms.plane}
         dispose={null}
       >
-        <meshBasicMaterial color="#ffffff" map={shadowTex ?? undefined} transparent opacity={shadowTex ? 0.86 : 0.26} depthWrite={false} />
+        <meshBasicMaterial
+          color="#ffffff"
+          map={shadowTex ?? undefined}
+          transparent
+          opacity={shadowTex ? 0.86 : 0.26}
+          depthWrite={false}
+        />
       </mesh>
       {spec.breakable && (
-        <mesh ref={ringRef} position-y={0.08} rotation-x={-Math.PI / 2} geometry={geoms.ringThin} dispose={null}>
-          <meshBasicMaterial color="#ffdf6b" transparent opacity={0.42} depthWrite={false} toneMapped={false} />
+        <mesh
+          ref={ringRef}
+          position-y={0.08}
+          rotation-x={-Math.PI / 2}
+          geometry={geoms.ringThin}
+          dispose={null}
+        >
+          <meshBasicMaterial
+            color="#ffdf6b"
+            transparent
+            opacity={0.42}
+            depthWrite={false}
+            toneMapped={false}
+          />
         </mesh>
       )}
       <group ref={bodyRef}>
@@ -203,14 +336,40 @@ const HeartsLayer = memo(function HeartsLayer({ game: g }: { game: Game }) {
             refs.current[i] = el;
           }}
         >
-          <mesh position={[-0.14, 0.1, 0]} scale={[0.24, 0.24, 0.2]} geometry={geoms.sphereLow} dispose={null}>
-            <meshStandardMaterial color="#ff5c8a" emissive="#be123c" emissiveIntensity={0.5} roughness={0.35} />
+          <mesh
+            position={[-0.14, 0.1, 0]}
+            scale={[0.24, 0.24, 0.2]}
+            geometry={geoms.sphereLow}
+            dispose={null}
+          >
+            <meshStandardMaterial
+              color="#ff5c8a"
+              emissive="#be123c"
+              emissiveIntensity={0.5}
+              roughness={0.35}
+            />
           </mesh>
           <mesh position={[0.14, 0.1, 0]} scale={[0.24, 0.24, 0.2]} geometry={geoms.sphereLow} dispose={null}>
-            <meshStandardMaterial color="#ff5c8a" emissive="#be123c" emissiveIntensity={0.5} roughness={0.35} />
+            <meshStandardMaterial
+              color="#ff5c8a"
+              emissive="#be123c"
+              emissiveIntensity={0.5}
+              roughness={0.35}
+            />
           </mesh>
-          <mesh position={[0, -0.1, 0]} rotation-x={Math.PI} scale={[0.38, 0.36, 0.24]} geometry={geoms.cone} dispose={null}>
-            <meshStandardMaterial color="#ff5c8a" emissive="#be123c" emissiveIntensity={0.5} roughness={0.35} />
+          <mesh
+            position={[0, -0.1, 0]}
+            rotation-x={Math.PI}
+            scale={[0.38, 0.36, 0.24]}
+            geometry={geoms.cone}
+            dispose={null}
+          >
+            <meshStandardMaterial
+              color="#ff5c8a"
+              emissive="#be123c"
+              emissiveIntensity={0.5}
+              roughness={0.35}
+            />
           </mesh>
         </group>
       ))}

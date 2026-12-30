@@ -12,7 +12,7 @@ Full legal text: https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode
   - **Share** — copy and redistribute the artwork in any medium or format for non-commercial purposes.
   - **Adapt** — remix, transform, and build upon the artwork for non-commercial community projects, mods, fan art, or educational demos.
 - **Under the following terms:**
-  - **Attribution** — credit **Gabriel Rodrigues** and link back to [brasil-solarpunk-2030](https://github.com/gabriel-rodrigues-42/brasil-solarpunk-2030).
+  - **Attribution** — credit **Gabriel Rodrigues** and link back to [galera-games](https://github.com/gabriel-rodrigues-42/galera-games).
   - **NonCommercial** — you may not use the artwork, posters, or Gabriel's character likeness for commercial purposes or sell commercial clones.
   - **ShareAlike** — if you remix or build upon the artwork, you must distribute your contributions under the same CC BY-NC-SA 4.0 license.
 

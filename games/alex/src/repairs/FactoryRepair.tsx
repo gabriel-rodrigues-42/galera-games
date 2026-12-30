@@ -85,7 +85,10 @@ export function FactoryRepair({ solved, onComplete }: ChapterRepairProps) {
         <div className="ar-roster-wrap" role="grid" aria-label="Quadro de escala da fábrica">
           {/* Header row */}
           <div className="ar-roster-row" role="row">
-            <div className="ar-roster-head ar-roster-head-left ar-roster-head-hide-mobile" role="columnheader">
+            <div
+              className="ar-roster-head ar-roster-head-left ar-roster-head-hide-mobile"
+              role="columnheader"
+            >
               Operário
             </div>
             {FACTORY_DAYS.map((day) => (
@@ -162,9 +165,7 @@ export function FactoryRepair({ solved, onComplete }: ChapterRepairProps) {
 
           {/* Daily quota footer row */}
           <div className="ar-roster-row" role="row">
-            <div className="ar-roster-head ar-roster-head-left ar-roster-quota-label">
-              Meta/dia
-            </div>
+            <div className="ar-roster-head ar-roster-head-left ar-roster-quota-label">Meta/dia</div>
             {FACTORY_DAYS.map((day, c) => {
               const count = analysis.colCounts[c] ?? 0;
               const quota = FACTORY_DAY_QUOTAS[c]!;

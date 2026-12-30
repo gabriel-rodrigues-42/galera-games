@@ -2,11 +2,7 @@ import React, { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { getArchitecturalMaterial, getTextileMaterial } from '../materials';
-import {
-  DioramaBase,
-  InstancedBoxes,
-  InstancedCylinders,
-} from '../primitives';
+import { DioramaBase, InstancedBoxes, InstancedCylinders } from '../primitives';
 import { getTexture } from '../textures';
 import type { ChapterSceneProps, InstanceItem } from '../types';
 
@@ -15,15 +11,30 @@ const AbsurdCartorioStatic: React.FC = React.memo(() => {
   const queueTex = useMemo(() => getTexture('queueSign', 1, 1), []);
 
   const sageWallMat = useMemo(
-    () => getArchitecturalMaterial('cart:sage', { color: '#d4ddd0', texture: 'stuccoWall', repeatX: 3, repeatY: 1, roughness: 0.78 }),
+    () =>
+      getArchitecturalMaterial('cart:sage', {
+        color: '#d4ddd0',
+        texture: 'stuccoWall',
+        repeatX: 3,
+        repeatY: 1,
+        roughness: 0.78,
+      }),
     [],
   );
   const mahoganyMat = useMemo(
-    () => getArchitecturalMaterial('cart:mahogany', { color: '#875032', texture: 'woodPlank', repeatX: 2, repeatY: 1, roughness: 0.56 }),
+    () =>
+      getArchitecturalMaterial('cart:mahogany', {
+        color: '#875032',
+        texture: 'woodPlank',
+        repeatX: 2,
+        repeatY: 1,
+        roughness: 0.56,
+      }),
     [],
   );
   const brassMat = useMemo(
-    () => getTextileMaterial('cart:brass', { color: '#e6c24c', roughness: 0.24, metalness: 0.78, bump: 'none' }),
+    () =>
+      getTextileMaterial('cart:brass', { color: '#e6c24c', roughness: 0.24, metalness: 0.78, bump: 'none' }),
     [],
   );
   const glassMat = useMemo(

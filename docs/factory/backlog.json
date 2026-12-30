@@ -1,0 +1,157 @@
+{
+  "version": 1,
+  "robinThreadId": "6583eb3b-b51c-4f1b-8e26-dfb84bf66a2c",
+  "policy": {
+    "pacing": "deep-craft-serial",
+    "minPolishCycles": 2,
+    "maxPolishCycles": 5,
+    "maxInfraFailures": 3,
+    "minBlindRubricScore": 90,
+    "minFps": 55,
+    "minGameplayBotSec": 45,
+    "requireCodexAudit": true,
+    "requireRobinApproval": true
+  },
+  "items": [
+    {
+      "id": "phase4-portal-api",
+      "phase": 4,
+      "kind": "platform",
+      "title": "Unified Galera Games Web Portal (apps/portal) & Shared D1 API (apps/api)",
+      "status": "queued",
+      "stage": "spec",
+      "cycle": 0,
+      "infraFailures": 0
+    },
+    {
+      "id": "polish-alex-landscape-labels",
+      "phase": 4,
+      "kind": "polish",
+      "title": "Alex 844x390 landscape laundry station label legibility polish (flagged by Robin QA)",
+      "status": "queued",
+      "stage": "build",
+      "cycle": 0,
+      "infraFailures": 0
+    },
+    {
+      "id": "phase5-top10-study",
+      "phase": 5,
+      "kind": "study",
+      "title": "Data-Backed Top 10 Web Games Study & Poki/itch.io Benchmark Dossiers (docs/TOP10_STUDY.md)",
+      "status": "queued",
+      "stage": "spec",
+      "cycle": 0,
+      "infraFailures": 0
+    },
+    {
+      "id": "phase5-pilot-01",
+      "phase": 5,
+      "kind": "game",
+      "slot": 1,
+      "title": "Top 10 Pilot Game #1 (End-to-End Maximum Perfectionist Calibration)",
+      "status": "queued",
+      "stage": "spec",
+      "cycle": 0,
+      "infraFailures": 0
+    },
+    {
+      "id": "phase6-game-02",
+      "phase": 6,
+      "kind": "game",
+      "slot": 2,
+      "title": "Top 10 Game #2",
+      "status": "queued",
+      "stage": "spec",
+      "cycle": 0,
+      "infraFailures": 0
+    },
+    {
+      "id": "phase6-game-03",
+      "phase": 6,
+      "kind": "game",
+      "slot": 3,
+      "title": "Top 10 Game #3",
+      "status": "queued",
+      "stage": "spec",
+      "cycle": 0,
+      "infraFailures": 0
+    },
+    {
+      "id": "phase6-game-04",
+      "phase": 6,
+      "kind": "game",
+      "slot": 4,
+      "title": "Top 10 Game #4",
+      "status": "queued",
+      "stage": "spec",
+      "cycle": 0,
+      "infraFailures": 0
+    },
+    {
+      "id": "phase6-game-05",
+      "phase": 6,
+      "kind": "game",
+      "slot": 5,
+      "title": "Top 10 Game #5",
+      "status": "queued",
+      "stage": "spec",
+      "cycle": 0,
+      "infraFailures": 0
+    },
+    {
+      "id": "phase6-game-06",
+      "phase": 6,
+      "kind": "game",
+      "slot": 6,
+      "title": "Top 10 Game #6",
+      "status": "queued",
+      "stage": "spec",
+      "cycle": 0,
+      "infraFailures": 0
+    },
+    {
+      "id": "phase6-game-07",
+      "phase": 6,
+      "kind": "game",
+      "slot": 7,
+      "title": "Top 10 Game #7",
+      "status": "queued",
+      "stage": "spec",
+      "cycle": 0,
+      "infraFailures": 0
+    },
+    {
+      "id": "phase6-game-08",
+      "phase": 6,
+      "kind": "game",
+      "slot": 8,
+      "title": "Top 10 Game #8",
+      "status": "queued",
+      "stage": "spec",
+      "cycle": 0,
+      "infraFailures": 0
+    },
+    {
+      "id": "phase6-game-09",
+      "phase": 6,
+      "kind": "game",
+      "slot": 9,
+      "title": "Top 10 Game #9",
+      "status": "queued",
+      "stage": "spec",
+      "cycle": 0,
+      "infraFailures": 0
+    },
+    {
+      "id": "phase6-game-10",
+      "phase": 6,
+      "kind": "game",
+      "slot": 10,
+      "title": "Top 10 Game #10",
+      "status": "queued",
+      "stage": "spec",
+      "cycle": 0,
+      "infraFailures": 0
+    }
+  ]
+}

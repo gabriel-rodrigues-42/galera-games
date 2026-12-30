@@ -68,14 +68,7 @@ export function buildShareText(input: ShareCardInput): string {
   return `Zerei a Temporada 1 de Alex e as Meias-Verdades com ${input.stars}/${input.maxStars}★! Jogue grátis: ${base}`;
 }
 
-function roundRectPath(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  r: number,
-) {
+function roundRectPath(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
   ctx.beginPath();
   ctx.moveTo(x + r, y);
   ctx.arcTo(x + w, y, x + w, y + h, r);
@@ -430,7 +423,9 @@ export function renderVictoryCard(input: ShareCardInput): HTMLCanvasElement {
   return canvas;
 }
 
-export async function shareVictoryCard(input: ShareCardInput): Promise<'shared' | 'downloaded' | 'unsupported'> {
+export async function shareVictoryCard(
+  input: ShareCardInput,
+): Promise<'shared' | 'downloaded' | 'unsupported'> {
   const canvas = renderVictoryCard(input);
   const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
   if (!blob) return 'unsupported';

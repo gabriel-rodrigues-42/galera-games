@@ -16,27 +16,61 @@ const ConstructionViaductStatic: React.FC = React.memo(() => {
   const floorTex = useMemo(() => getTexture('dirtConcrete', 4, 3), []);
 
   const concreteMat = useMemo(
-    () => getArchitecturalMaterial('obra:concrete', { color: '#b4bcc6', texture: 'stuccoWall', repeatX: 2, repeatY: 1, roughness: 0.82 }),
+    () =>
+      getArchitecturalMaterial('obra:concrete', {
+        color: '#b4bcc6',
+        texture: 'stuccoWall',
+        repeatX: 2,
+        repeatY: 1,
+        roughness: 0.82,
+      }),
     [],
   );
   const darkConcreteMat = useMemo(
-    () => getArchitecturalMaterial('obra:darkConcrete', { color: '#8f98a6', texture: 'stuccoWall', repeatX: 2, repeatY: 1, roughness: 0.84 }),
+    () =>
+      getArchitecturalMaterial('obra:darkConcrete', {
+        color: '#8f98a6',
+        texture: 'stuccoWall',
+        repeatX: 2,
+        repeatY: 1,
+        roughness: 0.84,
+      }),
     [],
   );
   const yellowMat = useMemo(
-    () => getTextileMaterial('obra:yellow', { color: '#f0b81c', roughness: 0.45, metalness: 0.22, bump: 'linen' }),
+    () =>
+      getTextileMaterial('obra:yellow', {
+        color: '#f0b81c',
+        roughness: 0.45,
+        metalness: 0.22,
+        bump: 'linen',
+      }),
     [],
   );
   const orangeMat = useMemo(
-    () => getTextileMaterial('obra:orange', { color: '#f97316', roughness: 0.48, metalness: 0.14, bump: 'linen' }),
+    () =>
+      getTextileMaterial('obra:orange', {
+        color: '#f97316',
+        roughness: 0.48,
+        metalness: 0.14,
+        bump: 'linen',
+      }),
     [],
   );
   const zincMat = useMemo(
-    () => getTextileMaterial('obra:zinc', { color: '#dbe4ee', roughness: 0.3, metalness: 0.72, bump: 'none' }),
+    () =>
+      getTextileMaterial('obra:zinc', { color: '#dbe4ee', roughness: 0.3, metalness: 0.72, bump: 'none' }),
     [],
   );
   const shackWoodMat = useMemo(
-    () => getArchitecturalMaterial('obra:shackWood', { color: '#ba7848', texture: 'woodPlank', repeatX: 2, repeatY: 1, roughness: 0.76 }),
+    () =>
+      getArchitecturalMaterial('obra:shackWood', {
+        color: '#ba7848',
+        texture: 'woodPlank',
+        repeatX: 2,
+        repeatY: 1,
+        roughness: 0.76,
+      }),
     [],
   );
 
@@ -85,7 +119,7 @@ const ConstructionViaductStatic: React.FC = React.memo(() => {
       const zOff = -9.1 + i * 0.2;
       items.push({
         position: [6.05 + (i % 3) * 0.25, 3.08 + (i % 2) * 0.18, zOff],
-        rotation: [0, (i % 3 - 1) * 0.12, (i % 2 === 0 ? 0.18 : -0.1)],
+        rotation: [0, ((i % 3) - 1) * 0.12, i % 2 === 0 ? 0.18 : -0.1],
         scale: [1.45, 0.06, 0.06],
         color: '#7c2d12',
       });
@@ -124,7 +158,7 @@ const ConstructionViaductStatic: React.FC = React.memo(() => {
     for (let i = 0; i < 7; i++) {
       items.push({
         position: [-4.5 + i * 1.45, 0.012, -0.6 + Math.sin(i * 0.7) * 0.18],
-        rotation: [0, (i % 2 === 0 ? 0.05 : -0.04), 0],
+        rotation: [0, i % 2 === 0 ? 0.05 : -0.04, 0],
         scale: [1.28, 0.024, 1.35],
         color: i % 2 === 0 ? '#b68150' : '#a87444',
       });
@@ -175,9 +209,24 @@ const ConstructionViaductStatic: React.FC = React.memo(() => {
   // Stacked concrete drainage pipes at NE
   const pipes = useMemo<InstanceItem[]>(
     () => [
-      { position: [6.8, 0.48, -9.4], rotation: [0, 0, Math.PI / 2], scale: [0.92, 1.9, 0.92], color: '#9ca3af' },
-      { position: [6.8, 0.48, -8.35], rotation: [0, 0, Math.PI / 2], scale: [0.92, 1.9, 0.92], color: '#94a3b8' },
-      { position: [6.8, 1.24, -8.88], rotation: [0, 0, Math.PI / 2], scale: [0.92, 1.9, 0.92], color: '#a3adb8' },
+      {
+        position: [6.8, 0.48, -9.4],
+        rotation: [0, 0, Math.PI / 2],
+        scale: [0.92, 1.9, 0.92],
+        color: '#9ca3af',
+      },
+      {
+        position: [6.8, 0.48, -8.35],
+        rotation: [0, 0, Math.PI / 2],
+        scale: [0.92, 1.9, 0.92],
+        color: '#94a3b8',
+      },
+      {
+        position: [6.8, 1.24, -8.88],
+        rotation: [0, 0, Math.PI / 2],
+        scale: [0.92, 1.9, 0.92],
+        color: '#a3adb8',
+      },
     ],
     [],
   );

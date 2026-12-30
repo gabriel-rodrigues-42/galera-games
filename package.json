@@ -1,12 +1,12 @@
 {
   "name": "galera-games",
   "private": true,
-  "version": "0.0.0",
+  "version": "0.1.0",
   "license": "MIT",
   "description": "Galera Games — pnpm monorepo for web, mobile, and SteamOS games.",
   "repository": {
     "type": "git",
-    "url": "https://github.com/gabriel-rodrigues-42/brasil-solarpunk-2030.git"
+    "url": "https://github.com/gabriel-rodrigues-42/galera-games.git"
   },
   "packageManager": "pnpm@11.3.0",
   "engines": {
@@ -14,11 +14,17 @@
     "pnpm": ">=10"
   },
   "scripts": {
-    "build": "pnpm -r --if-present run build",
-    "test": "pnpm -r --if-present run test",
-    "typecheck": "pnpm -r --if-present run typecheck",
+    "build": "pnpm --filter './packages/*' --if-present run build && pnpm --filter './games/*' --filter './apps/*' --if-present run build",
+    "test": "pnpm -r --if-present run test && pnpm run factory:test",
+    "typecheck": "pnpm --filter './packages/*' --if-present run build && pnpm -r --if-present run typecheck",
     "lint": "pnpm -r --if-present run lint",
     "format:check": "pnpm -r --if-present run format:check",
+    "check:contracts": "node tooling/factory/check-contracts.mjs",
+    "factory:test": "node --test tooling/factory/factory.test.mjs",
+    "factory:status": "node tooling/factory/cli.mjs status",
+    "new:game": "node tooling/scaffold-game/index.mjs",
+    "packages:build": "pnpm --filter './packages/*' --if-present run build",
+    "packages:test": "pnpm --filter './packages/*' --if-present run test",
     "solarpunk:dev": "pnpm --filter brasil-solarpunk-2030 run dev",
     "solarpunk:build": "pnpm --filter brasil-solarpunk-2030 run build",
     "solarpunk:preview": "pnpm --filter brasil-solarpunk-2030 run preview",
@@ -32,12 +38,30 @@
     "solarpunk:smoke": "pnpm --filter brasil-solarpunk-2030 run smoke",
     "prepare": "[ -n \"$CI\" ] || lefthook install",
     "alex:dev": "pnpm --filter @galera/alex run dev",
+    "alex:typecheck": "pnpm --filter @galera/alex run typecheck",
+    "alex:lint": "pnpm --filter @galera/alex run lint",
+    "alex:format:check": "pnpm --filter @galera/alex run format:check",
     "alex:test": "pnpm --filter @galera/alex run test",
     "alex:build": "pnpm --filter @galera/alex run build",
     "alex:offline": "pnpm --filter @galera/alex run offline",
     "alex:preview": "pnpm --filter @galera/alex run preview"
   },
   "devDependencies": {
-    "lefthook": "^2.3.3"
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^22.20.8",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "eslint": "^10.17.0",
+    "eslint-config-prettier": "^10.2.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.15.0",
+    "lefthook": "^2.3.3",
+    "playwright": "1.64.1",
+    "prettier": "^3.10.3",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "typescript": "~5.9.3",
+    "typescript-eslint": "^8.76.0",
+    "vitest": "^5.1.2"
   }
 }

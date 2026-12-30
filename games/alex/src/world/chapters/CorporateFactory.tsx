@@ -2,12 +2,7 @@ import React, { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { getArchitecturalMaterial, getTextileMaterial } from '../materials';
-import {
-  DioramaBase,
-  InstancedBoxes,
-  InstancedCylinders,
-  ThreadSpool,
-} from '../primitives';
+import { DioramaBase, InstancedBoxes, InstancedCylinders, ThreadSpool } from '../primitives';
 import { getTexture } from '../textures';
 import type { ChapterSceneProps, InstanceItem } from '../types';
 
@@ -16,11 +11,19 @@ const CorporateFactoryStatic: React.FC = React.memo(() => {
   const kpiTex = useMemo(() => getTexture('kpiChart', 1, 1), []);
 
   const wallMat = useMemo(
-    () => getArchitecturalMaterial('fac:wall', { color: '#8c685c', texture: 'brickFacade', repeatX: 4, repeatY: 2, roughness: 0.8 }),
+    () =>
+      getArchitecturalMaterial('fac:wall', {
+        color: '#8c685c',
+        texture: 'brickFacade',
+        repeatX: 4,
+        repeatY: 2,
+        roughness: 0.8,
+      }),
     [],
   );
   const steelMat = useMemo(
-    () => getTextileMaterial('fac:steel', { color: '#78889c', roughness: 0.3, metalness: 0.72, bump: 'none' }),
+    () =>
+      getTextileMaterial('fac:steel', { color: '#78889c', roughness: 0.3, metalness: 0.72, bump: 'none' }),
     [],
   );
   const skylightMat = useMemo(
