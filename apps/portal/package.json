@@ -1,0 +1,30 @@
+{
+  "name": "@galera/portal",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host --port 4201",
+    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint -c ../../eslint.config.mjs src",
+    "format:check": "prettier --config ../../.prettierrc.json --check src",
+    "test": "vitest run src",
+    "smoke": "node scripts/smoke.mjs"
+  },
+  "dependencies": {
+    "@galera/ui": "workspace:*",
+    "lucide-react": "^0.475.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
+  },
+  "devDependencies": {
+    "@galera/config": "workspace:*",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "@vitejs/plugin-react": "^4.4.0",
+    "typescript": "~5.9.3",
+    "vite": "^6.4.0",
+    "vitest": "^5.1.2"
+  }
+}

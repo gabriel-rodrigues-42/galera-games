@@ -41,13 +41,14 @@ Keep Blind Critic (Step 0/quality-loop) and Codex technical review (Step 3) stri
 3. Transition state to `waiting_for_robin` and **release the factory lease lock while pending**.
 4. **Fail closed:** Missing, rejected, expired (changed `candidateSha` or `baseSha`), or unavailable Robin approval blocks shipping. Never self-approve or time out to pass.
 
-## Step 5: Promotion, Guarded Wrangler Deploy & Rollback-Safe Verification
+## Step 5: Promotion, Local Tailscale Hub Publish & Rollback-Safe Verification
 
 1. Read the recipient factory thread via `t3_thread_read` (items ordered by `position`, filtering `createdBy === "agent"` and `senderThreadId === "6583eb3b-b51c-4f1b-8e26-dfb84bf66a2c"`), save to `.git/galera-factory/robin-read.json` (outside git commits), and run pre-merge verification:
    `node tooling/factory/cli.mjs promote-check <item-id> --stage pre-merge --candidate-sha <sha> --base-sha <base> --robin-thread-read .git/galera-factory/robin-read.json`
-2. After fast-forward merge, verify live `HEAD === candidateSha` before deploy:
+2. After fast-forward merge, verify live `HEAD === candidateSha` before publishing:
    `node tooling/factory/cli.mjs promote-check <item-id> --stage pre-deploy --candidate-sha <sha> --base-sha <base> --robin-thread-read .git/galera-factory/robin-read.json`
-3. Direct `wrangler deploy` outside this verified release gate is prohibited. Keep production publish credentials isolated from builder access whenever platform support is available; preserve all live URLs, existing save keys, and Solarpunk release tag prefixes (`solarpunk-v*`, `brasil-solarpunk-2030-v*`).
-4. Record `previousDeploymentId` before deploying via Cloudflare `wrangler`.
-5. Push `main`, deploy via `wrangler`, register in `apps/portal`, and run live HTTP + console smoke checks.
-6. On live smoke failure: roll back Cloudflare to `previousDeploymentId`, verify rollback health, revert `main` so git and production stay reconciled, label issue `needs-human`, and do not mark shipped.
+3. Cloudflare deploys are paused for new games; do NOT invoke `wrangler deploy`. Preserve all existing Solarpunk live URLs, save keys, and `solarpunk-v*` tag prefixes.
+4. Build and atomically publish into the local Tailscale Arcade Hub (`Library` shelf):
+   `node tooling/factory/publish-local.mjs game <slug> --restart` (or `all --restart` for portal/server updates).
+5. Push `main` and run live HTTP + Playwright smoke checks against `http://127.0.0.1:4200/games/<slug>/` and `/api/catalog`.
+6. On live smoke failure: roll back via `node tooling/factory/publish-local.mjs rollback games <slug> --restart`, verify rollback health, revert `main` so git and local production stay reconciled, label issue `needs-human`, and do not mark shipped.

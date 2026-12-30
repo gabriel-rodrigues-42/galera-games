@@ -43,7 +43,8 @@ Follow the strict serial pipeline in `docs/factory/state.json` and open GitHub I
 ## Step 3: Execute Stage Using `run_workflow` + Dual-Provider Tools
 
 Keep the heartbeat fresh (`node tooling/factory/cli.mjs lock heartbeat --owner "$OWNER_TOKEN"`) between long stages:
-- **Phase 4 Cloudflare Gate:** If `CLOUDFLARE_API_TOKEN` is missing when deploying `apps/api` or `apps/portal`, call T3 `request_secret` once to obtain it cleanly rather than failing blindly.
+- **Local-First Tailscale Arcade Hub (Zero Cloudflare Dependency):** Do NOT deploy to Cloudflare or request `CLOUDFLARE_API_TOKEN`. Active publishing targets the local `galera-games.service` hub on `vm-dev` (`:4200` + `tailscale serve`).
+  - During `qa` / `blind_audit` / `waiting_for_robin`, publish candidate builds to the isolated preview shelf (`node tooling/factory/publish-local.mjs preview <slug> --source <worktree>/games/<slug>/dist`) so the user can playtest them immediately on the `Em QA / Beta` tab without touching the approved `Library`.
 - **Stage `spec`:** Follow `game-spec` to produce `games/<slug>/DESIGN.md` with Poki/itch.io benchmark dossier.
 - **Stage `assets`:** Follow `game-asset-lab` using `image-generator` (Nano Banana) + contact-sheet review.
 - **Stage `build` / `polish`:** Scaffold via `pnpm new:game <slug> --engine=<phaser|three>` (on first cycle) and build/polish in an isolated git worktree (`git worktree add`). Use `run_workflow` (`tooling/factory/workflow.py`) to parallelize headless simulation, engine renderer, audio/UI, and unit tests.
@@ -61,11 +62,12 @@ Keep the heartbeat fresh (`node tooling/factory/cli.mjs lock heartbeat --owner "
      This fails closed unless `origin/main === baseSha` and the latest Robin message matches exact `ROBIN_VERDICT: APPROVED`, `ROBIN_ITEM_ID`, `ROBIN_REQUEST_ID`, `ROBIN_CANDIDATE_SHA`, and `ROBIN_BASE_SHA`.
   2. Fast-forward merge to `main`, then immediately re-verify deployed HEAD before publishing:
      `node tooling/factory/cli.mjs promote-check <item-id> --stage pre-deploy --candidate-sha <sha> --base-sha <base> --robin-thread-read .git/galera-factory/robin-read.json`
-  3. *(Platform boundary note: because builder and CLI share the `dev` OS user, production publish credentials such as `CLOUDFLARE_API_TOKEN` and GitHub Release write permissions must remain protected independently — e.g. via GitHub Environment approval or Robin-gated deployment — for cryptographic enforcement.)*
-  4. Record `previousDeploymentId` before deploying via Cloudflare `wrangler` (never invoke direct `wrangler deploy` outside this verified release path).
-  5. Push `main`, deploy via `wrangler`, register the game in `apps/portal`, and run live post-deploy smoke checks.
-  6. **Rollback & Reconciliation on Live Failure:** Roll back Cloudflare to `previousDeploymentId`, verify the rollback URL is healthy, revert/reconcile `main` so git matches live production, quarantine the issue as `needs-human`, and do **NOT** mark `shipped` or close the Issue.
-  7. Only after portal registration AND live smoke pass, mark `shipped` and close the GitHub Issue.
+  3. Build on `main` and publish atomically into the local Tailscale Arcade Hub `Library` shelf:
+     `node tooling/factory/publish-local.mjs game <slug> --restart`
+     (or `all --restart` for portal/server updates). Do NOT invoke `wrangler deploy`.
+  4. Push `main` and run live HTTP + Playwright smoke checks against `http://127.0.0.1:4200/games/<slug>/` and `/api/catalog`.
+  5. **Rollback & Reconciliation on Live Failure:** Run `node tooling/factory/publish-local.mjs rollback games <slug> --restart`, verify the rollback URL is healthy, revert/reconcile `main` so git matches live local production, quarantine the issue as `needs-human`, and do **NOT** mark `shipped` or close the Issue.
+  6. Only after the game appears cleanly on the `Library` shelf AND live smoke passes, mark `shipped` and close the GitHub Issue.
 
 ## Step 4: Circuit Breakers & Digest (Always Runs Before Exit)
 

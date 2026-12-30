@@ -22,6 +22,8 @@
     "check:contracts": "node tooling/factory/check-contracts.mjs",
     "factory:test": "node --test tooling/factory/factory.test.mjs",
     "factory:status": "node tooling/factory/cli.mjs status",
+    "hub:publish": "node tooling/factory/publish-local.mjs all --restart",
+    "hub:smoke": "pnpm --filter @galera/portal run smoke",
     "new:game": "node tooling/scaffold-game/index.mjs",
     "packages:build": "pnpm --filter './packages/*' --if-present run build",
     "packages:test": "pnpm --filter './packages/*' --if-present run test",
