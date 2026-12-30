@@ -75,6 +75,7 @@ interface FloatingBanner {
   maxLife: number;
   minY: number;
   maxY: number;
+  active: boolean;
 }
 
 const TOUCH_DRAG_LIFT_PX = 72;
@@ -102,7 +103,7 @@ export class CalcadaoScene extends Phaser.Scene {
   private drag: DragState | null = null;
   private particles: SparkParticle[] = [];
   private waves: WaveSweep[] = [];
-  private banners: FloatingBanner[] = [];
+  private bannerSlots!: Record<BannerSlot, FloatingBanner>;
 
   private hitstopTimer = 0;
   private boardFlashTimer = 0;
@@ -208,8 +209,35 @@ export class CalcadaoScene extends Phaser.Scene {
       );
     }
 
-    // Layer 6: Wave sweeps & stone sparkle particles
+    // Layer 6: Wave sweeps & stone sparkle particles + pre-allocated 3 semantic callout banners (zero runtime GC!)
     this.fxGfx = this.add.graphics().setDepth(18);
+    const makeSlotBanner = (slot: BannerSlot): FloatingBanner => ({
+      slot,
+      text: this.add
+        .text(0, 0, '', {
+          fontFamily: 'system-ui, -apple-system, sans-serif',
+          fontSize: '20px',
+          fontStyle: '900',
+          color: '#ffe066',
+          stroke: '#06111a',
+          strokeThickness: 6,
+          align: 'center',
+        })
+        .setOrigin(0.5, 0.5)
+        .setDepth(24)
+        .setVisible(false),
+      vy: 0,
+      life: 0,
+      maxLife: 0.85,
+      minY: 0,
+      maxY: 0,
+      active: false,
+    });
+    this.bannerSlots = {
+      primary: makeSlotBanner('primary'),
+      secondary: makeSlotBanner('secondary'),
+      tray: makeSlotBanner('tray'),
+    };
 
     this.metrics = this.computeLayout(this.scale.width, this.scale.height);
     this.applyLayout();
@@ -236,10 +264,12 @@ export class CalcadaoScene extends Phaser.Scene {
     this.input?.off('pointerupoutside', this.handlePointerUp, this);
     this.scale?.off('resize', this.handleResize, this);
     this.tweens?.killAll();
-    for (const b of this.banners) {
-      b.text.destroy();
+    if (this.bannerSlots) {
+      for (const b of Object.values(this.bannerSlots)) {
+        b.active = false;
+        b.text?.destroy();
+      }
     }
-    this.banners = [];
     this.particles = [];
     this.waves = [];
     this.drag = null;
@@ -982,12 +1012,8 @@ export class CalcadaoScene extends Phaser.Scene {
     color: string,
     fontSize: number,
   ): void {
-    for (let i = this.banners.length - 1; i >= 0; i--) {
-      if (this.banners[i].slot === slot) {
-        this.banners[i].text.destroy();
-        this.banners.splice(i, 1);
-      }
-    }
+    const b = this.bannerSlots?.[slot];
+    if (!b) return;
 
     const m = this.metrics;
     const minY = slot === 'tray' ? m.trayBox.y + 18 : m.boardY + 26;
@@ -996,23 +1022,20 @@ export class CalcadaoScene extends Phaser.Scene {
     const clampedX = Math.max(88, Math.min(m.width - 88, x));
     const scaledSize = m.boardSizePx < 340 ? Math.max(14, fontSize - 3) : fontSize;
 
-    const text = this.add
-      .text(clampedX, clampedY, label, {
-        fontFamily: 'system-ui, -apple-system, sans-serif',
-        fontSize: `${scaledSize}px`,
-        fontStyle: '900',
-        color,
-        stroke: '#06111a',
-        strokeThickness: 6,
-        align: 'center',
-      })
-      .setOrigin(0.5, 0.5)
-      .setDepth(24);
+    this.tweens.killTweensOf(b.text);
+    b.text
+      .setPosition(clampedX, clampedY)
+      .setFontSize(scaledSize)
+      .setColor(color)
+      .setText(label)
+      .setAlpha(1)
+      .setScale(1)
+      .setVisible(true);
 
     if (!this.reducedMotion) {
-      text.setScale(1.18);
+      b.text.setScale(1.18);
       this.tweens.add({
-        targets: text,
+        targets: b.text,
         scaleX: 1,
         scaleY: 1,
         duration: 140,
@@ -1020,15 +1043,12 @@ export class CalcadaoScene extends Phaser.Scene {
       });
     }
 
-    this.banners.push({
-      slot,
-      text,
-      vy: slot === 'tray' ? -8 : -20,
-      life: 0.85,
-      maxLife: 0.85,
-      minY,
-      maxY,
-    });
+    b.vy = slot === 'tray' ? -8 : -20;
+    b.life = 0.85;
+    b.maxLife = 0.85;
+    b.minY = minY;
+    b.maxY = maxY;
+    b.active = true;
   }
 
   private initDemoBoard(): void {
@@ -1224,12 +1244,12 @@ export class CalcadaoScene extends Phaser.Scene {
       this.fxGfx.fillRoundedRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size, 2);
     }
 
-    for (let i = this.banners.length - 1; i >= 0; i--) {
-      const b = this.banners[i];
+    for (const b of Object.values(this.bannerSlots)) {
+      if (!b.active) continue;
       b.life -= dt;
       if (b.life <= 0) {
-        b.text.destroy();
-        this.banners.splice(i, 1);
+        b.active = false;
+        b.text.setVisible(false);
         continue;
       }
       b.text.y = Math.max(b.minY, Math.min(b.maxY, b.text.y + b.vy * dt));
