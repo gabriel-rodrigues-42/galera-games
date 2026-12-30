@@ -574,9 +574,18 @@ export class FeiraSim {
 
           if (distSq >= minDist * minDist) continue;
 
-          const dist = Math.sqrt(distSq) || 0.001;
-          const nx = dx / dist;
-          const ny = dy / dist;
+          let nx: number;
+          let ny: number;
+          let dist: number;
+          if (distSq < 1e-8) {
+            nx = a.id % 2 === 0 ? 1 : -1;
+            ny = 0;
+            dist = 0;
+          } else {
+            dist = Math.sqrt(distSq);
+            nx = dx / dist;
+            ny = dy / dist;
+          }
           const overlap = minDist - dist;
 
           const totalInvMass = 1 / a.mass + 1 / b.mass;

@@ -173,6 +173,7 @@ export const FRUIT_SPECS: readonly FruitSpec[] = [
 export const MAX_FRUIT_TIER = FRUIT_SPECS.length - 1;
 
 export function getFruitSpec(tier: number): FruitSpec {
+  if (!Number.isFinite(tier)) return FRUIT_SPECS[0];
   const clamped = Math.max(0, Math.min(MAX_FRUIT_TIER, Math.floor(tier)));
   return FRUIT_SPECS[clamped];
 }

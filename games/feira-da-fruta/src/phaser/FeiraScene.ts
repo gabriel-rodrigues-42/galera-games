@@ -81,6 +81,7 @@ export class FeiraScene extends Phaser.Scene {
   private prefersReducedMotion = false;
   private reducedMotionQuery: MediaQueryList | null = null;
   private reducedMotionListener: ((e: MediaQueryListEvent) => void) | null = null;
+  private cleanedUp = false;
   private floatStaggerIndex = 0;
 
   constructor() {
@@ -102,6 +103,7 @@ export class FeiraScene extends Phaser.Scene {
     this.lastDangerDrawTick = -1;
     this.lastDangerBadgeText = '';
     this.activeFruitIds.clear();
+    this.cleanedUp = false;
     this.floatStaggerIndex = 0;
   }
 
@@ -191,8 +193,8 @@ export class FeiraScene extends Phaser.Scene {
       this.crateFloorWall,
       this.crateTrimGfx,
       this.limitLabel,
-      this.dangerBadge,
       this.fxLayer,
+      this.dangerBadge,
     ]);
 
     // Pre-allocated VFX pools inside fxLayer (fixed font size -> zero synchronous canvas resize stalls)
@@ -241,22 +243,28 @@ export class FeiraScene extends Phaser.Scene {
     this.input.on('pointermove', this.handlePointerMove, this);
     this.input.on('pointerup', this.handlePointerUp, this);
 
-    this.events.once('shutdown', () => {
+    this.cleanedUp = false;
+    const cleanup = () => {
+      if (this.cleanedUp) return;
+      this.cleanedUp = true;
       if (this.reducedMotionQuery && this.reducedMotionListener) {
         this.reducedMotionQuery.removeEventListener?.('change', this.reducedMotionListener);
         this.reducedMotionQuery = null;
         this.reducedMotionListener = null;
       }
-      this.scale.off('resize', this.handleResize, this);
-      this.input.off('pointerdown', this.handlePointerDown, this);
-      this.input.off('pointermove', this.handlePointerMove, this);
-      this.input.off('pointerup', this.handlePointerUp, this);
+      this.scale?.off('resize', this.handleResize, this);
+      this.input?.off('pointerdown', this.handlePointerDown, this);
+      this.input?.off('pointermove', this.handlePointerMove, this);
+      this.input?.off('pointerup', this.handlePointerUp, this);
       for (const vis of this.fruitVisuals.values()) {
         vis.shadow.destroy();
         vis.sprite.destroy();
       }
       this.fruitVisuals.clear();
-    });
+    };
+
+    this.events.once('shutdown', cleanup);
+    this.events.once('destroy', cleanup);
   }
 
   /** Receives all simulation events from App so zero merge/drop/shake VFX are ever missed */
@@ -711,7 +719,7 @@ export class FeiraScene extends Phaser.Scene {
     slot.text
       .setText(message)
       .setColor(color)
-      .setPosition(Math.max(90, Math.min(CRATE_WIDTH - 90, x)), Math.max(46, y - staggerY))
+      .setPosition(Math.max(90, Math.min(CRATE_WIDTH - 90, x)), Math.max(DANGER_Y + 24, y - staggerY))
       .setScale(scaleMul)
       .setAlpha(1)
       .setVisible(true);

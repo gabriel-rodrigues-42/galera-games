@@ -172,6 +172,14 @@ export function App() {
     }
   }, [getSim, syncHud]);
 
+  const pauseOnHidden = useCallback(() => {
+    const sim = getSim();
+    if (sim.state.phase === 'playing') {
+      sim.setPaused(true);
+      syncHud();
+    }
+  }, [getSim, syncHud]);
+
   const handleShare = useCallback(async () => {
     const sim = getSim();
     const outcome = await shareFeiraScore({
@@ -395,7 +403,7 @@ export function App() {
   const topRunSpec = getFruitSpec(hud.highestTierThisRun);
 
   return (
-    <GameShell manifest={MANIFEST}>
+    <GameShell manifest={MANIFEST} onVisibilityHidden={pauseOnHidden}>
       <div className="feira-stage" style={{ backgroundImage: "url('./assets/bg-feira.png')" }}>
         <div ref={hostRef} className="feira-canvas-host" />
 

@@ -11,7 +11,7 @@ import {
   computeFeverMultiplier,
   createFeiraStore,
 } from './feiraSim';
-import { FRUIT_SPECS, MAX_FRUIT_TIER } from './fruits';
+import { FRUIT_SPECS, MAX_FRUIT_TIER, getFruitSpec } from './fruits';
 import { shareFeiraScore } from '../share/feiraShare';
 
 describe('Feira da Fruta! headless simulation', () => {
@@ -306,5 +306,57 @@ describe('Feira da Fruta! headless simulation', () => {
     sim.step(Number.NaN, { dx: Number.NaN });
     expect(sim.state.elapsedSec).toBe(prevElapsed);
     expect(Number.isFinite(sim.state.aimX)).toBe(true);
+  });
+
+  it('guards getFruitSpec(NaN) and separates exact-overlap non-matching fruits cleanly', () => {
+    expect(getFruitSpec(Number.NaN)).toEqual(FRUIT_SPECS[0]);
+    expect(getFruitSpec(Number.POSITIVE_INFINITY)).toEqual(FRUIT_SPECS[0]);
+    expect(getFruitSpec(Number.NEGATIVE_INFINITY)).toEqual(FRUIT_SPECS[0]);
+
+    const sim = new FeiraSim({ store: createFeiraStore(createMemoryStorage()) });
+    sim.start('normal', { seedOverride: 888 });
+    const sp0 = FRUIT_SPECS[0];
+    const sp1 = FRUIT_SPECS[1];
+    const cx = CRATE_WIDTH * 0.5;
+    const cy = CRATE_HEIGHT * 0.5;
+
+    sim.state.fruits.push(
+      {
+        id: 1,
+        tier: 0,
+        x: cx,
+        y: cy,
+        vx: 0,
+        vy: 0,
+        radius: sp0.radius,
+        mass: sp0.mass,
+        angle: 0,
+        angVel: 0,
+        age: 1,
+        squash: 0,
+        justMerged: false,
+      },
+      {
+        id: 2,
+        tier: 1,
+        x: cx,
+        y: cy,
+        vx: 0,
+        vy: 0,
+        radius: sp1.radius,
+        mass: sp1.mass,
+        angle: 0,
+        angVel: 0,
+        age: 1,
+        squash: 0,
+        justMerged: false,
+      },
+    );
+
+    sim.step(0.05);
+    const [a, b] = sim.state.fruits;
+    expect(Number.isFinite(a.x) && Number.isFinite(a.y)).toBe(true);
+    expect(Number.isFinite(b.x) && Number.isFinite(b.y)).toBe(true);
+    expect(Math.hypot(b.x - a.x, b.y - a.y)).toBeGreaterThanOrEqual(sp0.radius + sp1.radius - 1);
   });
 });
