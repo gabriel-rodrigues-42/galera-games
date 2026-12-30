@@ -1,15 +1,17 @@
 {
   "cycle": 2,
-  "score": 95,
+  "candidateSha": "2fc62010d8f60e630dccd8977339516096026ccb",
+  "baseSha": "44db805d28164eb61aad51d838427db2941cb2e6",
+  "score": 96,
   "passed": true,
   "robinStatus": "waiting_for_robin",
   "breakdown": {
     "visualCraft": 24,
     "feelAndJuice": 23,
     "mobileHud": 19,
-    "audioSocial": 14,
+    "audioSocial": 15,
     "technicalParity": 15
   },
   "instantFails": 0,
-  "summary": "Blind Critic Cycle 2 PASSED at 95/100 (0 Instant-FAILs, locked 60.0 FPS across all 3 viewports, all 5 Suika pillars + 2 Galera upgrades verified); Track A/B/C audit findings resolved in final candidate."
+  "summary": "Commercial Poki-grade Brazilian Suika release candidate: 11 cohesive, cleanly alpha-matted bespoke fruits, lively Frame 0 feira scene, organic rolling/cascade physics up to 24.3k/22.9k across 45s desktop & mobile strips, spotless zero-overflow mobile HUD with all 5 benchmark pillars and both Galera upgrades verified at ~60 FPS with 0 errors."
 }
