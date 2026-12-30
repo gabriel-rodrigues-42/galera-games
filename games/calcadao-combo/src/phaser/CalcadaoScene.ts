@@ -840,7 +840,7 @@ export class CalcadaoScene extends Phaser.Scene {
   }
 
   emitVisualEvents(events: SimEvent[]): void {
-    if (this.cleanedUp) return;
+    if (this.cleanedUp || !this.metrics) return;
     const m = this.metrics;
 
     for (const ev of events) {
@@ -856,7 +856,7 @@ export class CalcadaoScene extends Phaser.Scene {
           const shakeIntensity = ev.isOndaPerfeita || ev.isBoardClear ? 0.0068 : 0.0036;
           this.cameras.main.shake(150, shakeIntensity);
         }
-        if (ev.isOndaPerfeita || ev.isBoardClear || ev.totalLines >= 2) {
+        if (!this.reducedMotion && (ev.isOndaPerfeita || ev.isBoardClear || ev.totalLines >= 2)) {
           this.boardFlashTimer = 0.36;
           this.boardFlashColor = ev.isOndaPerfeita ? 0x38f2ff : 0xffe066;
         }
@@ -953,7 +953,8 @@ export class CalcadaoScene extends Phaser.Scene {
   }
 
   private spawnSparkBurst(x: number, y: number, color: number, count: number, speed: number): void {
-    const cap = this.reducedMotion ? Math.min(count, 2) : count;
+    if (this.reducedMotion) return;
+    const cap = count;
     for (let i = 0; i < cap; i++) {
       if (this.particles.length >= 160) break;
       const ang = (Math.PI * 2 * i) / cap + (Math.random() - 0.5) * 0.55;
@@ -1132,7 +1133,7 @@ export class CalcadaoScene extends Phaser.Scene {
       return;
     }
 
-    if (this.sim.state.phase === 'title') {
+    if (this.sim.state.phase === 'title' && !this.reducedMotion) {
       this.tickTitleDemo(dt);
     }
 

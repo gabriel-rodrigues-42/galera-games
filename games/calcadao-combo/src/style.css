@@ -164,16 +164,23 @@ body,
   box-shadow: 0 0 8px rgba(244, 180, 26, 0.8);
 }
 
+.calcadao-onda-subrow {
+  display: flex;
+  justify-content: center;
+  margin-top: 4px;
+}
+
 .calcadao-onda-chip {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: 4px;
   font-size: 11px;
   font-weight: 800;
   color: #06212c;
   background: var(--cc-wave);
   border-radius: 999px;
-  padding: 2px 7px;
+  padding: 2px 10px;
+  box-shadow: 0 3px 10px rgba(4, 12, 18, 0.45);
 }
 
 .calcadao-actions {
@@ -475,7 +482,7 @@ body,
 /* Elevated Desktop HUD (1440x900) */
 @media (min-width: 900px) and (min-height: 600px) {
   .calcadao-hud {
-    padding-top: 14px;
+    padding-top: max(14px, env(safe-area-inset-top));
   }
   .calcadao-pill {
     padding: 8px 16px;
@@ -593,7 +600,13 @@ body,
 /* Compact Mobile Landscape (844x390) — Side-by-side Hero Title & Zero vertical overflow! */
 @media (max-height: 440px) {
   .calcadao-hud {
-    padding-top: 5px;
+    padding-top: max(5px, env(safe-area-inset-top));
+  }
+  .calcadao-hero-badge {
+    top: 8px;
+    left: 8px;
+    font-size: 9.5px;
+    padding: 3px 8px;
   }
   .calcadao-pill {
     padding: 4px 9px;

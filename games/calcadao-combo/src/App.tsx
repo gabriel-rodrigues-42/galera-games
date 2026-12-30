@@ -181,11 +181,12 @@ export function App() {
 
   const pauseOnHidden = useCallback(() => {
     const sim = getSim();
+    getAudio().pauseMusic();
     if (sim.state.phase === 'playing') {
       sim.pause();
       syncHud();
     }
-  }, [getSim, syncHud]);
+  }, [getAudio, getSim, syncHud]);
 
   const handleShare = useCallback(async () => {
     const sim = getSim();
@@ -310,7 +311,11 @@ export function App() {
             sim.selectSlot(2);
             sceneRef.current?.syncVisualsFromState(false);
             syncHud();
-          } else if (code === 'Tab') {
+          } else if (code === 'KeyQ') {
+            sim.cycleSelectedSlot(-1);
+            sceneRef.current?.syncVisualsFromState(false);
+            syncHud();
+          } else if (code === 'KeyE') {
             sim.cycleSelectedSlot(1);
             sceneRef.current?.syncVisualsFromState(false);
             syncHud();
@@ -392,7 +397,8 @@ export function App() {
     let lastNow = performance.now();
 
     const tick = (now: number) => {
-      const dt = Math.min(0.05, Math.max(0.001, (now - lastNow) / 1000));
+      const rawDt = (now - lastNow) / 1000;
+      const dt = Number.isFinite(rawDt) ? Math.min(0.05, Math.max(0.001, rawDt)) : 0.016;
       lastNow = now;
       if (sim.state.phase === 'playing') {
         elapsedRef.current += dt;
@@ -495,11 +501,6 @@ export function App() {
                     </span>
                   )}
                 </div>
-                {hud.pendingOndaReward && (
-                  <span className="calcadao-onda-chip">
-                    <Sparkles size={12} /> Onda
-                  </span>
-                )}
               </div>
 
               <div className="calcadao-actions">
@@ -533,6 +534,13 @@ export function App() {
                 </button>
               </div>
             </div>
+            {hud.pendingOndaReward && (
+              <div className="calcadao-onda-subrow">
+                <span className="calcadao-onda-chip">
+                  <Sparkles size={12} /> Pedra Onda na próxima bandeja
+                </span>
+              </div>
+            )}
           </div>
         )}
 

@@ -162,7 +162,7 @@ export async function shareCalcadaoScore(
   const canvas =
     overrides && 'canvas' in overrides ? (overrides.canvas ?? null) : renderCalcadaoShareCard(data);
   const baseUrl =
-    typeof window !== 'undefined' && window.location?.origin?.startsWith('http')
+    typeof window !== 'undefined' && /^https?:\/\//.test(window.location?.origin ?? '')
       ? window.location.origin + window.location.pathname
       : 'https://galera.games/games/calcadao-combo/';
   const url = buildChallengeUrl(baseUrl, {

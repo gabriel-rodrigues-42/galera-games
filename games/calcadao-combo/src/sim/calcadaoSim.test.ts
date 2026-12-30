@@ -191,13 +191,13 @@ describe('CalcadaoSim pure headless engine', () => {
     );
   });
 
-  it('sanitizes corrupt saves and rejects impossible calendar dates', () => {
+  it('sanitizes corrupt saves and rejects impossible calendar dates without leaking dailyBest', () => {
     const raw = JSON.stringify({
       _v: 1,
       data: {
         bestScore: -50,
         dailyDate: '2026-02-31',
-        dailyBest: Number.POSITIVE_INFINITY,
+        dailyBest: 5000,
         bestStreak: 'NaN',
         totalOndaPerfeita: 12,
       },

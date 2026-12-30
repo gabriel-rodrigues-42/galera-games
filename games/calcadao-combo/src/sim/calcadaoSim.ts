@@ -89,11 +89,11 @@ export const calcadaoSaveStore: VersionedStore<CalcadaoSaveV1> = createVersioned
   }),
   sanitize(raw) {
     const today = getUtcDateKey();
-    const validDate = isIsoDateKey(raw.dailyDate) ? raw.dailyDate : today;
+    const rawValidDate = isIsoDateKey(raw.dailyDate) ? raw.dailyDate : null;
     return {
       bestScore: clampInt(raw.bestScore, 0, 999_999_999, 0),
-      dailyDate: validDate,
-      dailyBest: validDate === today ? clampInt(raw.dailyBest, 0, 999_999_999, 0) : 0,
+      dailyDate: rawValidDate ?? today,
+      dailyBest: rawValidDate === today ? clampInt(raw.dailyBest, 0, 999_999_999, 0) : 0,
       bestStreak: clampInt(raw.bestStreak, 0, 999, 0),
       totalOndaPerfeita: clampInt(raw.totalOndaPerfeita, 0, 999_999, 0),
     };
@@ -147,7 +147,10 @@ export class CalcadaoSim {
   constructor(options?: { persistSaves?: boolean; initialSeed?: number }) {
     this.persistSaves = options?.persistSaves ?? true;
     const saved = this.loadPersisted();
-    const initSeed = options?.initialSeed ?? getDailySeed('calcadao-combo').seed;
+    const initSeed =
+      typeof options?.initialSeed === 'number' && Number.isFinite(options.initialSeed)
+        ? options.initialSeed >>> 0
+        : getDailySeed('calcadao-combo').seed;
     this.rng = createMulberry32(initSeed);
     this.state = {
       phase: 'title',
@@ -236,7 +239,7 @@ export class CalcadaoSim {
       cursorCol: 3,
       score: 0,
       bestScore: Math.max(saved.bestScore, this.state.bestScore),
-      dailyBest: Math.max(saved.dailyBest, this.state.dailyBest),
+      dailyBest: Math.max(saved.dailyBest, this.state.dailyDate === today ? this.state.dailyBest : 0),
       streak: 0,
       maxStreak: 0,
       streakMovesLeft: 0,
@@ -282,8 +285,8 @@ export class CalcadaoSim {
   }
 
   selectSlot(slot: number): number {
-    if (slot < 0 || slot >= TRAY_SIZE) return this.state.selectedSlot;
-    if (this.state.tray[slot] !== null) {
+    if (!Number.isInteger(slot) || slot < 0 || slot >= TRAY_SIZE) return this.state.selectedSlot;
+    if (this.state.tray[slot] != null) {
       this.state.selectedSlot = slot;
     }
     return this.state.selectedSlot;
@@ -292,7 +295,7 @@ export class CalcadaoSim {
   cycleSelectedSlot(dir: 1 | -1 = 1): number {
     for (let step = 1; step <= TRAY_SIZE; step++) {
       const idx = (this.state.selectedSlot + dir * step + TRAY_SIZE) % TRAY_SIZE;
-      if (this.state.tray[idx] !== null) {
+      if (this.state.tray[idx] != null) {
         this.state.selectedSlot = idx;
         return idx;
       }
@@ -748,6 +751,7 @@ export class CalcadaoSim {
       events.push({ type: 'gameover', score: this.state.score, bestScore: this.state.bestScore });
     } else {
       this.snapCursorToValidCell(this.state.selectedSlot);
+      this.persist();
     }
     return events;
   }

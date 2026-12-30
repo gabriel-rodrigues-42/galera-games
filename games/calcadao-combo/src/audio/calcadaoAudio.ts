@@ -46,6 +46,11 @@ export class CalcadaoAudio {
     }
   }
 
+  pauseMusic(): void {
+    this.engine.stopGroove();
+    this.grooveActive = false;
+  }
+
   setMuted(muted: boolean): void {
     this.engine.setMuted(muted);
     if (muted) {
