@@ -168,14 +168,10 @@ export interface BeaconLabelScaleResult {
  * station pills remain crisp and readable on compact mobile landscape (844x390)
  * and portrait (390x660) screens while keeping 1440x900 desktop framing unchanged.
  */
-export function computeBeaconLabelScale({
-  worldWidth,
-  worldHeight,
-  cameraZoom,
-  viewportWidth,
-  viewportHeight,
-  scaleMul = 1,
-}: BeaconLabelScaleInput): BeaconLabelScaleResult {
+export function computeBeaconLabelScale(
+  { worldWidth, worldHeight, cameraZoom, viewportWidth, viewportHeight, scaleMul = 1 }: BeaconLabelScaleInput,
+  out?: BeaconLabelScaleResult,
+): BeaconLabelScaleResult {
   const safeW = Math.max(1, Number.isFinite(viewportWidth) ? viewportWidth : 844);
   const safeH = Math.max(1, Number.isFinite(viewportHeight) ? viewportHeight : 390);
   const safeZoom = Math.max(1, Number.isFinite(cameraZoom) ? cameraZoom : 26);
@@ -198,12 +194,12 @@ export function computeBeaconLabelScale({
 
   const renderedPxW = targetPxW * safeMul;
   const renderedPxH = targetPxH * safeMul;
-  return {
-    scaleX: renderedPxW / safeZoom,
-    scaleY: renderedPxH / safeZoom,
-    renderedPxW,
-    renderedPxH,
-  };
+  const target = out ?? { scaleX: 0, scaleY: 0, renderedPxW: 0, renderedPxH: 0 };
+  target.scaleX = renderedPxW / safeZoom;
+  target.scaleY = renderedPxH / safeZoom;
+  target.renderedPxW = renderedPxW;
+  target.renderedPxH = renderedPxH;
+  return target;
 }
 
 export function createBeaconLabelTexture(label: string, color: string): LabelSpec {

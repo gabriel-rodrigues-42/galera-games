@@ -11,6 +11,8 @@ import {
   createBeaconLabelTexture,
   getSharedGeometries,
   getSoftShadowTexture,
+  type BeaconLabelScaleInput,
+  type BeaconLabelScaleResult,
 } from './shared';
 
 const MAX_COINS = 16;
@@ -24,6 +26,20 @@ const _amber = new T.Color('#ffae00');
 const _crimson = new T.Color('#ff1c35');
 const _hpGood = new T.Color('#ff7357');
 const _hpLow = new T.Color('#ff2e4c');
+const _beaconScaleIn: BeaconLabelScaleInput = {
+  worldWidth: 1.5,
+  worldHeight: 0.56,
+  cameraZoom: 26,
+  viewportWidth: 844,
+  viewportHeight: 390,
+  scaleMul: 1,
+};
+const _beaconScaleOut: BeaconLabelScaleResult = {
+  scaleX: 1.5,
+  scaleY: 0.56,
+  renderedPxW: 30,
+  renderedPxH: 30,
+};
 
 const HUB_COLORS = ['#ffd44e', '#ff997e', '#65deff', '#87f7c4', '#fff4cf'] as const;
 
@@ -569,14 +585,13 @@ const BeaconItem = memo(function BeaconItem({ spec, game: g }: { spec: BeaconSpe
     const targetScaleMul = locked ? 0.8 : near ? 0.86 : 1;
 
     const orthoZoom = 'zoom' in camera && typeof camera.zoom === 'number' ? camera.zoom : 26;
-    const targetScale = computeBeaconLabelScale({
-      worldWidth: labelSpec.worldWidth,
-      worldHeight: labelSpec.worldHeight,
-      cameraZoom: orthoZoom,
-      viewportWidth: size.width,
-      viewportHeight: size.height,
-      scaleMul: targetScaleMul,
-    });
+    _beaconScaleIn.worldWidth = labelSpec.worldWidth;
+    _beaconScaleIn.worldHeight = labelSpec.worldHeight;
+    _beaconScaleIn.cameraZoom = orthoZoom;
+    _beaconScaleIn.viewportWidth = size.width;
+    _beaconScaleIn.viewportHeight = size.height;
+    _beaconScaleIn.scaleMul = targetScaleMul;
+    const targetScale = computeBeaconLabelScale(_beaconScaleIn, _beaconScaleOut);
 
     const lerpK = Math.min(1, dt * 11);
     spriteMatRef.current.opacity += (targetOpacity - spriteMatRef.current.opacity) * lerpK;

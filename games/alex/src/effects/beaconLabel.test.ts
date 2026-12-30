@@ -64,5 +64,19 @@ describe('computeBeaconLabelScale', () => {
     expect(Number.isFinite(safe.scaleY)).toBe(true);
     expect(safe.scaleX).toBeGreaterThan(0);
     expect(safe.scaleY).toBeGreaterThan(0);
+
+    const scratch = { scaleX: 0, scaleY: 0, renderedPxW: 0, renderedPxH: 0 };
+    const reused = computeBeaconLabelScale(
+      {
+        worldWidth: 2.4,
+        worldHeight: 0.56,
+        cameraZoom: 26,
+        viewportWidth: 844,
+        viewportHeight: 390,
+      },
+      scratch,
+    );
+    expect(reused).toBe(scratch);
+    expect(scratch.renderedPxH).toBeCloseTo(30, 4);
   });
 });
