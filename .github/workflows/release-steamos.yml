@@ -55,7 +55,7 @@ jobs:
           fi
           echo "Verified release tag $RELEASE_TAG -> $HEAD_SHA"
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
 
       - uses: actions/setup-node@v4
         with:
