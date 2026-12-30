@@ -3,7 +3,14 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { buildCatalog } from './catalog.js';
-import { ArcadeDb, SOLARPUNK_VALID_MAPS, getUtcDayKey, isValidIsoDate } from './db.js';
+import {
+  ArcadeDb,
+  SOLARPUNK_VALID_MAPS,
+  SolarpunkRunsFullError,
+  getSaoPauloDayKey,
+  getUtcDayKey,
+  isValidIsoDate,
+} from './db.js';
 
 export interface ArcadeServerOptions {
   host?: string;
@@ -297,17 +304,28 @@ export function createArcadeServer(options: ArcadeServerOptions = {}) {
         }
         if (method === 'POST') {
           const body = await readJsonBody(req);
-          if (!Array.isArray(body.runs)) {
-            throw new HttpError(400, 'runs array required');
+          if (!Array.isArray(body.runs) || body.runs.length === 0) {
+            throw new HttpError(400, 'Non-empty runs array required');
           }
-          const stored = db.saveSolarpunkRuns(key, body.runs);
+          let stored: number;
+          try {
+            stored = db.saveSolarpunkRuns(key, body.runs);
+          } catch (err) {
+            if (err instanceof SolarpunkRunsFullError) {
+              throw new HttpError(507, err.message);
+            }
+            throw err;
+          }
+          if (stored === 0) {
+            throw new HttpError(400, 'No valid runs');
+          }
           return sendJson(res, 200, { ok: true, stored });
         }
       }
 
       if (pathname === '/api/daily') {
         if (isRead) {
-          const day = parseOptionalDayParam(urlObj) ?? getUtcDayKey();
+          const day = parseOptionalDayParam(urlObj) ?? getSaoPauloDayKey();
           const limitRaw = urlObj.searchParams.get('limit');
           const limitNum = limitRaw !== null ? Number(limitRaw) : 10;
           const limit = Number.isFinite(limitNum) ? Math.max(1, Math.min(20, Math.floor(limitNum))) : 10;
@@ -412,12 +430,14 @@ export function createArcadeServer(options: ArcadeServerOptions = {}) {
       // --- QA Artifacts (contact sheets, motion strips, JSON/logs only; no HTML/SVG/JS) ---
       if (pathname.startsWith('/qa-artifacts/') && isRead) {
         const rel = pathname.slice('/qa-artifacts/'.length);
-        const ext = path.extname(rel).toLowerCase();
-        if (!SAFE_QA_ARTIFACT_EXTS.has(ext)) {
-          return sendJson(res, 404, { error: 'Artifact not found' }, headOnly);
-        }
         const full = safeJoin(path.join(repoRoot, 'docs/factory-logs'), rel);
-        if (full && sendFile(res, full, 'no-cache', headOnly)) return;
+        if (
+          full &&
+          SAFE_QA_ARTIFACT_EXTS.has(path.extname(full).toLowerCase()) &&
+          sendFile(res, full, 'no-cache', headOnly)
+        ) {
+          return;
+        }
         return sendJson(res, 404, { error: 'Artifact not found' }, headOnly);
       }
 

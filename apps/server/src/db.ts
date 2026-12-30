@@ -81,18 +81,21 @@ export const SOLARPUNK_VALID_MAPS = new Set([
   'araucaria',
 ]);
 
-const SOLARPUNK_VALID_RARITIES = new Set(['common', 'uncommon', 'rare', 'epic', 'legendary']);
+const SOLARPUNK_VALID_RARITIES = new Set(['common', 'rare', 'epic', 'solar']);
 const SOLARPUNK_VALID_COSMETICS = new Set([
   'default',
-  'cerrado',
-  'amazonia',
-  'solar_gold',
-  'mar_azul',
-  'caatinga',
-  'pantanal',
-  'atlantica',
-  'araucaria',
+  'ipe_cape',
+  'cerrado_visor',
+  'solar_aura',
+  'mandato_dourado',
 ]);
+export const MAX_SOLARPUNK_RUNS_PER_PLAYER = 2000;
+
+export class SolarpunkRunsFullError extends Error {
+  constructor() {
+    super('Run history storage full');
+  }
+}
 
 const WORLD_PRESENCE_WINDOW_MS = 24 * 60 * 60 * 1000;
 
@@ -197,6 +200,26 @@ export function getUtcDayKey(date: Date = new Date()): string {
   return `${y}-${m}-${d}`;
 }
 
+export function getSaoPauloDayKey(date: Date = new Date()): string {
+  try {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'America/Sao_Paulo',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).formatToParts(date);
+    const y = parts.find((p) => p.type === 'year')?.value;
+    const m = parts.find((p) => p.type === 'month')?.value;
+    const d = parts.find((p) => p.type === 'day')?.value;
+    if (y && m && d && /^\d{4}$/.test(y) && /^\d{2}$/.test(m) && /^\d{2}$/.test(d)) {
+      return `${y}-${m}-${d}`;
+    }
+  } catch {
+    /* fallback to fixed UTC-3 */
+  }
+  return getUtcDayKey(new Date(date.getTime() - 3 * 3600_000));
+}
+
 export function getPreviousIsoDayKey(day: string): string {
   const [y, m, d] = day.split('-').map(Number);
   const dt = new Date(Date.UTC(y, m - 1, d - 1));
@@ -206,6 +229,63 @@ export function getPreviousIsoDayKey(day: string): string {
 function clampInt(val: unknown, min: number, max: number, fallback: number): number {
   if (typeof val !== 'number' || !Number.isFinite(val)) return fallback;
   return Math.max(min, Math.min(max, Math.round(val)));
+}
+
+function isFiniteIntInRange(val: unknown, min: number, max: number): val is number {
+  return typeof val === 'number' && Number.isFinite(val) && Math.round(val) >= min && Math.round(val) <= max;
+}
+
+export function maxPlausibleDailyScore(
+  timeSec: number,
+  problems: number,
+  laws: number,
+  defeated: number,
+): number {
+  return Math.max(6_000, Math.round(timeSec * 850 + problems * 1800 + laws * 2000 + defeated * 60 + 25_000));
+}
+
+function cleanNum(v: unknown, max: number): number {
+  return typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(max, Math.round(v))) : 0;
+}
+
+function cleanStr(v: unknown, max: number): string {
+  return typeof v === 'string' ? v.slice(0, max) : '';
+}
+
+export function cleanSolarpunkRun(raw: unknown) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const r = raw as Record<string, unknown>;
+  const id = cleanStr(r.id, 40);
+  const at = cleanStr(r.at, 30);
+  if (!/^[a-z0-9-]{6,40}$/.test(id) || Number.isNaN(Date.parse(at))) return null;
+  const arsenal = Array.isArray(r.arsenal)
+    ? r.arsenal.slice(0, 8).map((entry) => {
+        const a = entry && typeof entry === 'object' ? (entry as Record<string, unknown>) : {};
+        return {
+          id: cleanStr(a.id, 32),
+          pct: cleanNum(a.pct, 100),
+          level: cleanNum(a.level, 20),
+          evolved: a.evolved === true,
+        };
+      })
+    : [];
+  return {
+    id,
+    at: new Date(at).toISOString(),
+    map: cleanStr(r.map, 24).replace(/[^a-z0-9_-]/g, '') || 'goiania',
+    victory: r.victory === true,
+    overtime: r.overtime === true,
+    causePt: cleanStr(r.causePt, 80),
+    causeEn: cleanStr(r.causeEn, 80),
+    timeSec: cleanNum(r.timeSec, 24 * 3600),
+    score: cleanNum(r.score, 1e9),
+    pct: cleanNum(r.pct, 100),
+    laws: cleanNum(r.laws, 100),
+    problems: cleanNum(r.problems, 1e5),
+    defeated: cleanNum(r.defeated, 1e7),
+    gratitude: cleanNum(r.gratitude, 1e7),
+    arsenal,
+  };
 }
 
 export class ArcadeDb {
@@ -368,12 +448,13 @@ export class ArcadeDb {
       .get(gameId, day) as { maxScore: number };
 
     if (gameId === 'brasil-solarpunk-2030') {
+      const spDay = getSaoPauloDayKey();
       const spAll = this.db
         .prepare('SELECT COUNT(*) AS cnt, COALESCE(MAX(score), 0) AS maxScore FROM solarpunk_daily')
         .get() as { cnt: number; maxScore: number };
       const spDaily = this.db
         .prepare('SELECT COALESCE(MAX(score), 0) AS maxScore FROM solarpunk_daily WHERE day = ?')
-        .get(day) as { maxScore: number };
+        .get(spDay) as { maxScore: number };
       return {
         totalPlays: Number(all?.cnt ?? 0) + Number(spAll?.cnt ?? 0),
         topScore: Math.max(Number(all?.maxScore ?? 0), Number(spAll?.maxScore ?? 0)),
@@ -389,26 +470,32 @@ export class ArcadeDb {
   }
 
   saveSolarpunkRuns(playerKey: string, runs: unknown[]): number {
-    const playerHash = hashPlayerKey(playerKey);
-    const stmt = this.db.prepare(
-      'INSERT OR REPLACE INTO solarpunk_runs (player_hash, run_id, at, data) VALUES (?, ?, ?, ?)',
-    );
-    let saved = 0;
-    for (const raw of runs.slice(0, 20)) {
-      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue;
-      const r = raw as Record<string, unknown>;
-      const id =
-        typeof r.id === 'string' && r.id.trim() ? r.id.trim().slice(0, 64) : crypto.randomUUID().slice(0, 64);
-      const at =
-        typeof r.at === 'string' && r.at.trim() ? r.at.trim().slice(0, 40) : new Date().toISOString();
-      stmt.run(playerHash, id, at, JSON.stringify(r));
-      saved++;
+    const cleanKey = playerKey.trim().toLowerCase();
+    const playerHash = hashPlayerKey(cleanKey);
+    const countRow = this.db
+      .prepare('SELECT COUNT(*) AS n FROM solarpunk_runs WHERE player_hash = ?')
+      .get(playerHash) as { n?: number } | undefined;
+    if (Number(countRow?.n ?? 0) >= MAX_SOLARPUNK_RUNS_PER_PLAYER) {
+      throw new SolarpunkRunsFullError();
     }
-    return saved;
+
+    const cleaned = runs
+      .slice(0, 20)
+      .map((raw) => cleanSolarpunkRun(raw))
+      .filter((r): r is NonNullable<typeof r> => r !== null);
+    if (cleaned.length === 0) return 0;
+
+    const stmt = this.db.prepare(
+      'INSERT OR IGNORE INTO solarpunk_runs (player_hash, run_id, at, data) VALUES (?, ?, ?, ?)',
+    );
+    for (const r of cleaned) {
+      stmt.run(playerHash, r.id, r.at, JSON.stringify(r));
+    }
+    return cleaned.length;
   }
 
   getSolarpunkRuns(playerKey: string): unknown[] {
-    const playerHash = hashPlayerKey(playerKey);
+    const playerHash = hashPlayerKey(playerKey.trim().toLowerCase());
     const rows = this.db
       .prepare('SELECT data FROM solarpunk_runs WHERE player_hash = ? ORDER BY at DESC LIMIT 300')
       .all(playerHash) as Array<{ data: string }>;
@@ -540,14 +627,37 @@ export class ArcadeDb {
     const cleanKey = input.playerKey.trim().toLowerCase();
     if (!cleanKey) throw new Error('Missing player key');
 
-    const day = input.day ?? getUtcDayKey();
-    if (!isValidIsoDate(day)) throw new Error('Invalid calendar date');
-
-    if (typeof input.score !== 'number' || !Number.isFinite(input.score)) {
-      throw new Error('Score must be a finite number');
+    const today = getSaoPauloDayKey();
+    const yesterday = getPreviousIsoDayKey(today);
+    const day = input.day ?? today;
+    if (!isValidIsoDate(day) || (day !== today && day !== yesterday)) {
+      throw new Error('Invalid day: must be today or yesterday in America/Sao_Paulo');
     }
-    if (input.score < 0 || input.score > 250_000) {
+
+    if (!isFiniteIntInRange(input.score, 0, 250_000)) {
       throw new Error('Score out of range');
+    }
+    if (!isFiniteIntInRange(input.timeSec, 1, 315)) {
+      throw new Error('Invalid timeSec');
+    }
+    const pctVal = input.pct ?? 0;
+    if (!isFiniteIntInRange(pctVal, 0, 100)) {
+      throw new Error('Invalid pct');
+    }
+    const problemsVal = input.problems ?? 0;
+    if (!isFiniteIntInRange(problemsVal, 0, 80)) {
+      throw new Error('Invalid problems');
+    }
+    const defeatedVal = input.defeated ?? 0;
+    if (!isFiniteIntInRange(defeatedVal, 0, 4000)) {
+      throw new Error('Invalid defeated');
+    }
+    const lawsVal = input.laws ?? 0;
+    if (!isFiniteIntInRange(lawsVal, 0, 32)) {
+      throw new Error('Invalid laws');
+    }
+    if (typeof input.completed !== 'boolean') {
+      throw new Error('Invalid completed');
     }
 
     const map = typeof input.map === 'string' && input.map ? input.map : 'goiania';
@@ -556,12 +666,20 @@ export class ArcadeDb {
     }
 
     const score = Math.round(input.score);
-    const timeSec = clampInt(input.timeSec, 1, 3600, 1);
-    const pct = clampInt(input.pct, 0, 100, 0);
-    const problems = clampInt(input.problems, 0, 80, 0);
-    const defeated = clampInt(input.defeated, 0, 4000, 0);
-    const laws = clampInt(input.laws, 0, 32, 0);
-    const completed = Boolean(input.completed);
+    const timeSec = Math.round(input.timeSec);
+    const pct = Math.round(pctVal);
+    const problems = Math.round(problemsVal);
+    const defeated = Math.round(defeatedVal);
+    const laws = Math.round(lawsVal);
+    const completed = input.completed;
+
+    if (completed && timeSec < 290) {
+      throw new Error('Invalid completion time');
+    }
+    if (score > maxPlausibleDailyScore(timeSec, problems, laws, defeated)) {
+      throw new Error('Implausible score');
+    }
+
     const playerHash = hashPlayerKey(cleanKey);
 
     const existing = this.db
