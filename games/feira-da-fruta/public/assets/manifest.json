@@ -1,0 +1,111 @@
+{
+  "slug": "feira-da-fruta",
+  "totalBytes": 1511953,
+  "assets": [
+    {
+      "id": "portal-card",
+      "file": "assets/portal-card.png",
+      "width": 960,
+      "height": 540,
+      "bytes": 253509
+    },
+    {
+      "id": "icon-512",
+      "file": "assets/icon-512.png",
+      "width": 512,
+      "height": 512,
+      "bytes": 134915
+    },
+    {
+      "id": "bg-feira",
+      "file": "assets/bg-feira.png",
+      "width": 1200,
+      "height": 900,
+      "bytes": 444120
+    },
+    {
+      "id": "crate-wood",
+      "file": "assets/crate-wood.png",
+      "width": 256,
+      "height": 256,
+      "bytes": 53306
+    },
+    {
+      "id": "fruit-0",
+      "file": "assets/fruit-0.png",
+      "width": 160,
+      "height": 160,
+      "bytes": 35011
+    },
+    {
+      "id": "fruit-1",
+      "file": "assets/fruit-1.png",
+      "width": 160,
+      "height": 160,
+      "bytes": 36355
+    },
+    {
+      "id": "fruit-2",
+      "file": "assets/fruit-2.png",
+      "width": 192,
+      "height": 192,
+      "bytes": 42121
+    },
+    {
+      "id": "fruit-3",
+      "file": "assets/fruit-3.png",
+      "width": 192,
+      "height": 192,
+      "bytes": 39753
+    },
+    {
+      "id": "fruit-4",
+      "file": "assets/fruit-4.png",
+      "width": 192,
+      "height": 192,
+      "bytes": 48681
+    },
+    {
+      "id": "fruit-5",
+      "file": "assets/fruit-5.png",
+      "width": 224,
+      "height": 224,
+      "bytes": 57510
+    },
+    {
+      "id": "fruit-6",
+      "file": "assets/fruit-6.png",
+      "width": 224,
+      "height": 224,
+      "bytes": 71904
+    },
+    {
+      "id": "fruit-7",
+      "file": "assets/fruit-7.png",
+      "width": 224,
+      "height": 224,
+      "bytes": 43664
+    },
+    {
+      "id": "fruit-8",
+      "file": "assets/fruit-8.png",
+      "width": 256,
+      "height": 256,
+      "bytes": 71666
+    },
+    {
+      "id": "fruit-9",
+      "file": "assets/fruit-9.png",
+      "width": 256,
+      "height": 256,
+      "bytes": 79669
+    },
+    {
+      "id": "fruit-10",
+      "file": "assets/fruit-10.png",
+      "width": 256,
+      "height": 256,
+      "bytes": 99769
+    }
+  ]
+}

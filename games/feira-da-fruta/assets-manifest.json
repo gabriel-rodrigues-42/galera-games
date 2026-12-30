@@ -1,0 +1,52 @@
+{
+  "slug": "feira-da-fruta",
+  "title": "Feira da Fruta!",
+  "artDirection": {
+    "style": "Warm sunlit Brazilian street-market tropical illustration — bold expressive cartoon fruit characters with painterly glossy highlights, subtle risograph grain, and warm espresso-brown ink outlines (#2a160c).",
+    "perspective": "Front-facing 2D orthographic playfield with crisp circular fruit silhouettes inside a slatted wooden crate beneath a striped market awning.",
+    "palette": {
+      "primary": "#d93829",
+      "secondary": "#f6b73c",
+      "accent": "#22a06b",
+      "danger": "#e11d48",
+      "backdrop": "#fff5df",
+      "ink": "#2a160c"
+    }
+  },
+  "requiredAssets": [
+    {
+      "id": "portal-card",
+      "file": "public/assets/portal-card.png",
+      "size": "1280x720",
+      "role": "16:9 Portal key art"
+    },
+    {
+      "id": "icon-512",
+      "file": "public/assets/icon-512.png",
+      "size": "512x512",
+      "role": "1:1 App & PWA icon"
+    },
+    {
+      "id": "bg-feira",
+      "file": "public/assets/bg-feira.png",
+      "size": "1280x960",
+      "role": "Sunlit Brazilian feira livre market backdrop with striped awning"
+    },
+    { "id": "fruit-0", "file": "public/assets/fruit-0.png", "size": "192x192", "role": "Tier 0: Jabuticaba" },
+    { "id": "fruit-1", "file": "public/assets/fruit-1.png", "size": "192x192", "role": "Tier 1: Acerola" },
+    { "id": "fruit-2", "file": "public/assets/fruit-2.png", "size": "192x192", "role": "Tier 2: Caju" },
+    { "id": "fruit-3", "file": "public/assets/fruit-3.png", "size": "192x192", "role": "Tier 3: Maracujá" },
+    { "id": "fruit-4", "file": "public/assets/fruit-4.png", "size": "192x192", "role": "Tier 4: Goiaba" },
+    { "id": "fruit-5", "file": "public/assets/fruit-5.png", "size": "192x192", "role": "Tier 5: Manga" },
+    { "id": "fruit-6", "file": "public/assets/fruit-6.png", "size": "256x256", "role": "Tier 6: Abacaxi" },
+    { "id": "fruit-7", "file": "public/assets/fruit-7.png", "size": "256x256", "role": "Tier 7: Mamão" },
+    { "id": "fruit-8", "file": "public/assets/fruit-8.png", "size": "256x256", "role": "Tier 8: Coco Verde" },
+    { "id": "fruit-9", "file": "public/assets/fruit-9.png", "size": "256x256", "role": "Tier 9: Melancia" },
+    {
+      "id": "fruit-10",
+      "file": "public/assets/fruit-10.png",
+      "size": "256x256",
+      "role": "Tier 10: Jaca Gigante"
+    }
+  ]
+}

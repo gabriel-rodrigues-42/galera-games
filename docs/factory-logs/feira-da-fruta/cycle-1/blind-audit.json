@@ -1,0 +1,7 @@
+{
+  "cycle": 1,
+  "score": 82,
+  "passed": false,
+  "robinStatus": "in_qa",
+  "summary": "Strong art/60fps/zero-overflow base; blocked by missing visible merge VFX (event-drain race), faint aim/overflow lines, 4-char Portuguese fruit name truncation, bleached crate interior, and far-edge desktop HUD."
+}

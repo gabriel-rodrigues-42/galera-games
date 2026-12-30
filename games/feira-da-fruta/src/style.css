@@ -1,0 +1,656 @@
+:root {
+  --ff-ink: #2a160c;
+  --ff-cream: #fff8e7;
+  --ff-amber: #fbbf24;
+  --ff-red: #d93829;
+  --ff-green: #16a34a;
+  --ff-panel-bg: rgba(42, 22, 12, 0.92);
+  --ff-panel-border: rgba(251, 191, 36, 0.68);
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #2a160c;
+  font-family:
+    'Trebuchet MS',
+    system-ui,
+    -apple-system,
+    sans-serif;
+  user-select: none;
+  touch-action: none;
+}
+
+.feira-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background-color: #2a160c;
+  background-position: center;
+  background-size: cover;
+  background-repeat: no-repeat;
+}
+
+.feira-canvas-host {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.feira-canvas-host canvas {
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+}
+
+/* HUD overlay (zero backdrop-filter blur so SwiftShader stays locked at 60 FPS) */
+.feira-hud {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 20;
+}
+
+.feira-hud-top {
+  position: absolute;
+  top: max(8px, env(safe-area-inset-top));
+  left: max(10px, env(safe-area-inset-left));
+  right: max(10px, env(safe-area-inset-right));
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.feira-pill {
+  background: var(--ff-panel-bg);
+  border: 2px solid var(--ff-panel-border);
+  border-radius: 14px;
+  color: var(--ff-cream);
+  padding: 6px 12px;
+  box-shadow: 0 5px 14px rgba(20, 8, 2, 0.42);
+  pointer-events: auto;
+}
+
+.feira-score-group {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.feira-score-pill {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.feira-stat {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.08;
+}
+
+.feira-stat-label {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #fde68a;
+}
+
+.feira-stat-value {
+  font-size: 20px;
+  font-weight: 900;
+  color: #fff8e7;
+  font-variant-numeric: tabular-nums;
+}
+
+.feira-fever-chip {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  background: linear-gradient(135deg, #f59e0b, #d93829);
+  border: 1.5px solid #fef08a;
+  color: #fff8e7;
+  border-radius: 12px;
+  padding: 4px 10px 5px;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.03em;
+  box-shadow: 0 3px 12px rgba(217, 56, 41, 0.5);
+  white-space: nowrap;
+}
+
+.feira-fever-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.feira-fever-track {
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(42, 22, 12, 0.45);
+  overflow: hidden;
+}
+
+.feira-fever-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: #fef08a;
+  transition: width 0.1s linear;
+}
+
+.feira-right-controls {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.feira-action-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.feira-next-pill {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 11px;
+}
+
+.feira-next-name {
+  font-size: 13px;
+  font-weight: 900;
+  color: #fff8e7;
+  white-space: nowrap;
+}
+
+.feira-next-thumb {
+  width: 30px;
+  height: 30px;
+  object-fit: contain;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.4));
+}
+
+.feira-icon-btn {
+  appearance: none;
+  border: 2px solid var(--ff-panel-border);
+  background: var(--ff-panel-bg);
+  color: var(--ff-cream);
+  border-radius: 11px;
+  min-width: 36px;
+  height: 36px;
+  padding: 0 9px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-weight: 800;
+  font-size: 11.5px;
+  cursor: pointer;
+  pointer-events: auto;
+  box-shadow: 0 4px 10px rgba(20, 8, 2, 0.35);
+  transition: transform 0.12s ease;
+  white-space: nowrap;
+}
+
+.feira-icon-btn.is-sound-on {
+  border-color: #fde047;
+  color: #fde047;
+}
+
+.feira-icon-btn.is-muted {
+  color: #fed7aa;
+  opacity: 0.85;
+}
+
+.feira-icon-btn:active {
+  transform: scale(0.94);
+}
+
+.feira-icon-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.feira-shake-btn {
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  padding: 3px 10px;
+  background: linear-gradient(135deg, #fbbf24, #ea580c);
+  border-color: #fef08a;
+  color: #2a160c;
+}
+
+.feira-shake-inner {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  line-height: 1;
+}
+
+.feira-shake-charge-track {
+  width: 100%;
+  height: 3px;
+  border-radius: 999px;
+  background: rgba(42, 22, 12, 0.32);
+  overflow: hidden;
+}
+
+.feira-shake-charge-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: #fff8e7;
+  transition: width 0.15s ease;
+}
+
+/* Evolution ladder strip at bottom (portrait/desktop) */
+.feira-ladder {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: max(8px, env(safe-area-inset-bottom));
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  background: rgba(42, 22, 12, 0.9);
+  border: 2px solid rgba(251, 191, 36, 0.6);
+  border-radius: 999px;
+  padding: 5px 12px;
+  max-width: calc(100vw - 16px);
+  overflow: hidden;
+  pointer-events: none;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
+}
+
+.feira-ladder-item {
+  width: 26px;
+  height: 26px;
+  object-fit: contain;
+  opacity: 0.45;
+  transition:
+    transform 0.2s ease,
+    opacity 0.2s ease;
+}
+
+.feira-ladder-sep {
+  color: rgba(254, 240, 138, 0.55);
+  flex-shrink: 0;
+}
+
+.feira-ladder-item.is-reached {
+  opacity: 1;
+}
+
+.feira-ladder-item.is-current-max {
+  opacity: 1;
+  transform: scale(1.2);
+  filter: drop-shadow(0 0 6px #fbbf24);
+}
+
+/* Mobile Portrait (390x660) — crisp two-tier top HUD, full fruit names, zero clipping */
+@media (max-width: 520px) {
+  .feira-hud-top {
+    top: max(6px, env(safe-area-inset-top));
+    left: max(8px, env(safe-area-inset-left));
+    right: max(8px, env(safe-area-inset-right));
+    gap: 6px;
+  }
+
+  .feira-score-pill {
+    gap: 10px;
+    padding: 5px 9px;
+  }
+
+  .feira-stat-value {
+    font-size: 16px;
+  }
+
+  .feira-next-pill {
+    padding: 4px 8px;
+    gap: 5px;
+  }
+
+  .feira-next-name {
+    font-size: 11.5px;
+  }
+
+  .feira-next-thumb {
+    width: 24px;
+    height: 24px;
+  }
+
+  .feira-icon-btn {
+    min-width: 32px;
+    height: 32px;
+    padding: 0 7px;
+    font-size: 10.5px;
+  }
+
+  .feira-fever-chip {
+    font-size: 10px;
+    padding: 3px 8px 4px;
+  }
+
+  .feira-ladder {
+    gap: 1px;
+    padding: 4px 7px;
+  }
+
+  .feira-ladder-item {
+    width: 21px;
+    height: 21px;
+  }
+
+  .feira-ladder-sep {
+    width: 9px;
+    height: 9px;
+  }
+}
+
+/* Desktop wide layout: pull HUD side panels inward to flank the wooden crate cleanly */
+@media (min-width: 1024px) {
+  .feira-hud-top {
+    top: 26px;
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+    width: min(1040px, calc(100vw - 40px));
+  }
+
+  .feira-score-group {
+    width: 220px;
+  }
+
+  .feira-score-pill {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .feira-right-controls {
+    width: 220px;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 10px;
+  }
+
+  .feira-next-pill {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .feira-ladder-item {
+    width: 30px;
+    height: 30px;
+  }
+}
+
+/* Landscape compact side rails (844x390) so center crate stays tall & zero-overlap */
+@media (max-height: 460px) and (min-width: 600px) {
+  .feira-hud-top {
+    top: max(10px, env(safe-area-inset-top));
+    left: max(10px, env(safe-area-inset-left));
+    right: max(10px, env(safe-area-inset-right));
+    transform: none;
+    width: auto;
+  }
+
+  .feira-score-group {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+  }
+
+  .feira-right-controls {
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 6px;
+  }
+
+  .feira-stat-value {
+    font-size: 17px;
+  }
+
+  .feira-ladder {
+    left: max(10px, env(safe-area-inset-left));
+    transform: none;
+    bottom: max(10px, env(safe-area-inset-bottom));
+    flex-wrap: wrap;
+    max-width: 186px;
+    border-radius: 14px;
+    padding: 6px 8px;
+    gap: 3px;
+  }
+
+  .feira-ladder-item {
+    width: 21px;
+    height: 21px;
+  }
+
+  .feira-ladder-sep {
+    display: none;
+  }
+}
+
+/* Modals (Title / Pause / Game Over) — zero scroll, crisp Brazilian awning theme */
+.feira-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
+    max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  background: rgba(24, 10, 4, 0.46);
+}
+
+.feira-modal-card {
+  width: min(430px, calc(100vw - 24px));
+  max-height: calc(100vh - 24px);
+  overflow: hidden;
+  border-radius: 22px;
+  background: linear-gradient(180deg, #3b1f10 0%, #241209 100%);
+  border: 3px solid #fbbf24;
+  color: var(--ff-cream);
+  box-shadow: 0 22px 48px rgba(0, 0, 0, 0.55);
+  text-align: center;
+}
+
+.feira-awning-bar {
+  height: 18px;
+  background: repeating-linear-gradient(90deg, #d93829 0 28px, #fff8e7 28px 56px);
+  border-bottom: 3px solid #2a160c;
+}
+
+.feira-modal-body {
+  padding: 16px 18px 18px;
+}
+
+.feira-kicker {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #fbbf24;
+  margin-bottom: 4px;
+}
+
+.feira-title {
+  margin: 0;
+  font-size: clamp(26px, 5vw, 34px);
+  font-weight: 900;
+  line-height: 1.05;
+  color: #fff8e7;
+  text-shadow: 0 3px 0 #2a160c;
+}
+
+.feira-subtitle {
+  margin: 8px 0 12px;
+  font-size: 13.5px;
+  line-height: 1.35;
+  color: #fde68a;
+}
+
+.feira-fruit-showcase {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 8px 0 14px;
+}
+
+.feira-fruit-showcase img {
+  width: 44px;
+  height: 44px;
+  object-fit: contain;
+  filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.45));
+}
+
+.feira-btn-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.feira-btn-row {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+}
+
+.feira-btn {
+  appearance: none;
+  border: none;
+  border-radius: 14px;
+  padding: 11px 16px;
+  font-size: 15px;
+  font-weight: 900;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  transition: transform 0.12s ease;
+}
+
+.feira-btn:active {
+  transform: scale(0.96);
+}
+
+.feira-btn-primary {
+  background: linear-gradient(180deg, #fde047 0%, #f59e0b 100%);
+  color: #2a160c;
+  box-shadow: 0 4px 0 #92400e;
+}
+
+.feira-btn-daily {
+  background: linear-gradient(180deg, #34d399 0%, #15803d 100%);
+  color: #fff8e7;
+  box-shadow: 0 4px 0 #064e3b;
+}
+
+.feira-btn-ghost {
+  background: rgba(255, 248, 231, 0.12);
+  border: 1.5px solid rgba(251, 191, 36, 0.55);
+  color: #fff8e7;
+}
+
+.feira-gameover-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.feira-gameover-box {
+  background: rgba(255, 248, 231, 0.08);
+  border: 1px solid rgba(251, 191, 36, 0.35);
+  border-radius: 12px;
+  padding: 8px 6px;
+}
+
+.feira-gameover-fruit {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  margin-top: 2px;
+  font-size: 12.5px;
+  font-weight: 900;
+  color: #fff8e7;
+  white-space: nowrap;
+}
+
+.feira-share-feedback {
+  margin-top: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #86efac;
+}
+
+/* Compact landscape modal adjustments */
+@media (max-height: 460px) {
+  .feira-modal-body {
+    padding: 10px 14px 12px;
+  }
+
+  .feira-title {
+    font-size: 24px;
+  }
+
+  .feira-subtitle {
+    margin: 4px 0 8px;
+    font-size: 12px;
+  }
+
+  .feira-fruit-showcase {
+    margin: 4px 0 8px;
+  }
+
+  .feira-fruit-showcase img {
+    width: 32px;
+    height: 32px;
+  }
+
+  .feira-btn-stack {
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .feira-btn {
+    padding: 8px 13px;
+    font-size: 13px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .feira-icon-btn,
+  .feira-btn,
+  .feira-ladder-item,
+  .feira-fever-fill,
+  .feira-shake-charge-fill {
+    transition: none;
+  }
+}

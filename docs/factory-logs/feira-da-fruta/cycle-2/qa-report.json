@@ -1,0 +1,73 @@
+{
+  "mode": "release",
+  "slug": "feira-da-fruta",
+  "candidateSha": "44db805d28164eb61aad51d838427db2941cb2e6",
+  "baseSha": "44db805d28164eb61aad51d838427db2941cb2e6",
+  "timestamp": "2026-12-30T22:57:06.847Z",
+  "url": "http://127.0.0.1:4189",
+  "durationSec": 45,
+  "minFps": 55,
+  "passed": true,
+  "failures": [],
+  "gameOverVerified": true,
+  "restartVerified": true,
+  "unmutedAudioVerified": true,
+  "audioContextState": "running",
+  "saveReloadVerified": true,
+  "shareCardVerified": true,
+  "viewports": [
+    {
+      "name": "desktop",
+      "overflowPx": 0,
+      "dialogOverflowPx": 0,
+      "canvasVisible": true,
+      "canvasDistinctColors": 301,
+      "realInputResponded": true,
+      "scoreStart": 0,
+      "scorePeak": 30900,
+      "fpsSamples": 2862,
+      "fpsAvg": 59.9,
+      "maxFrameMs": 33.3,
+      "consoleErrors": 0,
+      "pageErrors": 0,
+      "failedRequests": 0
+    },
+    {
+      "name": "mobile-portrait",
+      "overflowPx": 0,
+      "dialogOverflowPx": 0,
+      "canvasVisible": true,
+      "canvasDistinctColors": 317,
+      "realInputResponded": true,
+      "scoreStart": 0,
+      "scorePeak": 28505,
+      "fpsSamples": 2883,
+      "fpsAvg": 60,
+      "maxFrameMs": 16.8,
+      "consoleErrors": 0,
+      "pageErrors": 0,
+      "failedRequests": 0
+    },
+    {
+      "name": "mobile-landscape",
+      "overflowPx": 0,
+      "dialogOverflowPx": 0,
+      "canvasVisible": true,
+      "canvasDistinctColors": 201,
+      "realInputResponded": true,
+      "scoreStart": 0,
+      "scorePeak": 335,
+      "fpsSamples": 388,
+      "fpsAvg": 59.9,
+      "maxFrameMs": 16.8,
+      "consoleErrors": 0,
+      "pageErrors": 0,
+      "failedRequests": 0
+    }
+  ],
+  "artifacts": {
+    "motionStripDesktop": "/tmp/galera-worktree-feira-da-fruta/docs/factory-logs/feira-da-fruta/cycle-2/motion-strip-desktop.png",
+    "motionStripMobile": "/tmp/galera-worktree-feira-da-fruta/docs/factory-logs/feira-da-fruta/cycle-2/motion-strip-mobile.png",
+    "contactSheet": "/tmp/galera-worktree-feira-da-fruta/docs/factory-logs/feira-da-fruta/cycle-2/contact-sheet.png"
+  }
+}
