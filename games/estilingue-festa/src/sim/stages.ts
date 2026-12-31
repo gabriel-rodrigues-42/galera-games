@@ -73,6 +73,7 @@ export interface StageBlueprint {
   id: string;
   index: number; // 1-based stage index
   name: string;
+  shortName: string;
   subtitle: string;
   ammoQueue: readonly AmmoKind[];
   windX: number;
@@ -113,23 +114,24 @@ export const AUTHORED_STAGES: readonly Omit<StageBlueprint, 'index'>[] = [
   {
     id: 'torre-das-latas',
     name: 'Torre das Latas',
+    shortName: 'Torre Latas',
     subtitle: 'Derrube a pirâmide da barraca!',
     ammoQueue: ['espiga', 'pipoca', 'rojao', 'espiga', 'pipoca'],
     windX: 0,
     blocks: [
       // Front pedestal & center target can (aligned cleanly with opening aim)
       crate(0, 0.42, -0.25, 0.95, 0.84, 0.86),
-      can(0, 1.23, -0.25, '#e8453c'),
+      can(0, 1.23, -0.25, '#ffffff'),
       // Flanking front cans
-      can(-1.18, 0.39, -0.4, '#18b8a4'),
-      can(1.18, 0.39, -0.4, '#ffb830'),
+      can(-1.18, 0.39, -0.4, '#c7fff6'),
+      can(1.18, 0.39, -0.4, '#fff0b3'),
       // Rear wooden tower with explosive barrel core
       crate(-1.1, 0.42, -1.55),
       crate(1.1, 0.42, -1.55),
       barrel(0, 0.42, -1.55),
       crate(0, 0.98, -1.55, PLANK_S.sx, PLANK_S.sy, PLANK_S.sz),
-      can(-0.68, 1.51, -1.55, '#ffb830'),
-      can(0.68, 1.51, -1.55, '#18b8a4'),
+      can(-0.68, 1.51, -1.55, '#fff0b3'),
+      can(0.68, 1.51, -1.55, '#c7fff6'),
       crate(0, 2.02, -1.55, 1.9, 0.24, 0.78),
       lantern(0, 2.55, -1.55, '#ff8d29'),
     ],
@@ -146,13 +148,14 @@ export const AUTHORED_STAGES: readonly Omit<StageBlueprint, 'index'>[] = [
   {
     id: 'arco-da-fogueira',
     name: 'Arco da Fogueira',
+    shortName: 'Arco Fogueira',
     subtitle: 'Acerte o barril sob o arco de cedro!',
     ammoQueue: ['rojao', 'espiga', 'pipoca', 'espiga', 'rojao'],
     windX: 0.45,
     blocks: [
       // Front quick-hit target stack
       crate(0, 0.42, -0.3, 0.92, 0.84, 0.84),
-      can(0, 1.23, -0.3, '#ffb830'),
+      can(0, 1.23, -0.3, '#fff0b3'),
       // Twin pillars & confetti barrel center
       crate(-1.55, 0.42, -1.45),
       crate(-1.55, 1.26, -1.45),
@@ -160,12 +163,12 @@ export const AUTHORED_STAGES: readonly Omit<StageBlueprint, 'index'>[] = [
       crate(1.55, 1.26, -1.45),
       barrel(0, 0.42, -1.45),
       crate(0, 1.82, -1.45, 3.6, 0.28, 0.86),
-      can(-1.15, 2.35, -1.45, '#e8453c'),
+      can(-1.15, 2.35, -1.45, '#ffffff'),
       lantern(0, 2.37, -1.45, '#ffb830'),
-      can(1.15, 2.35, -1.45, '#18b8a4'),
+      can(1.15, 2.35, -1.45, '#c7fff6'),
       crate(0, 2.86, -1.45, 2.6, 0.24, 0.78),
-      can(-0.62, 3.37, -1.45, '#18b8a4'),
-      can(0.62, 3.37, -1.45, '#e8453c'),
+      can(-0.62, 3.37, -1.45, '#c7fff6'),
+      can(0.62, 3.37, -1.45, '#ffd8d0'),
     ],
     pinata: {
       anchorX: 0.2,
@@ -180,6 +183,7 @@ export const AUTHORED_STAGES: readonly Omit<StageBlueprint, 'index'>[] = [
   {
     id: 'castelo-de-pacoca',
     name: 'Castelo de Paçoca',
+    shortName: 'Castelo Paçoca',
     subtitle: 'Quebre os flancos e abra o forte!',
     ammoQueue: ['pipoca', 'rojao', 'espiga', 'pipoca', 'espiga'],
     windX: -0.65,
@@ -189,18 +193,18 @@ export const AUTHORED_STAGES: readonly Omit<StageBlueprint, 'index'>[] = [
       lantern(0, 1.25, -0.25, '#ff8d29'),
       // Left bastion
       crate(-1.75, 0.42, -1.3),
-      can(-1.75, 1.23, -1.3, '#e8453c'),
-      can(-1.75, 2.01, -1.3, '#ffb830'),
+      can(-1.75, 1.23, -1.3, '#ffffff'),
+      can(-1.75, 2.01, -1.3, '#fff0b3'),
       // Right bastion
       crate(1.75, 0.42, -1.3),
-      can(1.75, 1.23, -1.3, '#18b8a4'),
-      can(1.75, 2.01, -1.3, '#e8453c'),
+      can(1.75, 1.23, -1.3, '#c7fff6'),
+      can(1.75, 2.01, -1.3, '#ffd8d0'),
       // Inner keep with dual barrels
       barrel(-0.62, 0.42, -1.75),
       barrel(0.62, 0.42, -1.75),
       crate(0, 0.98, -1.75, 2.35, 0.28, 0.86),
-      can(-0.65, 1.51, -1.75, '#ffb830'),
-      can(0.65, 1.51, -1.75, '#18b8a4'),
+      can(-0.65, 1.51, -1.75, '#fff0b3'),
+      can(0.65, 1.51, -1.75, '#c7fff6'),
       crate(0, 2.02, -1.75, 1.85, 0.24, 0.78),
       lantern(0, 2.55, -1.75, '#ff5c5c'),
     ],
@@ -217,13 +221,14 @@ export const AUTHORED_STAGES: readonly Omit<StageBlueprint, 'index'>[] = [
   {
     id: 'ponte-das-lanternas',
     name: 'Ponte das Lanternas',
+    shortName: 'Ponte Lanternas',
     subtitle: 'Toque no ar com a Pipoca Tripla!',
     ammoQueue: ['pipoca', 'pipoca', 'rojao', 'espiga', 'rojao'],
     windX: 0.85,
     blocks: [
       // Front bridge pier
       crate(0, 0.42, -0.25, 0.9, 0.84, 0.82),
-      can(0, 1.23, -0.25, '#18b8a4'),
+      can(0, 1.23, -0.25, '#c7fff6'),
       // Wide suspended shelf of lanterns & cans
       crate(-2.1, 0.42, -1.45),
       crate(0, 0.42, -1.45),
@@ -231,13 +236,13 @@ export const AUTHORED_STAGES: readonly Omit<StageBlueprint, 'index'>[] = [
       crate(-1.05, 0.98, -1.45, 2.3, 0.28, 0.84),
       crate(1.05, 0.98, -1.45, 2.3, 0.28, 0.84),
       lantern(-2.0, 1.53, -1.45, '#ffb830'),
-      can(-1.0, 1.51, -1.45, '#e8453c'),
+      can(-1.0, 1.51, -1.45, '#ffffff'),
       barrel(0, 1.54, -1.45),
-      can(1.0, 1.51, -1.45, '#18b8a4'),
+      can(1.0, 1.51, -1.45, '#c7fff6'),
       lantern(2.0, 1.53, -1.45, '#ff8d29'),
       crate(0, 2.08, -1.45, 2.2, 0.24, 0.78),
-      can(-0.55, 2.59, -1.45, '#ffb830'),
-      can(0.55, 2.59, -1.45, '#e8453c'),
+      can(-0.55, 2.59, -1.45, '#fff0b3'),
+      can(0.55, 2.59, -1.45, '#ffd8d0'),
     ],
     pinata: {
       anchorX: 0,
@@ -252,13 +257,14 @@ export const AUTHORED_STAGES: readonly Omit<StageBlueprint, 'index'>[] = [
   {
     id: 'grande-quermesse',
     name: 'Grande Quermesse',
+    shortName: 'Grande Festa',
     subtitle: 'Torre final da noite de São João!',
     ammoQueue: ['rojao', 'pipoca', 'espiga', 'rojao', 'pipoca', 'espiga'],
     windX: -1.05,
     blocks: [
       // Front lead stack
       crate(0, 0.42, -0.25, 0.92, 0.84, 0.84),
-      can(0, 1.23, -0.25, '#e8453c'),
+      can(0, 1.23, -0.25, '#ffffff'),
       // Left tower
       crate(-1.85, 0.42, -1.4),
       barrel(-1.85, 1.26, -1.4),
@@ -271,9 +277,9 @@ export const AUTHORED_STAGES: readonly Omit<StageBlueprint, 'index'>[] = [
       crate(-0.78, 0.42, -1.8),
       crate(0.78, 0.42, -1.8),
       crate(0, 0.98, -1.8, 2.3, 0.28, 0.86),
-      can(-0.68, 1.51, -1.8, '#ffb830'),
-      can(0, 1.51, -1.8, '#e8453c'),
-      can(0.68, 1.51, -1.8, '#18b8a4'),
+      can(-0.68, 1.51, -1.8, '#fff0b3'),
+      can(0, 1.51, -1.8, '#ffffff'),
+      can(0.68, 1.51, -1.8, '#c7fff6'),
       crate(0, 2.02, -1.8, 1.95, 0.24, 0.82),
       lantern(0, 2.55, -1.8, '#ff5c5c'),
     ],
@@ -328,6 +334,7 @@ export function createStagePlan(mode: 'normal' | 'daily', seed: number, stageInd
     ...base,
     index: safeIndex,
     name: loopTier === 0 ? base.name : `${base.name} +${loopTier}`,
+    shortName: loopTier === 0 ? base.shortName : `${base.shortName}+${loopTier}`,
     windX: Number((base.windX * mirror + extraWind).toFixed(2)),
     blocks: base.blocks.map((b) => ({
       ...b,

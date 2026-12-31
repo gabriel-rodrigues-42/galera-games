@@ -20,7 +20,8 @@ import {
 import {
   createQuermesseSaveStore,
   MAX_SAFE_SCORE,
-  persistMonotonicSave,
+  mergeSaveData,
+  persistSaveUpdate,
   type QuermesseSaveData,
 } from './save';
 import { createStagePlan, DAILY_STAGE_COUNT, type AmmoKind, type StageBlueprint } from './stages';
@@ -63,6 +64,7 @@ export interface QuermesseState {
   stage: StageBlueprint;
   ammoRemaining: AmmoKind[];
   activeAmmo: AmmoKind | null;
+  lastLaunchedAmmo: AmmoKind;
   shotsFiredInStage: number;
   shotCooldownSec: number;
   settleTimerSec: number;
@@ -141,6 +143,7 @@ export class QuermesseSim {
       stage,
       ammoRemaining: stage.ammoQueue.slice(1),
       activeAmmo: stage.ammoQueue[0] ?? null,
+      lastLaunchedAmmo: stage.ammoQueue[0] ?? 'espiga',
       shotsFiredInStage: 0,
       shotCooldownSec: 0,
       settleTimerSec: 0,
@@ -167,18 +170,27 @@ export class QuermesseSim {
     return { ...this.saveData };
   }
 
+  /**
+   * Synchronizes high-water marks from storage (e.g., on cross-tab `storage` events).
+   */
+  syncFromStorage(): void {
+    const fresh = this.store.load();
+    this.saveData = mergeSaveData(this.saveData, fresh);
+    this.state.bestScore = Math.max(this.state.bestScore, this.saveData.bestScore);
+    if (this.saveData.dailyDate === this.state.dailyDate) {
+      this.state.dailyBest = Math.max(this.state.dailyBest, this.saveData.dailyBest);
+      this.state.dailyBestStars = Math.max(this.state.dailyBestStars, this.saveData.dailyBestStars);
+    }
+  }
+
   start(mode: GameMode = 'normal', explicitSeed?: number): void {
     const daily = getDailySeed('galera-estilingue-festa', this.now());
+    this.saveData = persistSaveUpdate(this.store, this.saveData, { deltaRuns: 1 });
     const seed =
       explicitSeed ??
       (mode === 'daily'
         ? daily.seed
-        : hashFnv1a(`normal:${this.now().getTime()}:${this.saveData.totalRuns + 1}`));
-
-    this.saveData = persistMonotonicSave(this.store, {
-      ...this.saveData,
-      totalRuns: Math.min(999_999, this.saveData.totalRuns + 1),
-    });
+        : hashFnv1a(`normal:${this.now().getTime()}:${this.saveData.totalRuns}`));
 
     this.qaAimCycle = 0;
     this.nextProjectileId.value = 1;
@@ -237,6 +249,7 @@ export class QuermesseSim {
     this.state.stage = plan;
     this.state.ammoRemaining = plan.ammoQueue.slice(1);
     this.state.activeAmmo = plan.ammoQueue[0] ?? null;
+    this.state.lastLaunchedAmmo = plan.ammoQueue[0] ?? 'espiga';
     this.state.shotsFiredInStage = 0;
     this.state.shotCooldownSec = 0;
     this.state.settleTimerSec = 0;
@@ -305,12 +318,73 @@ export class QuermesseSim {
     );
   }
 
+  projectedStars(): number {
+    const totalAmmo = this.state.stage.ammoQueue.length;
+    const shots = Math.max(1, this.state.shotsFiredInStage);
+    if (shots <= Math.max(2, totalAmmo - 3)) return 3;
+    if (shots <= Math.max(3, totalAmmo - 1)) return 2;
+    return 1;
+  }
+
+  private countRemainingTargets(): number {
+    let count = 0;
+    const blocks = this.state.blocks;
+    for (let i = 0; i < blocks.length; i++) {
+      const b = blocks[i];
+      if (!b.knocked && !b.destroyed && isPrimaryTarget(b.kind)) {
+        count += 1;
+      }
+    }
+    return count;
+  }
+
+  private completeStageIfCleared(): SimEvent[] {
+    const remaining = this.countRemainingTargets();
+    this.state.targetsRemaining = remaining;
+    if (remaining > 0 || this.state.phase !== 'playing') return [];
+
+    const shotsUnused = (this.state.activeAmmo ? 1 : 0) + this.state.ammoRemaining.length;
+    const stars = this.projectedStars();
+    const shotBonus = shotsUnused * UNUSED_SHOT_BONUS;
+    const comboQuermesse = this.state.pinata.popped;
+    const pinataBonus = comboQuermesse ? COMBO_QUERMESSE_BONUS : 0;
+
+    this.state.score = Math.min(MAX_SAFE_SCORE, this.state.score + shotBonus + pinataBonus);
+    this.state.totalStars += stars;
+    this.state.stagesCleared += 1;
+
+    const summary: StageClearSummary = {
+      stageIndex: this.state.stage.index,
+      stageName: this.state.stage.name,
+      stars,
+      shotsUnused,
+      shotBonus,
+      pinataBonus,
+      comboQuermesse,
+    };
+    this.state.lastClear = summary;
+    this.state.lastBanner = comboQuermesse
+      ? 'COMBO QUERMESSE! FESTA COMPLETA!'
+      : `BARRACA LIMPA! ${'★'.repeat(stars)}`;
+    this.state.phase = 'stage_clear';
+    this.state.stageClearTimerSec = 0;
+
+    const out: SimEvent[] = [];
+    if (comboQuermesse) {
+      out.push({ type: 'combo-quermesse', bonus: pinataBonus });
+    }
+    out.push({ type: 'stage-clear', summary });
+    out.push(...this.persistScores());
+    return out;
+  }
+
   launch(): SimEvent[] {
     if (!this.canLaunch() || !this.state.activeAmmo) return [];
     const kind = this.state.activeAmmo;
     const aim = clampAim(this.state.aim);
     const proj = createProjectile(this.nextProjectileId.value++, kind, aim);
     this.state.projectiles = [proj];
+    this.state.lastLaunchedAmmo = kind;
     this.state.activeAmmo = this.state.ammoRemaining.shift() ?? null;
     this.state.shotsFiredInStage += 1;
     this.state.shotCooldownSec = 0.25;
@@ -332,7 +406,9 @@ export class QuermesseSim {
       events,
     );
     if (!ok) return [];
-    return this.applyPhysicsEvents(events);
+    const applied = this.applyPhysicsEvents(events);
+    const clearEvs = this.completeStageIfCleared();
+    return clearEvs.length > 0 ? [...applied, ...clearEvs] : applied;
   }
 
   fireOrSpecial(): SimEvent[] {
@@ -358,7 +434,9 @@ export class QuermesseSim {
   }
 
   triggerGameOver(): SimEvent[] {
-    if (this.state.phase === 'gameover' || this.state.phase === 'victory') return [];
+    if (this.state.phase === 'title' || this.state.phase === 'gameover' || this.state.phase === 'victory') {
+      return [];
+    }
     return this.finishRun('out_of_ammo');
   }
 
@@ -375,23 +453,20 @@ export class QuermesseSim {
     ];
   }
 
-  private persistScores(): SimEvent[] {
+  private persistScores(deltaPinatas = 0): SimEvent[] {
     const events: SimEvent[] = [];
     const prevBest = this.saveData.bestScore;
     const isDaily = this.state.mode === 'daily';
 
-    const incoming: QuermesseSaveData = {
-      bestScore: Math.max(this.saveData.bestScore, this.state.score),
-      bestStars: Math.max(this.saveData.bestStars, this.state.totalStars),
-      bestStage: Math.max(this.saveData.bestStage, this.state.stagesCleared),
-      pinatasPopped: Math.min(999_999, this.saveData.pinatasPopped),
-      totalRuns: this.saveData.totalRuns,
-      dailyDate: isDaily ? this.state.dailyDate : this.saveData.dailyDate,
-      dailyBest: isDaily ? this.state.score : this.saveData.dailyBest,
-      dailyBestStars: isDaily ? Math.min(15, this.state.totalStars) : this.saveData.dailyBestStars,
-    };
-
-    this.saveData = persistMonotonicSave(this.store, incoming);
+    this.saveData = persistSaveUpdate(this.store, this.saveData, {
+      bestScore: this.state.score,
+      bestStars: this.state.totalStars,
+      bestStage: this.state.stagesCleared,
+      deltaPinatas,
+      dailyDate: isDaily ? this.state.dailyDate : undefined,
+      dailyBest: isDaily ? this.state.score : undefined,
+      dailyBestStars: isDaily ? Math.min(15, this.state.totalStars) : undefined,
+    });
     this.state.bestScore = this.saveData.bestScore;
     if (this.saveData.dailyDate === this.state.dailyDate) {
       this.state.dailyBest = this.saveData.dailyBest;
@@ -406,7 +481,7 @@ export class QuermesseSim {
   private applyPhysicsEvents(physEvents: PhysicsEvent[]): SimEvent[] {
     const out: SimEvent[] = [...physEvents];
     let scoreChanged = false;
-    let pinataPoppedNow = false;
+    let pinatasDelta = 0;
 
     for (const ev of physEvents) {
       if (ev.type === 'knockdown') {
@@ -418,20 +493,13 @@ export class QuermesseSim {
         this.state.score = Math.min(MAX_SAFE_SCORE, this.state.score + ev.points);
         this.state.pinatasPoppedRun += 1;
         this.state.lastBanner = 'PIÑATA ESTOURADA! +750';
-        pinataPoppedNow = true;
+        pinatasDelta += 1;
         scoreChanged = true;
       }
     }
 
-    if (pinataPoppedNow) {
-      this.saveData = persistMonotonicSave(this.store, {
-        ...this.saveData,
-        pinatasPopped: Math.min(999_999, this.saveData.pinatasPopped + 1),
-      });
-    }
-
-    if (scoreChanged) {
-      out.push(...this.persistScores());
+    if (scoreChanged || pinatasDelta > 0) {
+      out.push(...this.persistScores(pinatasDelta));
     }
     return out;
   }
@@ -513,61 +581,30 @@ export class QuermesseSim {
       this.state.pinata,
       this.state.elapsedSec,
     );
-    const events = this.applyPhysicsEvents(physEvents);
+    const events = physEvents.length > 0 ? this.applyPhysicsEvents(physEvents) : [];
 
-    // Update target counts
-    const remaining = this.state.blocks.filter(
-      (b) => isPrimaryTarget(b.kind) && !b.knocked && !b.destroyed,
-    ).length;
-    this.state.targetsRemaining = remaining;
-
-    // Check stage clear
-    if (remaining === 0) {
-      const shotsUnused = (this.state.activeAmmo ? 1 : 0) + this.state.ammoRemaining.length;
-      const totalAmmo = this.state.stage.ammoQueue.length;
-      const stars =
-        this.state.shotsFiredInStage <= Math.max(2, totalAmmo - 3)
-          ? 3
-          : this.state.shotsFiredInStage <= Math.max(3, totalAmmo - 1)
-            ? 2
-            : 1;
-      const shotBonus = shotsUnused * UNUSED_SHOT_BONUS;
-      const comboQuermesse = this.state.pinata.popped;
-      const pinataBonus = comboQuermesse ? COMBO_QUERMESSE_BONUS : 0;
-
-      this.state.score = Math.min(MAX_SAFE_SCORE, this.state.score + shotBonus + pinataBonus);
-      this.state.totalStars += stars;
-      this.state.stagesCleared += 1;
-
-      const summary: StageClearSummary = {
-        stageIndex: this.state.stage.index,
-        stageName: this.state.stage.name,
-        stars,
-        shotsUnused,
-        shotBonus,
-        pinataBonus,
-        comboQuermesse,
-      };
-      this.state.lastClear = summary;
-      this.state.lastBanner = comboQuermesse
-        ? 'COMBO QUERMESSE! FESTA COMPLETA!'
-        : `BARRACA LIMPA! ${'★'.repeat(stars)}`;
-      this.state.phase = 'stage_clear';
-      this.state.stageClearTimerSec = 0;
-
-      if (comboQuermesse) {
-        events.push({ type: 'combo-quermesse', bonus: pinataBonus });
-      }
-      events.push({ type: 'stage-clear', summary });
-      events.push(...this.persistScores());
-      return events;
+    // Check stage clear without hot-loop filter allocations
+    const clearEvs = this.completeStageIfCleared();
+    if (clearEvs.length > 0) {
+      return events.length > 0 ? [...events, ...clearEvs] : clearEvs;
     }
 
     // Check out-of-ammo settle -> game over
-    const anyProjectileActive = this.state.projectiles.some((p) => p.active);
-    const anyBlockMoving = this.state.blocks.some(
-      (b) => !b.destroyed && !b.resting && Math.hypot(b.vx, b.vy, b.vz) > 0.75,
-    );
+    let anyProjectileActive = false;
+    for (let i = 0; i < this.state.projectiles.length; i++) {
+      if (this.state.projectiles[i].active) {
+        anyProjectileActive = true;
+        break;
+      }
+    }
+    let anyBlockMoving = false;
+    for (let i = 0; i < this.state.blocks.length; i++) {
+      const b = this.state.blocks[i];
+      if (!b.destroyed && !b.resting && Math.hypot(b.vx, b.vy, b.vz) > 0.75) {
+        anyBlockMoving = true;
+        break;
+      }
+    }
 
     if (!this.state.activeAmmo && this.state.ammoRemaining.length === 0 && !anyProjectileActive) {
       if (!anyBlockMoving) {

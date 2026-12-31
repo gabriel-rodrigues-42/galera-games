@@ -1,13 +1,26 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
 export default defineConfig({
   base: './',
-  plugins: [react()],
+  plugins: [
+    react(),
+    {
+      name: 'exclude-qa-contact-sheet',
+      closeBundle() {
+        const sheet = path.resolve(import.meta.dirname, 'dist/assets/assets-contact-sheet.png');
+        if (fs.existsSync(sheet)) {
+          fs.rmSync(sheet, { force: true });
+        }
+      },
+    },
+  ],
   server: { host: true, port: 4195, strictPort: true },
   preview: { host: true, port: 4195, strictPort: true },
   build: {
-    chunkSizeWarningLimit: 900,
+    chunkSizeWarningLimit: 2600,
     rollupOptions: {
       output: {
         manualChunks(id) {

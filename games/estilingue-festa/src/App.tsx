@@ -1,5 +1,5 @@
 import { GameShell, registerGaleraQA } from '@galera/game-kit';
-import { GamepadPoller, HapticsEngine } from '@galera/input';
+import { cycleMenuFocus, GamepadPoller, HapticsEngine } from '@galera/input';
 import {
   Calendar,
   Flame,
@@ -20,6 +20,7 @@ import { QuermesseAudio } from './audio/quermesseAudio';
 import { MANIFEST } from './manifest';
 import { renderQuermesseShareCanvas, shareQuermesseResult } from './share/quermesseShare';
 import { QuermesseSim, type GameMode, type GamePhase, type SimEvent } from './sim/gameSim';
+import { SAVE_KEY } from './sim/save';
 import { AMMO_SPECS, type AmmoKind } from './sim/stages';
 import { createStageFxState, QuermesseStage, type StageFxState } from './three/QuermesseStage';
 
@@ -32,27 +33,30 @@ interface HudSnapshot {
   dailyCode: string;
   stageIndex: number;
   stageName: string;
-  stageSubtitle: string;
+  stageShortName: string;
   windX: number;
   targetsRemaining: number;
   targetsTotal: number;
+  projectedStars: number;
   totalStars: number;
   stagesCleared: number;
   pinatasPoppedRun: number;
   pinataPoppedStage: boolean;
-  activeAmmo: AmmoKind | null;
+  displayAmmo: AmmoKind;
   ammoRemaining: AmmoKind[];
+  isLastShot: boolean;
   canSpecial: boolean;
-  isPulling: boolean;
-  pullPower: number;
-  lastBanner: string;
   lastClearStars: number;
+  lastClearBonus: number;
   lastClearCombo: boolean;
   runOutcome: 'ongoing' | 'cleared_daily' | 'out_of_ammo';
 }
 
 function readSnapshot(sim: QuermesseSim): HudSnapshot {
   const s = sim.state;
+  const inFlight = s.projectiles.find((p) => p.active);
+  const displayAmmo: AmmoKind = inFlight?.kind ?? s.activeAmmo ?? s.lastLaunchedAmmo;
+  const isLastShot = s.ammoRemaining.length === 0;
   return {
     phase: s.phase,
     mode: s.mode,
@@ -62,21 +66,21 @@ function readSnapshot(sim: QuermesseSim): HudSnapshot {
     dailyCode: s.dailyCode,
     stageIndex: s.stage.index,
     stageName: s.stage.name,
-    stageSubtitle: s.stage.subtitle,
+    stageShortName: s.stage.shortName,
     windX: s.stage.windX,
     targetsRemaining: s.targetsRemaining,
     targetsTotal: s.targetsTotal,
+    projectedStars: sim.projectedStars(),
     totalStars: s.totalStars,
     stagesCleared: s.stagesCleared,
     pinatasPoppedRun: s.pinatasPoppedRun,
     pinataPoppedStage: s.pinata.popped,
-    activeAmmo: s.activeAmmo,
+    displayAmmo,
     ammoRemaining: [...s.ammoRemaining],
+    isLastShot,
     canSpecial: sim.hasActiveSpecialCandidate(),
-    isPulling: s.isPulling,
-    pullPower: s.aim.power,
-    lastBanner: s.lastBanner,
     lastClearStars: s.lastClear?.stars ?? 0,
+    lastClearBonus: (s.lastClear?.shotBonus ?? 0) + (s.lastClear?.pinataBonus ?? 0),
     lastClearCombo: s.lastClear?.comboQuermesse ?? false,
     runOutcome: s.runOutcome,
   };
@@ -98,7 +102,6 @@ export function App() {
     baseYaw: number;
     basePitch: number;
     moved: boolean;
-    startedAt: number;
   }>({
     pointerId: null,
     startX: 0,
@@ -106,7 +109,6 @@ export function App() {
     baseYaw: 0,
     basePitch: 0.08,
     moved: false,
-    startedAt: 0,
   });
 
   const [hud, setHud] = useState<HudSnapshot>(() => readSnapshot(sim));
@@ -119,16 +121,28 @@ export function App() {
     setHud(readSnapshot(sim));
   }, [sim]);
 
+  const clearBanner = useCallback(() => {
+    if (bannerTimerRef.current) {
+      clearTimeout(bannerTimerRef.current);
+      bannerTimerRef.current = null;
+    }
+    setBannerText('');
+  }, []);
+
   const flashBanner = useCallback((text: string) => {
     setBannerText(text);
     if (bannerTimerRef.current) clearTimeout(bannerTimerRef.current);
-    bannerTimerRef.current = setTimeout(() => setBannerText(''), 1850);
+    bannerTimerRef.current = setTimeout(() => {
+      bannerTimerRef.current = null;
+      setBannerText('');
+    }, 1800);
   }, []);
 
   const handleSimEvents = useCallback(
     (events: SimEvent[]) => {
       if (events.length === 0) return;
-      for (const ev of events) {
+      for (let i = 0; i < events.length; i++) {
+        const ev = events[i];
         if (ev.type === 'launch') {
           audio.playLaunch(ev.kind);
           haptics.pulse('light');
@@ -187,24 +201,32 @@ export function App() {
     });
   }, [audio, sim]);
 
+  const resetUiRefs = useCallback(() => {
+    dragRef.current.pointerId = null;
+    dragRef.current.moved = false;
+    pendingEventsRef.current.length = 0;
+    clearBanner();
+    setShareStatus('');
+  }, [clearBanner]);
+
   const startGame = useCallback(
     (mode: GameMode) => {
-      setShareStatus('');
+      resetUiRefs();
       sim.start(mode);
       syncHud();
       void audio.unlock().then((ok) => {
         if (ok) audio.startForroGroove(1);
       });
     },
-    [audio, sim, syncHud],
+    [audio, resetUiRefs, sim, syncHud],
   );
 
   const restartGame = useCallback(() => {
-    setShareStatus('');
+    resetUiRefs();
     sim.restart();
     syncHud();
     ensureAudioReady();
-  }, [ensureAudioReady, sim, syncHud]);
+  }, [ensureAudioReady, resetUiRefs, sim, syncHud]);
 
   const toggleMute = useCallback(() => {
     const next = !audio.isMuted;
@@ -218,6 +240,7 @@ export function App() {
   }, [audio, ensureAudioReady]);
 
   const togglePause = useCallback(() => {
+    dragRef.current.pointerId = null;
     if (sim.state.phase === 'paused') {
       sim.resume();
     } else {
@@ -245,25 +268,33 @@ export function App() {
     }
   }, [sim]);
 
-  // Periodic light HUD sync while playing (catches stage_clear auto-advance & special state cleanly)
+  // Light periodic HUD sync while playing (does NOT re-render memoized QuermesseStage)
   useEffect(() => {
     const timer = setInterval(() => {
       if (sim.state.phase === 'playing' || sim.state.phase === 'stage_clear') {
         syncHud();
       }
-    }, 140);
+    }, 160);
     return () => clearInterval(timer);
   }, [sim, syncHud]);
 
-  // Dispose audio & timers cleanly on unmount
+  // Clean unmount disposal + cross-tab storage synchronization
   useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === null || e.key === SAVE_KEY) {
+        sim.syncFromStorage();
+        syncHud();
+      }
+    };
+    window.addEventListener('storage', onStorage);
     return () => {
+      window.removeEventListener('storage', onStorage);
       if (bannerTimerRef.current) clearTimeout(bannerTimerRef.current);
       audio.dispose();
     };
-  }, [audio]);
+  }, [audio, sim, syncHud]);
 
-  // Register deterministic window.__galeraQA contract
+  // Deterministic window.__galeraQA contract
   useEffect(() => {
     return registerGaleraQA({
       slug: MANIFEST.slug,
@@ -316,7 +347,7 @@ export function App() {
     });
   }, [audio, emitEvents, restartGame, sim, startGame, syncHud]);
 
-  // Keyboard & Gamepad controls
+  // Keyboard & Full Gamepad Parity (Menu navigation + D-pad/Stick Aim + Power + Instant Replay)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.code === 'KeyM') {
@@ -340,6 +371,14 @@ export function App() {
         if (e.code === 'Space' || e.code === 'Enter') {
           e.preventDefault();
           startGame('normal');
+        }
+        return;
+      }
+
+      if (sim.state.phase === 'gameover') {
+        if (e.code === 'Space' || e.code === 'Enter') {
+          e.preventDefault();
+          restartGame();
         }
         return;
       }
@@ -372,23 +411,47 @@ export function App() {
 
     window.addEventListener('keydown', onKeyDown);
 
-    // Gamepad polling interval
     const padTimer = setInterval(() => {
       const snap = gamepad.poll();
       if (!snap.connected) return;
+
+      const phase = sim.state.phase;
+      // Menu navigation across Title, Pause, and Game Over via cycleMenuFocus
+      if (phase === 'title' || phase === 'paused' || phase === 'gameover') {
+        if (snap.justPressed[7] || snap.justPressed[9]) {
+          cycleMenuFocus(-1);
+        } else if (snap.justPressed[8] || snap.justPressed[10]) {
+          cycleMenuFocus(1);
+        } else if (snap.justPressed[0]) {
+          cycleMenuFocus(0);
+        } else if (snap.justPressed[6] && phase === 'paused') {
+          togglePause();
+        } else if (snap.justPressed[3] && phase === 'gameover') {
+          restartGame();
+        }
+        return;
+      }
+
       if (snap.justPressed[6]) {
         togglePause();
         return;
       }
-      if (sim.state.phase === 'title' && snap.justPressed[0]) {
-        startGame('normal');
+
+      if (phase === 'stage_clear') {
+        if (snap.justPressed[0]) {
+          sim.advanceFromStageClear();
+          syncHud();
+        }
         return;
       }
-      if (sim.state.phase !== 'playing') return;
-      const axX = snap.axes[0];
-      const axY = snap.axes[1];
-      if (Math.abs(axX) > 0.1 || Math.abs(axY) > 0.1) {
-        sim.adjustAim(axX * 0.045, -axY * 0.035);
+
+      if (phase !== 'playing') return;
+
+      // Combine analog stick and D-pad (pressed[7]=Up, 8=Down, 9=Left, 10=Right)
+      const moveX = snap.axes[0] || (snap.pressed[10] ? 1 : snap.pressed[9] ? -1 : 0);
+      const moveY = snap.axes[1] || (snap.pressed[8] ? 1 : snap.pressed[7] ? -1 : 0);
+      if (Math.abs(moveX) > 0.1 || Math.abs(moveY) > 0.1) {
+        sim.adjustAim(moveX * 0.045, -moveY * 0.035, -moveY * 0.025);
       }
       if (snap.justPressed[0]) {
         ensureAudioReady();
@@ -405,7 +468,7 @@ export function App() {
     };
   }, [emitEvents, ensureAudioReady, gamepad, restartGame, sim, startGame, syncHud, toggleMute, togglePause]);
 
-  // Direct stage pointer/touch slingshot drag-back & quick-tap handler
+  // Direct stage pointer/touch slingshot drag-back, quick-tap & safe OS cancel handler
   const onStagePointerDown = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
       ensureAudioReady();
@@ -416,7 +479,6 @@ export function App() {
       }
       if (sim.state.phase !== 'playing') return;
 
-      // Tap mid-air activates active special immediately!
       if (sim.hasActiveSpecialCandidate()) {
         emitEvents(sim.triggerSpecial());
         syncHud();
@@ -431,7 +493,6 @@ export function App() {
         baseYaw: sim.state.aim.yaw,
         basePitch: sim.state.aim.pitch,
         moved: false,
-        startedAt: performance.now(),
       };
       sim.setAim({}, true);
       syncHud();
@@ -454,7 +515,6 @@ export function App() {
         d.moved = true;
       }
       if (!d.moved) return;
-      // Pull-back metaphor: dragging left aims right, dragging down pitches up & adds power
       const yaw = d.baseYaw - dx * 0.0036;
       const pitch = Math.max(0.05, Math.min(0.66, d.basePitch + dy * 0.0032));
       const power = Math.max(0.45, Math.min(1, 0.55 + Math.hypot(dx, dy) / 180));
@@ -471,7 +531,6 @@ export function App() {
       dragRef.current.pointerId = null;
       if (sim.state.phase !== 'playing') return;
 
-      // Both drag-release AND crisp quick-tap fire the slingshot cleanly!
       if (sim.canLaunch()) {
         emitEvents(sim.launch());
       } else {
@@ -482,8 +541,20 @@ export function App() {
     [emitEvents, sim, syncHud],
   );
 
+  const onStagePointerCancel = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      if (dragRef.current.pointerId !== e.pointerId) return;
+      dragRef.current.pointerId = null;
+      dragRef.current.moved = false;
+      sim.setAim({}, false);
+      syncHud();
+    },
+    [sim, syncHud],
+  );
+
   const handleVisibilityHidden = useCallback(() => {
     if (sim.state.phase === 'playing') {
+      dragRef.current.pointerId = null;
       sim.pause();
       syncHud();
     }
@@ -495,7 +566,7 @@ export function App() {
       : hud.windX > 0
         ? `→ ${hud.windX.toFixed(1)}`
         : `← ${Math.abs(hud.windX).toFixed(1)}`;
-  const activeSpec = hud.activeAmmo ? AMMO_SPECS[hud.activeAmmo] : null;
+  const activeSpec = AMMO_SPECS[hud.displayAmmo];
 
   return (
     <GameShell manifest={MANIFEST} onVisibilityHidden={handleVisibilityHidden}>
@@ -504,24 +575,22 @@ export function App() {
         onPointerDown={onStagePointerDown}
         onPointerMove={onStagePointerMove}
         onPointerUp={onStagePointerUp}
-        onPointerCancel={onStagePointerUp}
+        onPointerCancel={onStagePointerCancel}
       >
         <QuermesseStage
           sim={sim}
           fxRef={fxRef}
           pendingEventsRef={pendingEventsRef}
           onSimEvents={handleSimEvents}
-          onFpsSample={(fps) => {
-            fpsRef.current = fps;
-          }}
+          fpsRef={fpsRef}
         />
 
-        {/* ACTIVE PLAY HUD (<= 3 top clusters + compact bottom ammo rail) */}
+        {/* ACTIVE PLAY HUD */}
         {(hud.phase === 'playing' || hud.phase === 'stage_clear') && (
           <>
             <header className="hud-top" onPointerDown={(e) => e.stopPropagation()}>
               <div className="hud-pill hud-score">
-                <Trophy size={15} className="icon-gold" />
+                <Trophy size={16} className="icon-gold" />
                 <div className="hud-stack">
                   <span className="hud-label">PONTOS</span>
                   <strong className="hud-val">{hud.score.toLocaleString('pt-BR')}</strong>
@@ -532,11 +601,23 @@ export function App() {
               <div className="hud-pill hud-stage">
                 <span className="hud-stage-badge">B{hud.stageIndex}</span>
                 <div className="hud-stack">
-                  <span className="hud-label">{hud.stageName}</span>
+                  <span className="hud-label hud-stage-full">{hud.stageName}</span>
+                  <span className="hud-label hud-stage-short">{hud.stageShortName}</span>
                   <span className="hud-sub">
                     <Target size={12} /> {hud.targetsTotal - hud.targetsRemaining}/{hud.targetsTotal}
                     <span className="sep">·</span>
                     <Wind size={12} /> {windDir}
+                    <span className="sep">·</span>
+                    <span className="hud-par-stars" aria-label={`${hud.projectedStars} estrelas`}>
+                      {[1, 2, 3].map((n) => (
+                        <Star
+                          key={n}
+                          size={11}
+                          className={n <= hud.projectedStars ? 'star-lit' : 'star-dim'}
+                          fill={n <= hud.projectedStars ? 'currentColor' : 'none'}
+                        />
+                      ))}
+                    </span>
                   </span>
                 </div>
               </div>
@@ -548,15 +629,32 @@ export function App() {
                   onClick={toggleMute}
                   aria-label={muted ? 'Ativar som' : 'Silenciar som'}
                 >
-                  {muted ? <VolumeX size={17} /> : <Volume2 size={17} />}
+                  {muted ? <VolumeX size={18} /> : <Volume2 size={18} />}
                 </button>
                 <button type="button" className="hud-icon-btn" onClick={togglePause} aria-label="Pausar">
-                  <Pause size={17} />
+                  <Pause size={18} />
                 </button>
               </div>
             </header>
 
-            {bannerText && (
+            {hud.phase === 'stage_clear' && (
+              <div className="stage-clear-ribbon" aria-live="polite">
+                <div className="ribbon-stars">
+                  {[1, 2, 3].map((n) => (
+                    <Star
+                      key={n}
+                      size={22}
+                      className={n <= hud.lastClearStars ? 'star-lit' : 'star-dim'}
+                      fill={n <= hud.lastClearStars ? 'currentColor' : 'none'}
+                    />
+                  ))}
+                </div>
+                <strong>{hud.lastClearCombo ? 'COMBO QUERMESSE!' : 'BARRACA LIMPA!'}</strong>
+                <span>+{hud.lastClearBonus.toLocaleString('pt-BR')} bônus</span>
+              </div>
+            )}
+
+            {bannerText && hud.phase === 'playing' && (
               <div className="hud-toast" aria-live="polite">
                 <Sparkles size={15} />
                 <span>{bannerText}</span>
@@ -565,19 +663,17 @@ export function App() {
 
             <footer className="hud-bottom" onPointerDown={(e) => e.stopPropagation()}>
               <div className="ammo-tray">
-                {activeSpec && (
-                  <div className="ammo-active" style={{ borderColor: activeSpec.color }}>
-                    <span className="ammo-dot" style={{ background: activeSpec.color }} />
-                    <div className="ammo-meta">
-                      <strong>{activeSpec.name}</strong>
-                      <span>
-                        {hud.canSpecial
-                          ? `TOQUE: ${activeSpec.specialName.toUpperCase()}!`
-                          : `Especial: ${activeSpec.specialName}`}
-                      </span>
-                    </div>
+                <div className="ammo-active" style={{ borderColor: activeSpec.color }}>
+                  <span className="ammo-dot" style={{ background: activeSpec.color }} />
+                  <div className="ammo-meta">
+                    <strong>{activeSpec.name}</strong>
+                    <span>
+                      {hud.canSpecial
+                        ? `TOQUE: ${activeSpec.specialName.toUpperCase()}!`
+                        : `Especial: ${activeSpec.specialName}`}
+                    </span>
                   </div>
-                )}
+                </div>
 
                 <div className="ammo-queue" aria-label="Munição restante">
                   {hud.ammoRemaining.map((kind, i) => (
@@ -588,15 +684,13 @@ export function App() {
                       title={AMMO_SPECS[kind].name}
                     />
                   ))}
-                  {hud.ammoRemaining.length === 0 && !activeSpec && (
-                    <span className="ammo-empty">Último tiro!</span>
-                  )}
+                  {hud.isLastShot && <span className="ammo-empty">Último!</span>}
                 </div>
               </div>
 
               <div className="hud-right-status">
                 <span className={`pinata-badge ${hud.pinataPoppedStage ? 'popped' : ''}`}>
-                  <Flame size={13} />
+                  <Flame size={14} />
                   {hud.pinataPoppedStage ? 'Piñata OK!' : 'Piñata +750'}
                 </span>
                 <button
@@ -618,7 +712,7 @@ export function App() {
         {/* FRAME 0 LIVE-WORLD TITLE OVERLAY */}
         {hud.phase === 'title' && (
           <div className="overlay-backdrop overlay-title" onPointerDown={(e) => e.stopPropagation()}>
-            <div className="title-card" role="dialog" aria-label="Estilingue na Quermesse">
+            <div className="title-card" role="dialog" data-menu="true" aria-label="Estilingue na Quermesse">
               <div className="title-badge">GALERA GAMES · QUERMESSE 3D</div>
               <h1 className="title-heading">
                 Estilingue na <span>Quermesse</span>
@@ -664,7 +758,7 @@ export function App() {
         {/* PAUSE MODAL */}
         {hud.phase === 'paused' && (
           <div className="overlay-backdrop" onPointerDown={(e) => e.stopPropagation()}>
-            <div className="modal-card" role="dialog" aria-label="Jogo Pausado">
+            <div className="modal-card" role="dialog" data-menu="true" aria-label="Jogo Pausado">
               <h2>Pausa na Barraca</h2>
               <p className="modal-sub">
                 Barraca {hud.stageIndex} · {hud.stageName}
@@ -684,7 +778,12 @@ export function App() {
         {/* GAME OVER / DAILY VICTORY MODAL */}
         {hud.phase === 'gameover' && (
           <div className="overlay-backdrop" onPointerDown={(e) => e.stopPropagation()}>
-            <div className="modal-card modal-gameover" role="dialog" aria-label="Fim da Rodada">
+            <div
+              className="modal-card modal-gameover"
+              role="dialog"
+              data-menu="true"
+              aria-label="Fim da Rodada"
+            >
               <div className="gameover-badge">
                 {hud.runOutcome === 'cleared_daily'
                   ? `BARRACA DO DIA #${hud.dailyCode} COMPLETA!`

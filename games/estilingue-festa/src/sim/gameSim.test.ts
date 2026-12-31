@@ -189,4 +189,62 @@ describe('Estilingue na Quermesse — Headless Simulation', () => {
     expect(after.dailyDate).toBe('2026-06-25');
     expect(after.dailyBest).toBe(4200);
   });
+
+  it('guards triggerGameOver() on title as a strict no-op without persisting', () => {
+    const storage = createMemoryStorage();
+    const sim = new QuermesseSim({ storage });
+    expect(sim.state.phase).toBe('title');
+    const evs = sim.triggerGameOver();
+    expect(evs).toEqual([]);
+    expect(sim.state.phase).toBe('title');
+    expect(storage.getItem('galera:estilingue-festa:save:v1')).toBeNull();
+  });
+
+  it('preserves concurrent cross-tab totalRuns & pinatasPopped deltas and syncs via syncFromStorage()', () => {
+    const sharedStorage = createMemoryStorage();
+    const tabA = new QuermesseSim({ storage: sharedStorage, now: () => new Date('2026-06-24T12:00:00Z') });
+    const tabB = new QuermesseSim({ storage: sharedStorage, now: () => new Date('2026-06-24T12:00:00Z') });
+
+    tabA.start('daily');
+    tabB.start('daily');
+    expect(tabB.getSaveSnapshot().totalRuns).toBe(2);
+
+    // Tab A pops a piñata while Tab B has stale in-memory state, then Tab B also pops a piñata
+    tabA.aimAtWorldPoint(tabA.state.pinata.x, tabA.state.pinata.y, tabA.state.pinata.z, 0.98);
+    tabA.launch();
+    for (let i = 0; i < 35; i++) tabA.step(1 / 60);
+
+    tabB.aimAtWorldPoint(tabB.state.pinata.x, tabB.state.pinata.y, tabB.state.pinata.z, 0.98);
+    tabB.launch();
+    for (let i = 0; i < 35; i++) tabB.step(1 / 60);
+
+    const stored = createQuermesseSaveStore(sharedStorage).load();
+    expect(stored.totalRuns).toBe(2);
+    expect(stored.pinatasPopped).toBe(2);
+
+    tabA.syncFromStorage();
+    expect(tabA.state.bestScore).toBe(stored.bestScore);
+    expect(tabA.state.dailyBest).toBe(stored.dailyBest);
+  });
+
+  it('survives throwing storage implementations without crashing gameplay', () => {
+    const throwingStorage = {
+      getItem() {
+        throw new Error('SecurityError');
+      },
+      setItem() {
+        throw new Error('QuotaExceededError');
+      },
+      removeItem() {
+        throw new Error('SecurityError');
+      },
+    };
+    const sim = new QuermesseSim({ storage: throwingStorage });
+    sim.start('normal', 42);
+    sim.launch();
+    for (let i = 0; i < 15; i++) sim.step(1 / 60);
+    expect(sim.state.score).toBeGreaterThanOrEqual(250);
+    const over = sim.triggerGameOver();
+    expect(over.some((e) => e.type === 'gameover')).toBe(true);
+  });
 });

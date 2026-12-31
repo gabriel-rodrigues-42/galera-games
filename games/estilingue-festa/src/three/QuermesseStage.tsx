@@ -3,7 +3,7 @@ import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import type { QuermesseSim, SimEvent } from '../sim/gameSim';
 import { SLING_ORIGIN } from '../sim/physics';
-import { AMMO_SPECS, type AmmoKind } from '../sim/stages';
+import type { AmmoKind } from '../sim/stages';
 
 export interface StageFxState {
   shake: number;
@@ -131,7 +131,7 @@ function releaseTexturePack(): void {
   }
 }
 
-// Module-level scratch objects (ZERO hot-loop allocations per three-r3f-rapier)
+// Module-level scratch objects & helpers (ZERO hot-loop allocations per three-r3f-rapier)
 const SCRATCH_OBJ = new THREE.Object3D();
 const SCRATCH_COLOR = new THREE.Color();
 const SCRATCH_VEC_A = new THREE.Vector3();
@@ -139,8 +139,11 @@ const SCRATCH_VEC_B = new THREE.Vector3();
 const SCRATCH_MID = new THREE.Vector3();
 const SCRATCH_UP = new THREE.Vector3(0, 1, 0);
 const SCRATCH_QUAT = new THREE.Quaternion();
+const COLLECTED_EVENTS: SimEvent[] = [];
 
 const MAX_BLOCKS = 24;
+const MAX_BARRELS = 8;
+const MAX_LANTERNS = 10;
 const MAX_PARTICLES = 72;
 const MAX_TRAJ_DOTS = 16;
 const MAX_PROJECTILES = 4;
@@ -194,12 +197,166 @@ function makeParticlePool(): ConfettiParticle[] {
   }));
 }
 
+function updateBandTransform(
+  mesh: THREE.Mesh | null,
+  forkX: number,
+  pouchX: number,
+  pouchY: number,
+  pouchZ: number,
+): void {
+  if (!mesh) return;
+  SCRATCH_VEC_A.set(SLING_ORIGIN.x + forkX, SLING_ORIGIN.y + 0.34, SLING_ORIGIN.z - 0.08);
+  SCRATCH_VEC_B.set(pouchX, pouchY, pouchZ);
+  SCRATCH_MID.copy(SCRATCH_VEC_A).add(SCRATCH_VEC_B).multiplyScalar(0.5);
+  mesh.position.copy(SCRATCH_MID);
+  const len = Math.max(0.08, SCRATCH_VEC_A.distanceTo(SCRATCH_VEC_B));
+  mesh.scale.set(1, len, 1);
+  SCRATCH_VEC_B.sub(SCRATCH_VEC_A).normalize();
+  SCRATCH_QUAT.setFromUnitVectors(SCRATCH_UP, SCRATCH_VEC_B);
+  mesh.quaternion.copy(SCRATCH_QUAT);
+}
+
+function hideInstancedTail(mesh: THREE.InstancedMesh | null, start: number, maxCount: number): void {
+  if (!mesh) return;
+  for (let i = start; i < maxCount; i++) {
+    SCRATCH_OBJ.position.set(0, -40, 0);
+    SCRATCH_OBJ.rotation.set(0, 0, 0);
+    SCRATCH_OBJ.scale.setScalar(0.0001);
+    SCRATCH_OBJ.updateMatrix();
+    mesh.setMatrixAt(i, SCRATCH_OBJ.matrix);
+  }
+  mesh.instanceMatrix.needsUpdate = true;
+  if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+}
+
+interface FlagSpec {
+  x: number;
+  y: number;
+  z: number;
+  color: number;
+  phase: number;
+}
+
+const FLAG_SPECS: readonly FlagSpec[] = (() => {
+  const items: FlagSpec[] = [];
+  const palette = [0xe8453c, 0xffb830, 0x18b8a4, 0xf2649d, 0xff8d29];
+  // Main booth bunting (15 flags)
+  for (let i = 0; i < 15; i++) {
+    const t = i / 14;
+    const x = -5.4 + t * 10.8;
+    const sag = Math.sin(t * Math.PI) * 0.62;
+    items.push({ x, y: 5.55 - sag, z: -2.85, color: palette[i % palette.length], phase: i * 0.55 });
+  }
+  // Flanking left & right fairground bunting (8 flags filling desktop widescreen)
+  for (let i = 0; i < 4; i++) {
+    const t = i / 3;
+    const sag = Math.sin(t * Math.PI) * 0.36;
+    items.push({
+      x: -8.6 + t * 3.6,
+      y: 5.2 - sag,
+      z: -3.2,
+      color: palette[(i + 1) % palette.length],
+      phase: i * 0.7,
+    });
+    items.push({
+      x: 5.0 + t * 3.6,
+      y: 5.2 - sag,
+      z: -3.2,
+      color: palette[(i + 3) % palette.length],
+      phase: i * 0.7 + 1.2,
+    });
+  }
+  return items;
+})();
+
+const SIDE_CRATE_POSITIONS: readonly [number, number, number, number][] = [
+  [-6.2, 0.45, -1.6, 0.14],
+  [-6.5, 1.32, -1.7, -0.08],
+  [-5.7, 0.45, -0.5, -0.22],
+  [6.2, 0.45, -1.6, -0.14],
+  [6.5, 1.32, -1.7, 0.11],
+  [5.7, 0.45, -0.5, 0.2],
+];
+
+/**
+ * Renders the 3 unmistakable crafted Festa Junina projectile silhouettes
+ * (Espiga corn cob with husk, fluffy triple-puff Pipoca, striped Rojão rocket with fuse)
+ * using shared geometries & materials passed in from parent.
+ */
+function CraftedProjectileModel({
+  kind,
+  mats,
+}: {
+  kind: AmmoKind;
+  mats: {
+    corn: THREE.Material;
+    husk: THREE.Material;
+    popcorn: THREE.Material;
+    rojaoBody: THREE.Material;
+    rojaoStripe: THREE.Material;
+    spark: THREE.Material;
+  };
+}) {
+  if (kind === 'espiga') {
+    return (
+      <group>
+        <mesh material={mats.corn}>
+          <capsuleGeometry args={[0.17, 0.34, 6, 10]} />
+        </mesh>
+        <mesh position={[-0.12, -0.18, 0]} rotation={[0, 0, 0.35]} material={mats.husk}>
+          <coneGeometry args={[0.12, 0.34, 6]} />
+        </mesh>
+        <mesh position={[0.12, -0.18, 0]} rotation={[0, 0, -0.35]} material={mats.husk}>
+          <coneGeometry args={[0.12, 0.34, 6]} />
+        </mesh>
+        <mesh position={[0, -0.19, 0.1]} rotation={[0.35, 0, 0]} material={mats.husk}>
+          <coneGeometry args={[0.12, 0.32, 6]} />
+        </mesh>
+      </group>
+    );
+  }
+  if (kind === 'pipoca') {
+    return (
+      <group>
+        <mesh position={[0, 0.08, 0]} material={mats.popcorn}>
+          <dodecahedronGeometry args={[0.21, 0]} />
+        </mesh>
+        <mesh position={[-0.15, -0.06, 0.07]} material={mats.popcorn}>
+          <dodecahedronGeometry args={[0.16, 0]} />
+        </mesh>
+        <mesh position={[0.15, -0.06, -0.05]} material={mats.popcorn}>
+          <dodecahedronGeometry args={[0.16, 0]} />
+        </mesh>
+        <mesh position={[0, -0.14, 0]} material={mats.rojaoBody}>
+          <torusGeometry args={[0.14, 0.035, 6, 10]} />
+        </mesh>
+      </group>
+    );
+  }
+  return (
+    <group>
+      <mesh material={mats.rojaoBody}>
+        <cylinderGeometry args={[0.14, 0.14, 0.42, 10]} />
+      </mesh>
+      <mesh position={[0, 0.02, 0]} material={mats.rojaoStripe}>
+        <cylinderGeometry args={[0.15, 0.15, 0.12, 10]} />
+      </mesh>
+      <mesh position={[0, 0.3, 0]} material={mats.corn}>
+        <coneGeometry args={[0.17, 0.24, 10]} />
+      </mesh>
+      <mesh position={[0, -0.27, 0]} material={mats.spark}>
+        <octahedronGeometry args={[0.1, 0]} />
+      </mesh>
+    </group>
+  );
+}
+
 interface InnerStageProps {
   sim: QuermesseSim;
   fxRef: React.MutableRefObject<StageFxState>;
   pendingEventsRef: React.MutableRefObject<SimEvent[]>;
   onSimEvents: (events: SimEvent[]) => void;
-  onFpsSample: (fps: number) => void;
+  fpsRef: React.MutableRefObject<number>;
   reducedMotion: boolean;
   softGL: boolean;
 }
@@ -209,7 +366,7 @@ function QuermesseWorld({
   fxRef,
   pendingEventsRef,
   onSimEvents,
-  onFpsSample,
+  fpsRef,
   reducedMotion,
   softGL,
 }: InnerStageProps) {
@@ -221,9 +378,11 @@ function QuermesseWorld({
 
   const lastAspectRef = useRef(-1);
 
-  // Lazy Rapier3D rigid-body debris world (for authentic bouncing carnival confetti chips/splinters)
+  // Lazy Rapier3D rigid-body debris world (authentic bouncing carnival debris on hardware WebGL)
   const rapierRef = useRef<RapierDebrisRuntime | null>(null);
   const rapierMeshRef = useRef<THREE.InstancedMesh>(null);
+  const rapierIdleRef = useRef(true);
+  const particlesIdleRef = useRef(true);
 
   useEffect(() => {
     let cancelled = false;
@@ -235,7 +394,6 @@ function QuermesseWorld({
         await RAPIER.init();
         if (cancelled) return;
         const world = new RAPIER.World({ x: 0, y: -18, z: 0 });
-        // Booth countertop collider
         const floorDesc = RAPIER.ColliderDesc.cuboid(4.8, 0.2, 3.2).setTranslation(0, -0.2, -1.1);
         world.createCollider(floorDesc);
 
@@ -282,7 +440,13 @@ function QuermesseWorld({
   const canMeshRef = useRef<THREE.InstancedMesh>(null);
   const crateMeshRef = useRef<THREE.InstancedMesh>(null);
   const barrelMeshRef = useRef<THREE.InstancedMesh>(null);
+  const barrelHoopMeshRef = useRef<THREE.InstancedMesh>(null);
+  const barrelFuseMeshRef = useRef<THREE.InstancedMesh>(null);
   const lanternMeshRef = useRef<THREE.InstancedMesh>(null);
+  const lanternTasselMeshRef = useRef<THREE.InstancedMesh>(null);
+  const flagMeshRef = useRef<THREE.InstancedMesh>(null);
+  const awningMeshRef = useRef<THREE.InstancedMesh>(null);
+  const sideCratesMeshRef = useRef<THREE.InstancedMesh>(null);
   const trajMeshRef = useRef<THREE.InstancedMesh>(null);
   const particleMeshRef = useRef<THREE.InstancedMesh>(null);
   const shockMeshRef = useRef<THREE.Mesh>(null);
@@ -290,13 +454,19 @@ function QuermesseWorld({
   const slingGroupRef = useRef<THREE.Group>(null);
   const bandLeftRef = useRef<THREE.Mesh>(null);
   const bandRightRef = useRef<THREE.Mesh>(null);
-  const pouchMeshRef = useRef<THREE.Mesh>(null);
-  const loadedAmmoRef = useRef<THREE.Group>(null);
+  const pouchMeshRef = useRef<THREE.Group>(null);
+  const loadedEspigaRef = useRef<THREE.Group>(null);
+  const loadedPipocaRef = useRef<THREE.Group>(null);
+  const loadedRojaoRef = useRef<THREE.Group>(null);
 
   const pinataGroupRef = useRef<THREE.Group>(null);
   const pinataRopeRef = useRef<THREE.Mesh>(null);
-  const bandeirinhasRef = useRef<THREE.Group>(null);
-  const projectileRefs = useRef<(THREE.Group | null)[]>([null, null, null, null]);
+
+  // Flying projectile groups (4 pooled slots, each containing espiga/pipoca/rojao child toggles)
+  const projGroupRefs = useRef<(THREE.Group | null)[]>([null, null, null, null]);
+  const projEspigaRefs = useRef<(THREE.Group | null)[]>([null, null, null, null]);
+  const projPipocaRefs = useRef<(THREE.Group | null)[]>([null, null, null, null]);
+  const projRojaoRefs = useRef<(THREE.Group | null)[]>([null, null, null, null]);
 
   const particlesRef = useRef<ConfettiParticle[]>(makeParticlePool());
   const particleCursorRef = useRef(0);
@@ -304,7 +474,215 @@ function QuermesseWorld({
   const fpsAccRef = useRef({ frames: 0, elapsed: 0 });
   const simTimeRef = useRef(0);
 
+  // Precomputed geometries/materials disposed on unmount
+  const geometries = useMemo(
+    () => ({
+      can: new THREE.CylinderGeometry(0.31, 0.31, 0.78, 16),
+      crate: new THREE.BoxGeometry(1, 1, 1),
+      barrel: new THREE.CylinderGeometry(0.38, 0.36, 0.84, 16),
+      barrelHoop: new THREE.TorusGeometry(0.39, 0.045, 6, 16),
+      barrelFuse: new THREE.OctahedronGeometry(0.13, 0),
+      lantern: new THREE.SphereGeometry(0.36, 10, 8),
+      lanternTassel: new THREE.ConeGeometry(0.14, 0.32, 6),
+      flag: new THREE.ConeGeometry(0.28, 0.52, 3),
+      awning: new THREE.BoxGeometry(1.18, 0.48, 0.85),
+      dot: new THREE.SphereGeometry(0.085, 8, 8),
+      confetti: new THREE.BoxGeometry(1, 0.25, 1),
+      shock: new THREE.RingGeometry(0.25, 0.45, 24),
+      band: new THREE.CylinderGeometry(0.046, 0.046, 1, 8),
+      starPoint: new THREE.ConeGeometry(0.2, 0.45, 5),
+    }),
+    [],
+  );
+
+  const materials = useMemo(() => {
+    const surface = (opts: THREE.MeshStandardMaterialParameters): THREE.Material =>
+      softGL
+        ? new THREE.MeshLambertMaterial({
+            map: opts.map,
+            color: opts.color,
+            emissive: opts.emissive,
+            emissiveIntensity: opts.emissiveIntensity,
+          })
+        : new THREE.MeshStandardMaterial(opts);
+
+    const woodMat = surface({ map: textures.wood, roughness: 0.76, metalness: 0.05 });
+    const strawMat = surface({ map: textures.straw, roughness: 0.86, metalness: 0.02 });
+    const tinMat = surface({
+      map: textures.tin,
+      emissive: '#352214',
+      emissiveIntensity: 0.22,
+      roughness: 0.32,
+      metalness: 0.35,
+    });
+    const crateMat = surface({ map: textures.crate, roughness: 0.78, metalness: 0.04 });
+    const barrelMat = surface({
+      color: '#f0392f',
+      emissive: '#78140c',
+      emissiveIntensity: 0.45,
+      roughness: 0.42,
+      metalness: 0.22,
+    });
+    const barrelHoopMat = surface({
+      color: '#ffd24d',
+      emissive: '#9c6300',
+      emissiveIntensity: 0.35,
+      roughness: 0.3,
+      metalness: 0.65,
+    });
+    const barrelFuseMat = surface({
+      color: '#fff4a3',
+      emissive: '#ff8a1f',
+      emissiveIntensity: 1.4,
+      roughness: 0.2,
+    });
+    const lanternMat = surface({
+      color: '#ffe07d',
+      emissive: '#ff9624',
+      emissiveIntensity: 0.85,
+      roughness: 0.35,
+      metalness: 0.04,
+    });
+    const lanternTasselMat = surface({
+      color: '#e8453c',
+      emissive: '#6e1410',
+      emissiveIntensity: 0.3,
+      roughness: 0.6,
+    });
+    const pinataMat = surface({ map: textures.pinata, roughness: 0.6, metalness: 0.05 });
+    const pinataGoldMat = surface({ color: '#ffb830', roughness: 0.45 });
+    const pinataTealMat = surface({ color: '#18b8a4', roughness: 0.45 });
+    const backdropMat = new THREE.MeshBasicMaterial({ map: textures.backdrop });
+    const bandMat = surface({ color: '#e8453c', roughness: 0.5 });
+    const leatherMat = surface({ color: '#542612', roughness: 0.82 });
+    const brassMat = surface({ color: '#ffcb52', metalness: 0.7, roughness: 0.3 });
+    const dotMat = surface({
+      color: '#ffdf78',
+      emissive: '#ffa624',
+      emissiveIntensity: 0.7,
+      roughness: 0.3,
+    });
+    const confettiMat = surface({ color: '#ffffff', roughness: 0.4, metalness: 0.1 });
+    const flagMat = surface({ color: '#ffffff', roughness: 0.62 });
+    const awningMat = surface({ color: '#ffffff', roughness: 0.68 });
+    const shockMat = new THREE.MeshBasicMaterial({
+      color: '#ffb830',
+      transparent: true,
+      opacity: 0,
+      side: THREE.DoubleSide,
+    });
+    const corn = surface({
+      color: '#ffc636',
+      emissive: '#a66500',
+      emissiveIntensity: 0.28,
+      roughness: 0.42,
+    });
+    const husk = surface({ color: '#3ea84b', roughness: 0.65 });
+    const popcorn = surface({
+      color: '#fff6d6',
+      emissive: '#6e5826',
+      emissiveIntensity: 0.22,
+      roughness: 0.5,
+    });
+    const rojaoBody = surface({
+      color: '#ef3f36',
+      emissive: '#781410',
+      emissiveIntensity: 0.3,
+      roughness: 0.4,
+    });
+    const rojaoStripe = surface({ color: '#18c4af', roughness: 0.45 });
+    const spark = surface({
+      color: '#fff2a6',
+      emissive: '#ff951c',
+      emissiveIntensity: 1.5,
+      roughness: 0.2,
+    });
+
+    return {
+      woodMat,
+      strawMat,
+      tinMat,
+      crateMat,
+      barrelMat,
+      barrelHoopMat,
+      barrelFuseMat,
+      lanternMat,
+      lanternTasselMat,
+      pinataMat,
+      pinataGoldMat,
+      pinataTealMat,
+      backdropMat,
+      bandMat,
+      leatherMat,
+      brassMat,
+      dotMat,
+      confettiMat,
+      flagMat,
+      awningMat,
+      shockMat,
+      proj: { corn, husk, popcorn, rojaoBody, rojaoStripe, spark },
+    };
+  }, [softGL, textures]);
+
+  useEffect(() => {
+    return () => {
+      Object.values(geometries).forEach((g) => g.dispose());
+      Object.entries(materials).forEach(([k, m]) => {
+        if (k === 'proj') {
+          Object.values(m as Record<string, THREE.Material>).forEach((pm) => pm.dispose());
+        } else {
+          (m as THREE.Material).dispose();
+        }
+      });
+    };
+  }, [geometries, materials]);
+
+  // Populate static instanced meshes once (awning slats, side fairground crates, initial flags)
+  useEffect(() => {
+    if (awningMeshRef.current) {
+      const xs = [-3.6, -2.4, -1.2, 0, 1.2, 2.4, 3.6];
+      xs.forEach((x, idx) => {
+        SCRATCH_OBJ.position.set(x, 5.95, -2.35);
+        SCRATCH_OBJ.rotation.set(0, 0, 0);
+        SCRATCH_OBJ.scale.set(1, 1, 1);
+        SCRATCH_OBJ.updateMatrix();
+        awningMeshRef.current!.setMatrixAt(idx, SCRATCH_OBJ.matrix);
+        SCRATCH_COLOR.set(idx % 2 === 0 ? '#e8453c' : '#fff0cf');
+        awningMeshRef.current!.setColorAt(idx, SCRATCH_COLOR);
+      });
+      awningMeshRef.current.instanceMatrix.needsUpdate = true;
+      if (awningMeshRef.current.instanceColor) awningMeshRef.current.instanceColor.needsUpdate = true;
+    }
+
+    if (sideCratesMeshRef.current) {
+      SIDE_CRATE_POSITIONS.forEach(([x, y, z, ry], idx) => {
+        SCRATCH_OBJ.position.set(x, y, z);
+        SCRATCH_OBJ.rotation.set(0, ry, 0);
+        SCRATCH_OBJ.scale.set(0.95, 0.88, 0.92);
+        SCRATCH_OBJ.updateMatrix();
+        sideCratesMeshRef.current!.setMatrixAt(idx, SCRATCH_OBJ.matrix);
+      });
+      sideCratesMeshRef.current.instanceMatrix.needsUpdate = true;
+    }
+
+    if (flagMeshRef.current) {
+      FLAG_SPECS.forEach((f, idx) => {
+        SCRATCH_OBJ.position.set(f.x, f.y, f.z);
+        SCRATCH_OBJ.rotation.set(0, 0, Math.PI);
+        SCRATCH_OBJ.scale.set(1, 1, 1);
+        SCRATCH_OBJ.updateMatrix();
+        flagMeshRef.current!.setMatrixAt(idx, SCRATCH_OBJ.matrix);
+        SCRATCH_COLOR.setHex(f.color);
+        flagMeshRef.current!.setColorAt(idx, SCRATCH_COLOR);
+      });
+      flagMeshRef.current.instanceMatrix.needsUpdate = true;
+      if (flagMeshRef.current.instanceColor) flagMeshRef.current.instanceColor.needsUpdate = true;
+    }
+  }, []);
+
   const spawnBurst = (x: number, y: number, z: number, count: number, speed: number, tint?: number) => {
+    if (reducedMotion) return;
+    particlesIdleRef.current = false;
     const pool = particlesRef.current;
     for (let i = 0; i < count; i++) {
       const idx = particleCursorRef.current % MAX_PARTICLES;
@@ -330,10 +708,10 @@ function QuermesseWorld({
       p.colorHex = tint ?? CONFETTI_PALETTE[idx % CONFETTI_PALETTE.length];
     }
 
-    // Trigger Rapier3D bouncing debris burst if active
     const rt = rapierRef.current;
-    if (rt && !reducedMotion) {
+    if (rt) {
       rt.activeSec = 1.9;
+      rapierIdleRef.current = false;
       for (let i = 0; i < rt.bodies.length; i++) {
         const rb = rt.bodies[i];
         const a = (i / rt.bodies.length) * Math.PI * 2;
@@ -351,7 +729,8 @@ function QuermesseWorld({
 
   const processEvents = (events: SimEvent[]) => {
     const fx = fxRef.current;
-    for (const ev of events) {
+    for (let i = 0; i < events.length; i++) {
+      const ev = events[i];
       if (ev.type === 'launch') {
         fx.shake = Math.max(fx.shake, 0.08);
       } else if (ev.type === 'impact') {
@@ -361,203 +740,95 @@ function QuermesseWorld({
         fx.shake = Math.max(fx.shake, 0.16);
         spawnBurst(ev.x, ev.y, ev.z, 12, 5.2);
       } else if (ev.type === 'explosion') {
-        fx.shake = Math.max(fx.shake, 0.36);
-        fx.hitstop = reducedMotion ? 0 : 0.045;
-        fx.shockwave = 1;
-        fx.shockX = ev.x;
-        fx.shockY = ev.y;
-        fx.shockZ = ev.z;
-        fx.shockColor = ev.source === 'barrel' ? 0xe8453c : 0x18b8a4;
+        fx.shake = Math.max(fx.shake, 0.34);
+        fx.hitstop = reducedMotion ? 0 : 0.04;
+        if (!reducedMotion) {
+          fx.shockwave = 1;
+          fx.shockX = ev.x;
+          fx.shockY = ev.y;
+          fx.shockZ = ev.z;
+          fx.shockColor = ev.source === 'barrel' ? 0xe8453c : 0x18b8a4;
+        }
         spawnBurst(ev.x, ev.y, ev.z, 22, 7.6);
       } else if (ev.type === 'special') {
         fx.shake = Math.max(fx.shake, 0.15);
         spawnBurst(ev.x, ev.y, ev.z, 12, 5.0, ev.kind === 'pipoca' ? 0xfff4d2 : 0xffb830);
       } else if (ev.type === 'pinata-pop') {
         fx.shake = Math.max(fx.shake, 0.32);
-        fx.hitstop = reducedMotion ? 0 : 0.05;
-        fx.shockwave = 1;
-        fx.shockX = ev.x;
-        fx.shockY = ev.y;
-        fx.shockZ = ev.z;
-        fx.shockColor = 0xf2649d;
-        spawnBurst(ev.x, ev.y, ev.z, 28, 8.2);
+        fx.hitstop = reducedMotion ? 0 : 0.045;
+        if (!reducedMotion) {
+          fx.shockwave = 1;
+          fx.shockX = ev.x;
+          fx.shockY = ev.y;
+          fx.shockZ = ev.z;
+          fx.shockColor = 0xf2649d;
+        }
+        spawnBurst(ev.x, ev.y, ev.z, 26, 8.0);
       } else if (ev.type === 'stage-clear') {
-        spawnBurst(0, 2.5, -1.2, 26, 7.2);
+        spawnBurst(0, 2.5, -1.2, 24, 7.0);
       }
     }
   };
-
-  // Precomputed geometries/materials disposed on unmount
-  const geometries = useMemo(
-    () => ({
-      can: new THREE.CylinderGeometry(0.31, 0.31, 0.78, 16),
-      crate: new THREE.BoxGeometry(1, 1, 1),
-      barrel: new THREE.CylinderGeometry(0.38, 0.35, 0.92, 16),
-      lantern: new THREE.OctahedronGeometry(0.38, 1),
-      dot: new THREE.SphereGeometry(0.085, 8, 8),
-      confetti: new THREE.BoxGeometry(1, 0.25, 1),
-      shock: new THREE.RingGeometry(0.25, 0.45, 24),
-      band: new THREE.CylinderGeometry(0.045, 0.045, 1, 8),
-    }),
-    [],
-  );
-
-  const materials = useMemo(() => {
-    const woodMat = new THREE.MeshStandardMaterial({
-      map: textures.wood,
-      roughness: 0.78,
-      metalness: 0.05,
-    });
-    const strawMat = new THREE.MeshStandardMaterial({
-      map: textures.straw,
-      roughness: 0.88,
-      metalness: 0.02,
-    });
-    const tinMat = new THREE.MeshStandardMaterial({
-      map: textures.tin,
-      roughness: 0.34,
-      metalness: 0.45,
-    });
-    const crateMat = new THREE.MeshStandardMaterial({
-      map: textures.crate,
-      roughness: 0.8,
-      metalness: 0.04,
-    });
-    const barrelMat = new THREE.MeshStandardMaterial({
-      map: textures.tin,
-      color: '#ff6959',
-      emissive: '#5a120a',
-      emissiveIntensity: 0.35,
-      roughness: 0.45,
-      metalness: 0.25,
-    });
-    const lanternMat = new THREE.MeshStandardMaterial({
-      color: '#ffd166',
-      emissive: '#ff8a1f',
-      emissiveIntensity: 0.75,
-      roughness: 0.35,
-      metalness: 0.05,
-    });
-    const pinataMat = new THREE.MeshStandardMaterial({
-      map: textures.pinata,
-      roughness: 0.65,
-      metalness: 0.05,
-    });
-    const backdropMat = new THREE.MeshBasicMaterial({
-      map: textures.backdrop,
-    });
-    const bandMat = new THREE.MeshStandardMaterial({
-      color: '#e8453c',
-      roughness: 0.55,
-    });
-    const dotMat = new THREE.MeshStandardMaterial({
-      color: '#ffda6b',
-      emissive: '#ff9f1c',
-      emissiveIntensity: 0.65,
-      roughness: 0.3,
-    });
-    const confettiMat = new THREE.MeshStandardMaterial({
-      color: '#ffffff',
-      roughness: 0.4,
-      metalness: 0.1,
-    });
-    const shockMat = new THREE.MeshBasicMaterial({
-      color: '#ffb830',
-      transparent: true,
-      opacity: 0,
-      side: THREE.DoubleSide,
-    });
-    return {
-      woodMat,
-      strawMat,
-      tinMat,
-      crateMat,
-      barrelMat,
-      lanternMat,
-      pinataMat,
-      backdropMat,
-      bandMat,
-      dotMat,
-      confettiMat,
-      shockMat,
-    };
-  }, [textures]);
-
-  useEffect(() => {
-    return () => {
-      Object.values(geometries).forEach((g) => g.dispose());
-      Object.values(materials).forEach((m) => m.dispose());
-    };
-  }, [geometries, materials]);
-
-  // Decorative bandeirinhas layout (precomputed once, zero hot-loop allocations)
-  const flags = useMemo(() => {
-    const items: Array<{ x: number; y: number; z: number; color: string; phase: number }> = [];
-    const palette = ['#e8453c', '#ffb830', '#18b8a4', '#f2649d', '#ff8d29'];
-    for (let i = 0; i < 15; i++) {
-      const t = i / 14;
-      const x = -5.6 + t * 11.2;
-      const sag = Math.sin(t * Math.PI) * 0.62;
-      items.push({ x, y: 5.55 - sag, z: -2.85, color: palette[i % palette.length], phase: i * 0.6 });
-    }
-    return items;
-  }, []);
 
   useFrame((r3fState, rawDelta) => {
     const dt = Math.min(Math.max(rawDelta, 0), 0.05);
     simTimeRef.current += dt;
 
-    // Responsive camera framing updated cleanly inside useFrame when viewport aspect changes
+    // Responsive camera framing (portrait 390x660, landscape 844x390, desktop 1440x900)
     const cam = r3fState.camera as THREE.PerspectiveCamera;
     const aspect = r3fState.size.width / Math.max(1, r3fState.size.height);
-    const baseY = aspect < 0.85 ? 3.65 : aspect > 1.85 ? 3.25 : 3.45;
+    const baseY = aspect < 0.85 ? 3.8 : aspect > 1.85 ? 3.35 : 3.5;
     if (Math.abs(aspect - lastAspectRef.current) > 0.005) {
       lastAspectRef.current = aspect;
       if (aspect < 0.85) {
-        cam.fov = 58;
-        cam.position.set(0, 3.65, 9.65);
+        cam.fov = 60;
+        cam.position.set(0, 3.8, 10.2);
+        cam.lookAt(0, 1.85, -1.2);
       } else if (aspect > 1.85) {
-        cam.fov = 44;
-        cam.position.set(0, 3.25, 8.6);
+        cam.fov = 45;
+        cam.position.set(0, 3.35, 8.85);
+        cam.lookAt(0, 2.1, -1.2);
       } else {
         cam.fov = 46;
-        cam.position.set(0, 3.45, 8.95);
+        cam.position.set(0, 3.5, 9.05);
+        cam.lookAt(0, 2.0, -1.2);
       }
-      cam.lookAt(0, 1.95, -1.2);
       cam.updateProjectionMatrix();
     }
 
-    // FPS tracking
+    // FPS tracking (ref-only, zero React re-renders)
     fpsAccRef.current.frames += 1;
     fpsAccRef.current.elapsed += rawDelta;
     if (fpsAccRef.current.elapsed >= 0.45) {
-      onFpsSample(fpsAccRef.current.frames / fpsAccRef.current.elapsed);
+      fpsRef.current = fpsAccRef.current.frames / fpsAccRef.current.elapsed;
       fpsAccRef.current.frames = 0;
       fpsAccRef.current.elapsed = 0;
     }
 
-    // Drain any events triggered by UI/QA/keyboard outside useFrame
+    // Drain events triggered externally without allocating
     if (pendingEventsRef.current.length > 0) {
-      const queued = pendingEventsRef.current.splice(0, pendingEventsRef.current.length);
-      processEvents(queued);
+      processEvents(pendingEventsRef.current);
+      pendingEventsRef.current.length = 0;
     }
 
-    // Fixed-timestep simulation step (1/60s clamped)
+    // Clamped fixed-timestep simulation step (1/60s)
     const fx = fxRef.current;
     if (fx.hitstop > 0) {
       fx.hitstop = Math.max(0, fx.hitstop - dt);
     } else {
       accumulatorRef.current = Math.min(0.1, accumulatorRef.current + dt);
-      const collected: SimEvent[] = [];
+      COLLECTED_EVENTS.length = 0;
       const FIXED = 1 / 60;
       while (accumulatorRef.current >= FIXED) {
         accumulatorRef.current -= FIXED;
         const evs = sim.step(FIXED);
-        if (evs.length > 0) collected.push(...evs);
+        for (let i = 0; i < evs.length; i++) {
+          COLLECTED_EVENTS.push(evs[i]);
+        }
       }
-      if (collected.length > 0) {
-        processEvents(collected);
-        onSimEvents(collected);
+      if (COLLECTED_EVENTS.length > 0) {
+        processEvents(COLLECTED_EVENTS);
+        onSimEvents(COLLECTED_EVENTS);
       }
     }
 
@@ -566,31 +837,38 @@ function QuermesseWorld({
     // Subtle camera shake decay
     if (fx.shake > 0.001 && !reducedMotion) {
       fx.shake = Math.max(0, fx.shake - dt * 1.6);
-      const sx = Math.sin(simTimeRef.current * 55) * fx.shake * 0.16;
-      const sy = Math.cos(simTimeRef.current * 47) * fx.shake * 0.12;
-      cam.position.x = sx;
-      cam.position.y = baseY + sy;
+      cam.position.x = Math.sin(simTimeRef.current * 55) * fx.shake * 0.16;
+      cam.position.y = baseY + Math.cos(simTimeRef.current * 47) * fx.shake * 0.12;
     } else {
       cam.position.x = 0;
       cam.position.y = baseY;
     }
 
-    // Animate fluttering bandeirinhas
-    if (bandeirinhasRef.current && !reducedMotion) {
-      const children = bandeirinhasRef.current.children;
-      for (let i = 0; i < children.length; i++) {
-        children[i].rotation.x = Math.sin(simTimeRef.current * 3.1 + i * 0.55) * 0.18;
+    // Animate instanced bandeirinhas gently (skip when reducedMotion)
+    if (flagMeshRef.current && !reducedMotion) {
+      for (let i = 0; i < FLAG_SPECS.length; i++) {
+        const f = FLAG_SPECS[i];
+        SCRATCH_OBJ.position.set(f.x, f.y, f.z);
+        SCRATCH_OBJ.rotation.set(Math.sin(simTimeRef.current * 3.0 + f.phase) * 0.18, 0, Math.PI);
+        SCRATCH_OBJ.scale.set(1, 1, 1);
+        SCRATCH_OBJ.updateMatrix();
+        flagMeshRef.current.setMatrixAt(i, SCRATCH_OBJ.matrix);
       }
+      flagMeshRef.current.instanceMatrix.needsUpdate = true;
     }
 
-    // Update swinging overhead piñata & rope
+    // Swinging overhead piñata & rope
     if (pinataGroupRef.current && pinataRopeRef.current) {
       const p = st.pinata;
       pinataGroupRef.current.visible = !p.popped;
       pinataRopeRef.current.visible = !p.popped;
       if (!p.popped) {
         pinataGroupRef.current.position.set(p.x, p.y, p.z);
-        pinataGroupRef.current.rotation.set(0, simTimeRef.current * 0.85, p.angle * 0.7);
+        pinataGroupRef.current.rotation.set(
+          0,
+          reducedMotion ? 0.3 : simTimeRef.current * 0.85,
+          reducedMotion ? 0 : p.angle * 0.7,
+        );
         SCRATCH_VEC_A.set(p.anchorX, p.anchorY, p.anchorZ);
         SCRATCH_VEC_B.set(p.x, p.y + 0.35, p.z);
         SCRATCH_MID.copy(SCRATCH_VEC_A).add(SCRATCH_VEC_B).multiplyScalar(0.5);
@@ -603,10 +881,9 @@ function QuermesseWorld({
       }
     }
 
-    // Update slingshot elastic pullback, bands, and loaded projectile preview
-    const pullBack = st.isPulling
-      ? 0.25 + st.pullRatio * 0.72
-      : 0.18 + Math.sin(simTimeRef.current * 3.2) * 0.04;
+    // Slingshot elastic pullback, bands & crafted loaded projectile
+    const idleBreath = reducedMotion ? 0 : Math.sin(simTimeRef.current * 3.0) * 0.035;
+    const pullBack = st.isPulling ? 0.25 + st.pullRatio * 0.72 : 0.18 + idleBreath;
     const pouchX = SLING_ORIGIN.x - Math.sin(st.aim.yaw) * pullBack * 0.85;
     const pouchY = SLING_ORIGIN.y - Math.sin(st.aim.pitch) * pullBack * 0.55;
     const pouchZ = SLING_ORIGIN.z + Math.cos(st.aim.yaw) * pullBack;
@@ -616,35 +893,40 @@ function QuermesseWorld({
     }
     if (pouchMeshRef.current) {
       pouchMeshRef.current.position.set(pouchX, pouchY, pouchZ);
-    }
-    if (loadedAmmoRef.current) {
-      const showLoaded = Boolean(st.activeAmmo) && st.projectiles.every((p) => !p.active);
-      loadedAmmoRef.current.visible = showLoaded;
-      loadedAmmoRef.current.position.set(pouchX, pouchY + 0.06, pouchZ - 0.05);
-      loadedAmmoRef.current.rotation.set(0.25, simTimeRef.current * 1.4, 0);
+      pouchMeshRef.current.rotation.y = -st.aim.yaw * 0.6;
     }
 
-    const updateBand = (mesh: THREE.Mesh | null, forkX: number) => {
-      if (!mesh) return;
-      SCRATCH_VEC_A.set(SLING_ORIGIN.x + forkX, SLING_ORIGIN.y + 0.34, SLING_ORIGIN.z - 0.08);
-      SCRATCH_VEC_B.set(pouchX, pouchY, pouchZ);
-      SCRATCH_MID.copy(SCRATCH_VEC_A).add(SCRATCH_VEC_B).multiplyScalar(0.5);
-      mesh.position.copy(SCRATCH_MID);
-      const len = Math.max(0.08, SCRATCH_VEC_A.distanceTo(SCRATCH_VEC_B));
-      mesh.scale.set(1, len, 1);
-      SCRATCH_VEC_B.sub(SCRATCH_VEC_A).normalize();
-      SCRATCH_QUAT.setFromUnitVectors(SCRATCH_UP, SCRATCH_VEC_B);
-      mesh.quaternion.copy(SCRATCH_QUAT);
-    };
-    updateBand(bandLeftRef.current, -0.52);
-    updateBand(bandRightRef.current, 0.52);
+    const anyFlying =
+      st.projectiles.length > 0 &&
+      (st.projectiles[0]?.active ||
+        st.projectiles[1]?.active ||
+        st.projectiles[2]?.active ||
+        st.projectiles[3]?.active);
+    const showLoaded = Boolean(st.activeAmmo) && !anyFlying;
+    const loadedSpinY = reducedMotion ? 0.2 : simTimeRef.current * 1.3;
 
-    // Update trajectory dotted preview arc
+    if (loadedEspigaRef.current) {
+      loadedEspigaRef.current.visible = showLoaded && st.activeAmmo === 'espiga';
+      loadedEspigaRef.current.position.set(pouchX, pouchY + 0.08, pouchZ - 0.05);
+      loadedEspigaRef.current.rotation.set(0.22, loadedSpinY, 0);
+    }
+    if (loadedPipocaRef.current) {
+      loadedPipocaRef.current.visible = showLoaded && st.activeAmmo === 'pipoca';
+      loadedPipocaRef.current.position.set(pouchX, pouchY + 0.06, pouchZ - 0.05);
+      loadedPipocaRef.current.rotation.set(0.15, loadedSpinY, 0);
+    }
+    if (loadedRojaoRef.current) {
+      loadedRojaoRef.current.visible = showLoaded && st.activeAmmo === 'rojao';
+      loadedRojaoRef.current.position.set(pouchX, pouchY + 0.08, pouchZ - 0.05);
+      loadedRojaoRef.current.rotation.set(-0.45, -st.aim.yaw, 0);
+    }
+
+    updateBandTransform(bandLeftRef.current, -0.52, pouchX, pouchY, pouchZ);
+    updateBandTransform(bandRightRef.current, 0.52, pouchX, pouchY, pouchZ);
+
+    // Trajectory dotted preview arc
     if (trajMeshRef.current) {
-      const showArc =
-        (st.phase === 'playing' || st.phase === 'title') &&
-        Boolean(st.activeAmmo) &&
-        st.projectiles.every((p) => !p.active);
+      const showArc = (st.phase === 'playing' || st.phase === 'title') && showLoaded;
       const pts = st.trajectory;
       for (let i = 0; i < MAX_TRAJ_DOTS; i++) {
         if (showArc && i < pts.length) {
@@ -663,29 +945,36 @@ function QuermesseWorld({
       trajMeshRef.current.instanceMatrix.needsUpdate = true;
     }
 
-    // Update active flying projectiles (up to 4 pooled groups)
+    // Flying projectiles pool (with distinct crafted model per AmmoKind)
     for (let i = 0; i < MAX_PROJECTILES; i++) {
-      const grp = projectileRefs.current[i];
+      const grp = projGroupRefs.current[i];
       if (!grp) continue;
       const proj = st.projectiles[i];
       if (proj && proj.active) {
         grp.visible = true;
         grp.position.set(proj.x, proj.y, proj.z);
         grp.rotation.set(proj.spinX, proj.spinY, 0);
-        const s = proj.isSubmunition ? 0.85 : 1.05;
-        grp.scale.setScalar(s);
+        grp.scale.setScalar(proj.isSubmunition ? 0.88 : 1.12);
+        const eRef = projEspigaRefs.current[i];
+        const pRef = projPipocaRefs.current[i];
+        const rRef = projRojaoRefs.current[i];
+        if (eRef) eRef.visible = proj.kind === 'espiga';
+        if (pRef) pRef.visible = proj.kind === 'pipoca';
+        if (rRef) rRef.visible = proj.kind === 'rojao';
       } else {
         grp.visible = false;
       }
     }
 
-    // Update instanced blocks by category (cans, crates, barrels, lanterns)
+    // Instanced tower blocks (cans, crates, barrels + golden hoops + fuses, lanterns + tassels)
     let canIdx = 0;
     let crateIdx = 0;
     let barrelIdx = 0;
     let lanternIdx = 0;
+    const blocks = st.blocks;
 
-    for (const b of st.blocks) {
+    for (let i = 0; i < blocks.length; i++) {
+      const b = blocks[i];
       if (b.destroyed) continue;
       SCRATCH_OBJ.position.set(b.x, b.y, b.z);
       SCRATCH_OBJ.rotation.set(b.rotX, b.rotY, b.rotZ);
@@ -702,43 +991,64 @@ function QuermesseWorld({
         SCRATCH_OBJ.updateMatrix();
         crateMeshRef.current.setMatrixAt(crateIdx, SCRATCH_OBJ.matrix);
         crateIdx += 1;
-      } else if (b.kind === 'barrel' && barrelMeshRef.current && barrelIdx < MAX_BLOCKS) {
-        const throb = 1 + Math.sin(simTimeRef.current * 4.5 + b.id) * 0.03;
+      } else if (b.kind === 'barrel' && barrelMeshRef.current && barrelIdx < MAX_BARRELS) {
+        const throb = reducedMotion ? 1 : 1 + Math.sin(simTimeRef.current * 4.5 + b.id) * 0.035;
         SCRATCH_OBJ.scale.set(throb, 1, throb);
         SCRATCH_OBJ.updateMatrix();
         barrelMeshRef.current.setMatrixAt(barrelIdx, SCRATCH_OBJ.matrix);
+
+        // Two bright gold hoops + glowing top spark fuse per explosive barrel
+        if (barrelHoopMeshRef.current) {
+          SCRATCH_OBJ.position.set(b.x, b.y + 0.22, b.z);
+          SCRATCH_OBJ.rotation.set(Math.PI / 2 + b.rotX, b.rotY, b.rotZ);
+          SCRATCH_OBJ.scale.setScalar(throb);
+          SCRATCH_OBJ.updateMatrix();
+          barrelHoopMeshRef.current.setMatrixAt(barrelIdx * 2, SCRATCH_OBJ.matrix);
+
+          SCRATCH_OBJ.position.set(b.x, b.y - 0.22, b.z);
+          SCRATCH_OBJ.updateMatrix();
+          barrelHoopMeshRef.current.setMatrixAt(barrelIdx * 2 + 1, SCRATCH_OBJ.matrix);
+        }
+        if (barrelFuseMeshRef.current) {
+          const sparkScale = reducedMotion ? 1 : 0.9 + Math.sin(simTimeRef.current * 14 + b.id) * 0.3;
+          SCRATCH_OBJ.position.set(b.x, b.y + 0.52, b.z);
+          SCRATCH_OBJ.rotation.set(0, simTimeRef.current * 5, 0);
+          SCRATCH_OBJ.scale.setScalar(sparkScale);
+          SCRATCH_OBJ.updateMatrix();
+          barrelFuseMeshRef.current.setMatrixAt(barrelIdx, SCRATCH_OBJ.matrix);
+        }
         barrelIdx += 1;
-      } else if (b.kind === 'lantern' && lanternMeshRef.current && lanternIdx < MAX_BLOCKS) {
-        const glowPulse = 1 + Math.sin(simTimeRef.current * 5.2 + b.id) * 0.06;
-        SCRATCH_OBJ.scale.set(glowPulse, 1.15 * glowPulse, glowPulse);
+      } else if (b.kind === 'lantern' && lanternMeshRef.current && lanternIdx < MAX_LANTERNS) {
+        const glowPulse = reducedMotion ? 1 : 1 + Math.sin(simTimeRef.current * 5.0 + b.id) * 0.05;
+        SCRATCH_OBJ.scale.set(glowPulse, 1.18 * glowPulse, glowPulse);
         SCRATCH_OBJ.updateMatrix();
         lanternMeshRef.current.setMatrixAt(lanternIdx, SCRATCH_OBJ.matrix);
         SCRATCH_COLOR.set(b.tint);
         lanternMeshRef.current.setColorAt(lanternIdx, SCRATCH_COLOR);
+
+        if (lanternTasselMeshRef.current) {
+          SCRATCH_OBJ.position.set(b.x, b.y - 0.44, b.z);
+          SCRATCH_OBJ.rotation.set(b.rotX, b.rotY, Math.PI + b.rotZ);
+          SCRATCH_OBJ.scale.setScalar(1);
+          SCRATCH_OBJ.updateMatrix();
+          lanternTasselMeshRef.current.setMatrixAt(lanternIdx, SCRATCH_OBJ.matrix);
+        }
         lanternIdx += 1;
       }
     }
 
-    const hideTail = (mesh: THREE.InstancedMesh | null, start: number) => {
-      if (!mesh) return;
-      for (let i = start; i < MAX_BLOCKS; i++) {
-        SCRATCH_OBJ.position.set(0, -40, 0);
-        SCRATCH_OBJ.scale.setScalar(0.0001);
-        SCRATCH_OBJ.updateMatrix();
-        mesh.setMatrixAt(i, SCRATCH_OBJ.matrix);
-      }
-      mesh.instanceMatrix.needsUpdate = true;
-      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-    };
-    hideTail(canMeshRef.current, canIdx);
-    hideTail(crateMeshRef.current, crateIdx);
-    hideTail(barrelMeshRef.current, barrelIdx);
-    hideTail(lanternMeshRef.current, lanternIdx);
+    hideInstancedTail(canMeshRef.current, canIdx, MAX_BLOCKS);
+    hideInstancedTail(crateMeshRef.current, crateIdx, MAX_BLOCKS);
+    hideInstancedTail(barrelMeshRef.current, barrelIdx, MAX_BARRELS);
+    hideInstancedTail(barrelHoopMeshRef.current, barrelIdx * 2, MAX_BARRELS * 2);
+    hideInstancedTail(barrelFuseMeshRef.current, barrelIdx, MAX_BARRELS);
+    hideInstancedTail(lanternMeshRef.current, lanternIdx, MAX_LANTERNS);
+    hideInstancedTail(lanternTasselMeshRef.current, lanternIdx, MAX_LANTERNS);
 
-    // Update shockwave ring
+    // Shockwave ring
     if (shockMeshRef.current) {
       const shockMat = shockMeshRef.current.material as THREE.MeshBasicMaterial;
-      if (fx.shockwave > 0.01) {
+      if (fx.shockwave > 0.01 && !reducedMotion) {
         fx.shockwave = Math.max(0, fx.shockwave - dt * 2.8);
         const progress = 1 - fx.shockwave;
         shockMeshRef.current.visible = true;
@@ -747,13 +1057,15 @@ function QuermesseWorld({
         shockMat.color.setHex(fx.shockColor);
         shockMat.opacity = fx.shockwave * 0.85;
       } else {
+        fx.shockwave = 0;
         shockMeshRef.current.visible = false;
       }
     }
 
-    // Update pooled confetti particles
-    if (particleMeshRef.current) {
+    // Pooled confetti particles (skip GPU upload when completely idle!)
+    if (particleMeshRef.current && !particlesIdleRef.current) {
       const pool = particlesRef.current;
+      let anyAlive = false;
       for (let i = 0; i < MAX_PARTICLES; i++) {
         const p = pool[i];
         if (p.active) {
@@ -761,6 +1073,7 @@ function QuermesseWorld({
           if (p.life >= p.maxLife) {
             p.active = false;
           } else {
+            anyAlive = true;
             p.vy -= 14 * dt;
             p.x += p.vx * dt;
             p.y += p.vy * dt;
@@ -785,10 +1098,11 @@ function QuermesseWorld({
       }
       particleMeshRef.current.instanceMatrix.needsUpdate = true;
       if (particleMeshRef.current.instanceColor) particleMeshRef.current.instanceColor.needsUpdate = true;
+      if (!anyAlive) particlesIdleRef.current = true;
     }
 
-    // Step lazy Rapier3D debris bodies when active
-    if (rapierMeshRef.current && rapierRef.current) {
+    // Rapier3D debris bodies (skip GPU upload when completely idle!)
+    if (rapierMeshRef.current && rapierRef.current && !rapierIdleRef.current) {
       const rt = rapierRef.current;
       if (rt.activeSec > 0) {
         rt.activeSec = Math.max(0, rt.activeSec - dt);
@@ -813,46 +1127,53 @@ function QuermesseWorld({
           SCRATCH_OBJ.updateMatrix();
           rapierMeshRef.current.setMatrixAt(i, SCRATCH_OBJ.matrix);
         }
+        rapierIdleRef.current = true;
       }
       rapierMeshRef.current.instanceMatrix.needsUpdate = true;
       if (rapierMeshRef.current.instanceColor) rapierMeshRef.current.instanceColor.needsUpdate = true;
     }
   });
 
-  const activeKind: AmmoKind = sim.state.activeAmmo ?? 'espiga';
-  const activeSpec = AMMO_SPECS[activeKind];
-
   return (
     <>
       <color attach="background" args={['#141838']} />
-      <fog attach="fog" args={['#1b1c40', 18, 36]} />
+      <fog attach="fog" args={['#1c1d42', 20, 42]} />
 
-      {/* Warm bonfire key + cool starry sky fill + festive booth glow */}
-      <hemisphereLight args={['#8fb2ff', '#703818', 0.95]} />
+      {/* Warm bonfire key + cool starry sky hemisphere (extra point lights hardware-only for 60fps SwiftShader) */}
+      <hemisphereLight args={['#a9c6ff', '#8f471d', softGL ? 1.25 : 1.0]} />
       <directionalLight
         position={[5.5, 9.5, 6.5]}
-        intensity={1.75}
-        color="#ffe1a8"
+        intensity={softGL ? 2.05 : 1.8}
+        color="#ffe6b3"
         castShadow={!softGL}
         shadow-mapSize-width={512}
         shadow-mapSize-height={512}
         shadow-bias={-0.0005}
       />
-      <pointLight position={[-4.2, 3.8, 1.5]} intensity={1.3} distance={14} color="#ff9d3b" />
-      <pointLight position={[4.2, 3.8, 1.5]} intensity={1.1} distance={14} color="#18d8c2" />
+      {!softGL && (
+        <>
+          <pointLight position={[-4.2, 3.8, 1.5]} intensity={1.25} distance={14} color="#ff9d3b" />
+          <pointLight position={[4.2, 3.8, 1.5]} intensity={1.05} distance={14} color="#18d8c2" />
+        </>
+      )}
 
-      {/* Scenic Nano Banana Twilight Festa Junina Sky Backdrop */}
-      <mesh position={[0, 4.4, -10.5]} material={materials.backdropMat}>
-        <planeGeometry args={[28, 15.8]} />
+      {/* Wide Scenic Nano Banana Twilight Festa Junina Sky Backdrop (zero edge cutoff on desktop/landscape) */}
+      <mesh position={[0, 4.6, -11.5]} material={materials.backdropMat}>
+        <planeGeometry args={[42, 23.6]} />
+      </mesh>
+
+      {/* Warm Wooden Fairground Floor Skirt filling desktop side voids */}
+      <mesh position={[0, -2.55, -2.0]} material={materials.woodMat}>
+        <boxGeometry args={[28, 0.4, 14]} />
       </mesh>
 
       {/* Wooden Carnival Booth Architecture */}
       <group>
-        {/* Main straw-topped booth counter */}
-        <mesh position={[0, -0.22, -1.1]} receiveShadow material={materials.strawMat}>
+        {/* Main braided-straw booth counter */}
+        <mesh position={[0, -0.22, -1.1]} receiveShadow={!softGL} material={materials.strawMat}>
           <boxGeometry args={[9.4, 0.44, 5.6]} />
         </mesh>
-        {/* Cedar counter apron & lower booth skirt */}
+        {/* Cedar counter apron & front lip */}
         <mesh position={[0, -1.55, 1.62]} material={materials.woodMat}>
           <boxGeometry args={[9.6, 2.35, 0.25]} />
         </mesh>
@@ -860,49 +1181,57 @@ function QuermesseWorld({
           <boxGeometry args={[9.8, 0.28, 0.34]} />
         </mesh>
 
-        {/* Left & Right Cedar Booth Posts */}
+        {/* Main Booth Posts + Flanking Fairground Fence Posts */}
         <mesh position={[-4.55, 2.75, -2.85]} material={materials.woodMat}>
           <boxGeometry args={[0.38, 6.1, 0.38]} />
         </mesh>
         <mesh position={[4.55, 2.75, -2.85]} material={materials.woodMat}>
           <boxGeometry args={[0.38, 6.1, 0.38]} />
         </mesh>
-        {/* Overhead Booth Crossbeam & Awning Valance */}
+        <mesh position={[-8.4, 2.2, -3.2]} material={materials.woodMat}>
+          <boxGeometry args={[0.3, 5.8, 0.3]} />
+        </mesh>
+        <mesh position={[8.4, 2.2, -3.2]} material={materials.woodMat}>
+          <boxGeometry args={[0.3, 5.8, 0.3]} />
+        </mesh>
         <mesh position={[0, 5.82, -2.85]} material={materials.woodMat}>
           <boxGeometry args={[9.8, 0.42, 0.55]} />
         </mesh>
-        {/* Striped carnival booth roof valance */}
-        {[-3.6, -2.4, -1.2, 0, 1.2, 2.4, 3.6].map((x, idx) => (
-          <mesh key={x} position={[x, 5.95, -2.35]}>
-            <boxGeometry args={[1.18, 0.48, 0.85]} />
-            <meshStandardMaterial color={idx % 2 === 0 ? '#e8453c' : '#fff0cf'} roughness={0.7} />
-          </mesh>
-        ))}
 
-        {/* Decorative Glowing Booth Corner Lanterns */}
-        {[-4.1, 4.1].map((lx) => (
-          <group key={lx} position={[lx, 4.85, -2.2]}>
-            <mesh>
-              <sphereGeometry args={[0.32, 12, 12]} />
-              <meshStandardMaterial
-                color="#ffe08a"
-                emissive="#ff9f1c"
-                emissiveIntensity={1.1}
-                roughness={0.3}
-              />
-            </mesh>
-          </group>
-        ))}
+        {/* Instanced Striped Carnival Roof Valance (7 slats in 1 draw call) */}
+        <instancedMesh
+          ref={awningMeshRef}
+          args={[geometries.awning, materials.awningMat, 7]}
+          frustumCulled={false}
+        />
 
-        {/* Fluttering Festa Junina Bandeirinhas */}
-        <group ref={bandeirinhasRef}>
-          {flags.map((f, idx) => (
-            <mesh key={idx} position={[f.x, f.y, f.z]} rotation={[0, 0, Math.PI]}>
-              <coneGeometry args={[0.28, 0.52, 3]} />
-              <meshStandardMaterial color={f.color} roughness={0.65} />
-            </mesh>
-          ))}
-        </group>
+        {/* Instanced Side Fairground Crates filling desktop 1440x900 side voids */}
+        <instancedMesh
+          ref={sideCratesMeshRef}
+          args={[geometries.crate, materials.crateMat, SIDE_CRATE_POSITIONS.length]}
+          frustumCulled={false}
+        />
+
+        {/* Glowing Booth & Side Fairground Paper Lanterns (shared material) */}
+        <mesh position={[-4.1, 4.85, -2.2]} material={materials.lanternMat}>
+          <sphereGeometry args={[0.32, 10, 8]} />
+        </mesh>
+        <mesh position={[4.1, 4.85, -2.2]} material={materials.lanternMat}>
+          <sphereGeometry args={[0.32, 10, 8]} />
+        </mesh>
+        <mesh position={[-7.8, 4.5, -2.9]} material={materials.lanternMat}>
+          <sphereGeometry args={[0.28, 10, 8]} />
+        </mesh>
+        <mesh position={[7.8, 4.5, -2.9]} material={materials.lanternMat}>
+          <sphereGeometry args={[0.28, 10, 8]} />
+        </mesh>
+
+        {/* Instanced Fluttering Festa Junina Bandeirinhas (23 flags in 1 draw call) */}
+        <instancedMesh
+          ref={flagMeshRef}
+          args={[geometries.flag, materials.flagMat, FLAG_SPECS.length]}
+          frustumCulled={false}
+        />
       </group>
 
       {/* Swinging Overhead Piñata Estrela & Rope */}
@@ -914,86 +1243,107 @@ function QuermesseWorld({
         <mesh material={materials.pinataMat}>
           <dodecahedronGeometry args={[0.52, 0]} />
         </mesh>
-        {/* Star points */}
-        {[
-          [0.58, 0, 0, 0, 0, -Math.PI / 2],
-          [-0.58, 0, 0, 0, 0, Math.PI / 2],
-          [0, 0.58, 0, 0, 0, 0],
-          [0, -0.58, 0, 0, 0, Math.PI],
-        ].map(([x, y, z, rx, ry, rz], idx) => (
-          <mesh key={idx} position={[x, y, z]} rotation={[rx, ry, rz]}>
-            <coneGeometry args={[0.2, 0.45, 5]} />
-            <meshStandardMaterial color={idx % 2 === 0 ? '#ffb830' : '#18b8a4'} roughness={0.5} />
-          </mesh>
-        ))}
+        <mesh
+          position={[0.58, 0, 0]}
+          rotation={[0, 0, -Math.PI / 2]}
+          geometry={geometries.starPoint}
+          material={materials.pinataGoldMat}
+        />
+        <mesh
+          position={[-0.58, 0, 0]}
+          rotation={[0, 0, Math.PI / 2]}
+          geometry={geometries.starPoint}
+          material={materials.pinataTealMat}
+        />
+        <mesh position={[0, 0.58, 0]} geometry={geometries.starPoint} material={materials.pinataGoldMat} />
+        <mesh
+          position={[0, -0.58, 0]}
+          rotation={[0, 0, Math.PI]}
+          geometry={geometries.starPoint}
+          material={materials.pinataTealMat}
+        />
       </group>
 
-      {/* Foreground Carved Cedar Slingshot + Elastic Bands + Loaded Projectile */}
+      {/* Foreground Carved Cedar Slingshot with Leather Wraps & Brass Rivets */}
       <group ref={slingGroupRef} position={[SLING_ORIGIN.x, 0.25, SLING_ORIGIN.z]}>
-        {/* Handle */}
         <mesh position={[0, 0.45, 0]} material={materials.woodMat}>
           <cylinderGeometry args={[0.13, 0.16, 1.1, 10]} />
         </mesh>
-        {/* Left Y-fork */}
         <mesh position={[-0.31, 1.18, -0.04]} rotation={[0, 0, 0.48]} material={materials.woodMat}>
           <cylinderGeometry args={[0.095, 0.12, 0.96, 10]} />
         </mesh>
-        {/* Right Y-fork */}
         <mesh position={[0.31, 1.18, -0.04]} rotation={[0, 0, -0.48]} material={materials.woodMat}>
           <cylinderGeometry args={[0.095, 0.12, 0.96, 10]} />
         </mesh>
-        {/* Red leather wraps on fork tips */}
         <mesh position={[-0.5, 1.48, -0.07]} material={materials.bandMat}>
-          <torusGeometry args={[0.1, 0.035, 8, 12]} />
+          <torusGeometry args={[0.1, 0.036, 8, 12]} />
         </mesh>
         <mesh position={[0.5, 1.48, -0.07]} material={materials.bandMat}>
-          <torusGeometry args={[0.1, 0.035, 8, 12]} />
+          <torusGeometry args={[0.1, 0.036, 8, 12]} />
+        </mesh>
+        <mesh position={[0, 0.82, 0.14]} material={materials.brassMat}>
+          <sphereGeometry args={[0.05, 8, 8]} />
         </mesh>
       </group>
 
-      {/* Dynamic stretched rubber bands & leather pouch */}
+      {/* Dynamic Elastic Rubber Bands & Sculpted Leather Pouch */}
       <mesh ref={bandLeftRef} geometry={geometries.band} material={materials.bandMat} />
       <mesh ref={bandRightRef} geometry={geometries.band} material={materials.bandMat} />
-      <mesh ref={pouchMeshRef} position={[0, SLING_ORIGIN.y, SLING_ORIGIN.z + 0.2]}>
-        <boxGeometry args={[0.34, 0.22, 0.14]} />
-        <meshStandardMaterial color="#5c2c16" roughness={0.85} />
-      </mesh>
-
-      {/* Loaded Projectile sitting in pouch */}
-      <group ref={loadedAmmoRef} position={[0, SLING_ORIGIN.y, SLING_ORIGIN.z + 0.15]}>
-        <mesh>
-          <capsuleGeometry args={[0.18, 0.28, 6, 12]} />
-          <meshStandardMaterial
-            color={activeSpec.color}
-            emissive={activeSpec.color}
-            emissiveIntensity={0.18}
-            roughness={0.4}
-          />
+      <group ref={pouchMeshRef} position={[0, SLING_ORIGIN.y, SLING_ORIGIN.z + 0.2]}>
+        <mesh material={materials.leatherMat}>
+          <boxGeometry args={[0.38, 0.22, 0.14]} />
         </mesh>
-        <mesh position={[0, -0.18, 0]}>
-          <coneGeometry args={[0.2, 0.24, 8]} />
-          <meshStandardMaterial color={activeSpec.accent} roughness={0.6} />
+        <mesh position={[-0.17, 0, 0.06]} material={materials.brassMat}>
+          <sphereGeometry args={[0.035, 6, 6]} />
+        </mesh>
+        <mesh position={[0.17, 0, 0.06]} material={materials.brassMat}>
+          <sphereGeometry args={[0.035, 6, 6]} />
         </mesh>
       </group>
 
-      {/* Flying Projectiles Pool (up to 4 simultaneous for Pipoca Tripla splits) */}
+      {/* Loaded Crafted Projectiles (toggled via refs, zero React re-renders) */}
+      <group ref={loadedEspigaRef} position={[0, SLING_ORIGIN.y, SLING_ORIGIN.z + 0.15]}>
+        <CraftedProjectileModel kind="espiga" mats={materials.proj} />
+      </group>
+      <group ref={loadedPipocaRef} visible={false} position={[0, SLING_ORIGIN.y, SLING_ORIGIN.z + 0.15]}>
+        <CraftedProjectileModel kind="pipoca" mats={materials.proj} />
+      </group>
+      <group ref={loadedRojaoRef} visible={false} position={[0, SLING_ORIGIN.y, SLING_ORIGIN.z + 0.15]}>
+        <CraftedProjectileModel kind="rojao" mats={materials.proj} />
+      </group>
+
+      {/* Flying Crafted Projectiles Pool (4 slots) */}
       {[0, 1, 2, 3].map((idx) => (
         <group
           key={idx}
           visible={false}
           ref={(el) => {
-            projectileRefs.current[idx] = el;
+            projGroupRefs.current[idx] = el;
           }}
         >
-          <mesh>
-            <dodecahedronGeometry args={[0.3, 1]} />
-            <meshStandardMaterial
-              color={idx === 0 ? activeSpec.color : '#fff4d2'}
-              emissive="#ff9f1c"
-              emissiveIntensity={0.35}
-              roughness={0.35}
-            />
-          </mesh>
+          <group
+            ref={(el) => {
+              projEspigaRefs.current[idx] = el;
+            }}
+          >
+            <CraftedProjectileModel kind="espiga" mats={materials.proj} />
+          </group>
+          <group
+            visible={false}
+            ref={(el) => {
+              projPipocaRefs.current[idx] = el;
+            }}
+          >
+            <CraftedProjectileModel kind="pipoca" mats={materials.proj} />
+          </group>
+          <group
+            visible={false}
+            ref={(el) => {
+              projRojaoRefs.current[idx] = el;
+            }}
+          >
+            <CraftedProjectileModel kind="rojao" mats={materials.proj} />
+          </group>
         </group>
       ))}
 
@@ -1010,12 +1360,27 @@ function QuermesseWorld({
       />
       <instancedMesh
         ref={barrelMeshRef}
-        args={[geometries.barrel, materials.barrelMat, MAX_BLOCKS]}
+        args={[geometries.barrel, materials.barrelMat, MAX_BARRELS]}
+        frustumCulled={false}
+      />
+      <instancedMesh
+        ref={barrelHoopMeshRef}
+        args={[geometries.barrelHoop, materials.barrelHoopMat, MAX_BARRELS * 2]}
+        frustumCulled={false}
+      />
+      <instancedMesh
+        ref={barrelFuseMeshRef}
+        args={[geometries.barrelFuse, materials.barrelFuseMat, MAX_BARRELS]}
         frustumCulled={false}
       />
       <instancedMesh
         ref={lanternMeshRef}
-        args={[geometries.lantern, materials.lanternMat, MAX_BLOCKS]}
+        args={[geometries.lantern, materials.lanternMat, MAX_LANTERNS]}
+        frustumCulled={false}
+      />
+      <instancedMesh
+        ref={lanternTasselMeshRef}
+        args={[geometries.lanternTassel, materials.lanternTasselMat, MAX_LANTERNS]}
         frustumCulled={false}
       />
 
@@ -1051,7 +1416,7 @@ export interface QuermesseStageProps {
   fxRef: React.MutableRefObject<StageFxState>;
   pendingEventsRef: React.MutableRefObject<SimEvent[]>;
   onSimEvents: (events: SimEvent[]) => void;
-  onFpsSample: (fps: number) => void;
+  fpsRef: React.MutableRefObject<number>;
 }
 
 export const QuermesseStage = memo(function QuermesseStage({
@@ -1059,29 +1424,41 @@ export const QuermesseStage = memo(function QuermesseStage({
   fxRef,
   pendingEventsRef,
   onSimEvents,
-  onFpsSample,
+  fpsRef,
 }: QuermesseStageProps) {
   const softGL = useMemo(() => detectSoftwareGL(), []);
   const reducedMotion = useReducedMotion();
 
+  // Adaptive DPR ONLY on CPU software WebGL (SwiftShader) so 1440x900 hits ~60 FPS; hardware GPUs stay crisp [1, 1.75]
+  const softDpr = useMemo(() => {
+    if (!softGL || typeof window === 'undefined') return 1;
+    const area = Math.max(1, window.innerWidth * window.innerHeight);
+    return Number(Math.max(0.45, Math.min(0.95, Math.sqrt(240_000 / area))).toFixed(2));
+  }, [softGL]);
+
+  const glConfig = useMemo(
+    () => ({
+      antialias: !softGL,
+      powerPreference: 'high-performance' as const,
+      alpha: false,
+    }),
+    [softGL],
+  );
+
+  const cameraConfig = useMemo(
+    () => ({ fov: 46, near: 0.2, far: 70, position: [0, 3.5, 9.05] as [number, number, number] }),
+    [],
+  );
+
   return (
     <div className="quermesse-canvas-wrap">
-      <Canvas
-        shadows={!softGL}
-        dpr={softGL ? [1, 1] : [1, 1.75]}
-        gl={{
-          antialias: !softGL,
-          powerPreference: 'high-performance',
-          alpha: false,
-        }}
-        camera={{ fov: 46, near: 0.2, far: 65, position: [0, 3.45, 8.95] }}
-      >
+      <Canvas shadows={!softGL} dpr={softGL ? softDpr : [1, 1.75]} gl={glConfig} camera={cameraConfig}>
         <QuermesseWorld
           sim={sim}
           fxRef={fxRef}
           pendingEventsRef={pendingEventsRef}
           onSimEvents={onSimEvents}
-          onFpsSample={onFpsSample}
+          fpsRef={fpsRef}
           reducedMotion={reducedMotion}
           softGL={softGL}
         />

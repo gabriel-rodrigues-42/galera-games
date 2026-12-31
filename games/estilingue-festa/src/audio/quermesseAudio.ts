@@ -5,9 +5,20 @@ export class QuermesseAudio {
   readonly engine: AudioEngine;
   private grooveRunning = false;
   private lastStretchAt = 0;
+  private disposed = false;
+  private pendingTimers = new Set<ReturnType<typeof setTimeout>>();
 
   constructor(engine = new AudioEngine()) {
     this.engine = engine;
+  }
+
+  private scheduleTimer(fn: () => void, delayMs: number): void {
+    if (this.disposed) return;
+    const id = setTimeout(() => {
+      this.pendingTimers.delete(id);
+      if (!this.disposed) fn();
+    }, delayMs);
+    this.pendingTimers.add(id);
   }
 
   get state(): string {
@@ -106,7 +117,7 @@ export class QuermesseAudio {
     // Festive ascending accordion-style chord burst
     const freqs = [523.25, 659.25, 783.99, 1046.5, 1318.5];
     freqs.forEach((f, idx) => {
-      setTimeout(() => {
+      this.scheduleTimer(() => {
         this.engine.playTone(f, 0.14, 'triangle', 0.22, f * 1.04);
       }, idx * 45);
     });
@@ -115,7 +126,7 @@ export class QuermesseAudio {
   playStageClear(comboQuermesse: boolean): void {
     this.engine.playVictory();
     if (comboQuermesse) {
-      setTimeout(() => this.engine.playTone(1174.66, 0.22, 'triangle', 0.24, 1567.98), 260);
+      this.scheduleTimer(() => this.engine.playTone(1174.66, 0.22, 'triangle', 0.24, 1567.98), 260);
     }
   }
 
@@ -124,6 +135,11 @@ export class QuermesseAudio {
   }
 
   dispose(): void {
+    this.disposed = true;
+    for (const id of this.pendingTimers) {
+      clearTimeout(id);
+    }
+    this.pendingTimers.clear();
     this.stopGroove();
     this.engine.dispose();
   }
