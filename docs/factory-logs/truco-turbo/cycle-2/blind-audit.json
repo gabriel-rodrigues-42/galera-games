@@ -1,0 +1,23 @@
+{
+  "cycle": 2,
+  "candidateSha": "5b9c9d7c374c6c6db17e317e1cd688767e125fc4",
+  "baseSha": "23bdca305320971c18fb74f2adedcbe3ac0ede08",
+  "score": 50,
+  "instantFail": true,
+  "benchmarkMet": false,
+  "verdict": "FAIL",
+  "instantFailReasons": [
+    "Overlapping HUD on 844x390 mobile-landscape: 'TRUCO! META' banner overlapped the top-left of the red 'TRUCADO x1.5' badge",
+    "Overlapping HUD on desktop: 'TRUCO! META' banner sat over the active scoring bar during Truco scoring"
+  ],
+  "topUpgrades": [
+    "Unify status/TRUCO/score display into a single non-overlapping banner lane and move TRUCADO indicator into the HUD target pill",
+    "Add 12-14px vertical clearance between fanned hand cards and live preview pill on 844x390 mobile-landscape",
+    "Add unmistakable '? OCULTA' seal on face-down cards during Boss Mão Virada and fix reduced-motion floating pop cleanup"
+  ],
+  "tracks": {
+    "trackA": "PASS",
+    "trackB": "FAIL (reduced-motion spawnFloatingPop timer cancellation leak)",
+    "trackC": "PASS"
+  }
+}

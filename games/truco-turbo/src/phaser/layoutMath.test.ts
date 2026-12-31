@@ -67,4 +67,12 @@ describe('truco-turbo layoutMath', () => {
     expect(scoreBannerBottom).toBeLessThan(matTop);
     expect(matBottom).toBeLessThan(handTop);
   });
+
+  it('keeps clean clearance between fanned hand cards and bottom preview dock on 844x390 landscape', () => {
+    const sz = computeGameSize(844, 390);
+    const l = computeTableLayout(sz.width, sz.height);
+    const handBottom = l.handCenterY + l.handCardH / 2;
+    const dockApproxTop = sz.height - 62;
+    expect(handBottom).toBeLessThan(dockApproxTop);
+  });
 });

@@ -520,6 +520,14 @@ export function App() {
             sceneRef.current?.syncVisualsFromState(false);
             padCooldown = 0.16;
           }
+          if (pad.justPressed[4]) {
+            sim.moveFocus(-1);
+            sceneRef.current?.syncVisualsFromState(false);
+          }
+          if (pad.justPressed[5]) {
+            sim.moveFocus(1);
+            sceneRef.current?.syncVisualsFromState(false);
+          }
           if (pad.justPressed[3]) {
             void audio.unlockAndStartMusic();
             const card = sim.state.hand[sim.state.focusedIndex];
@@ -638,7 +646,10 @@ export function App() {
               <div className="truco-hud-top">
                 <div className={`truco-pill truco-target-pill ${hud.trucoCalled ? 'truco-active' : ''}`}>
                   <div className="truco-target-head">
-                    <span className="truco-blind-name">{hud.blind.shortName}</span>
+                    <span className="truco-blind-name">
+                      {hud.trucoCalled ? '🔥 ' : ''}
+                      {hud.blind.shortName}
+                    </span>
                     <span className="truco-target-nums">
                       {fmt(hud.roundScore)}/{fmt(hud.blind.targetScore)}
                     </span>
