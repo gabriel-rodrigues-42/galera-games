@@ -658,6 +658,9 @@ export function App() {
       sceneRef.current = null;
       game.destroy(true);
       audio.dispose();
+      if (audioRef.current === audio) {
+        audioRef.current = null;
+      }
     };
   }, [
     buyOfferAction,
