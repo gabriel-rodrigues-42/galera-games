@@ -20,12 +20,21 @@ export const DROP_COOLDOWN_SEC = 0.42;
 export const COMBO_WINDOW_SEC = 1.85;
 export const DROP_PLACEMENT_POINTS = 10;
 
-const GRAVITY = 1220;
-const WALL_RESTITUTION = 0.22;
-const FRUIT_RESTITUTION = 0.16;
-const FLOOR_FRICTION = 0.88;
-const AIR_DAMPING = 0.996;
-const PHYSICS_SUBSTEPS = 4;
+const GRAVITY = 1280;
+const FIXED_DT = 1 / 120;
+const MAX_SUBSTEPS_PER_FRAME = 6;
+const PBD_ITERS = 10;
+const WALL_RESTITUTION = 0.16;
+const FRUIT_RESTITUTION = 0.12;
+const RESTITUTION_THRESHOLD = 135;
+const LINEAR_DAMP_RATE = 0.35;
+const ANGULAR_DAMP_RATE = 2.4;
+const FLOOR_ROLL_DAMP = Math.exp(-3.8 * FIXED_DT);
+const MERGE_CONTACT_PAD = 1.25;
+const MAX_SPEED = 1400;
+const MAX_ANG_VEL = 7.0;
+const LINEAR_DAMP_STEP = Math.exp(-LINEAR_DAMP_RATE * FIXED_DT);
+const ANGULAR_DAMP_STEP = Math.exp(-ANGULAR_DAMP_RATE * FIXED_DT);
 
 export interface FruitBody {
   id: number;
@@ -142,6 +151,7 @@ export class FeiraSim {
   private nextFruitId = 1;
   private events: SimEvent[] = [];
   private attractDropTimer = 0;
+  private physicsAccum = 0;
   private lastDangerTickBucket = 0;
   private persistedMergesThisRun = 0;
   private readonly store: ReturnType<typeof createFeiraStore>;
@@ -220,6 +230,7 @@ export class FeiraSim {
     this.state.nextTier = 0;
     this.state.aimX = CRATE_WIDTH * 0.5;
     this.attractDropTimer = 0.9;
+    this.physicsAccum = 0;
   }
 
   drainEvents(): SimEvent[] {
@@ -262,6 +273,7 @@ export class FeiraSim {
     this.rng = createMulberry32(seed);
     this.nextFruitId = 1;
     this.events = [];
+    this.physicsAccum = 0;
     this.lastDangerTickBucket = 0;
     this.persistedMergesThisRun = 0;
 
@@ -489,8 +501,6 @@ export class FeiraSim {
   }
 
   private stepPhysics(dt: number, scoreEnabled: boolean) {
-    const subDt = dt / PHYSICS_SUBSTEPS;
-
     for (const f of this.state.fruits) {
       f.age += dt;
       f.justMerged = false;
@@ -499,79 +509,111 @@ export class FeiraSim {
       }
     }
 
-    for (let step = 0; step < PHYSICS_SUBSTEPS; step++) {
-      const fruits = this.state.fruits;
-      // 1. Integrate velocities and positions
-      for (const f of fruits) {
-        f.vy += GRAVITY * subDt;
-        f.vx *= AIR_DAMPING;
-        f.vy *= AIR_DAMPING;
-        f.x += f.vx * subDt;
-        f.y += f.vy * subDt;
-        f.angle += f.angVel * subDt;
-        f.angVel *= 0.985;
+    this.physicsAccum += dt;
+    let steps = 0;
+    while (this.physicsAccum >= FIXED_DT - 1e-9 && steps < MAX_SUBSTEPS_PER_FRAME) {
+      this.physicsAccum = Math.max(0, this.physicsAccum - FIXED_DT);
+      this.stepPhysicsSubstep(FIXED_DT, scoreEnabled, steps === 0);
+      steps++;
+    }
+    if (steps === 0 && dt > 0) {
+      const h = Math.min(dt, FIXED_DT);
+      this.physicsAccum = 0;
+      this.stepPhysicsSubstep(h, scoreEnabled, true);
+    }
+  }
 
-        // Walls
-        if (f.x - f.radius < 0) {
-          f.x = f.radius;
-          if (f.vx < 0) {
-            f.vx = -f.vx * WALL_RESTITUTION;
-            f.angVel = (-f.vy / Math.max(12, f.radius)) * 0.25;
-          }
-        } else if (f.x + f.radius > CRATE_WIDTH) {
-          f.x = CRATE_WIDTH - f.radius;
-          if (f.vx > 0) {
-            f.vx = -f.vx * WALL_RESTITUTION;
-            f.angVel = (f.vy / Math.max(12, f.radius)) * 0.25;
-          }
-        }
+  private stepPhysicsSubstep(h: number, scoreEnabled: boolean, emitBounce: boolean) {
+    const fruits = this.state.fruits;
+    const count = fruits.length;
+    if (count === 0) return;
 
-        // Floor
-        if (f.y + f.radius > CRATE_HEIGHT) {
-          const impactSpeed = f.vy;
-          f.y = CRATE_HEIGHT - f.radius;
-          if (f.vy > 0) {
-            f.vy = -f.vy * WALL_RESTITUTION;
-            if (Math.abs(f.vy) < 18) f.vy = 0;
-            f.vx *= FLOOR_FRICTION;
-            f.angVel = (f.vx / Math.max(12, f.radius)) * 0.7;
-            if (scoreEnabled && step === 0 && impactSpeed > 260) {
-              f.squash = Math.max(f.squash, Math.min(0.28, impactSpeed / 1600));
-              this.events.push({ type: 'bounce', tier: f.tier, x: f.x, y: f.y, speed: impactSpeed });
-            }
-          }
+    // 1. Predict positions (Symplectic Euler with frame-rate-independent damping)
+    for (let i = 0; i < count; i++) {
+      const f = fruits[i];
+      f.vy += GRAVITY * h;
+      f.vx *= LINEAR_DAMP_STEP;
+      f.vy *= LINEAR_DAMP_STEP;
+      f.angVel *= ANGULAR_DAMP_STEP;
+
+      const spdSq = f.vx * f.vx + f.vy * f.vy;
+      if (spdSq > MAX_SPEED * MAX_SPEED) {
+        const s = MAX_SPEED / Math.sqrt(spdSq);
+        f.vx *= s;
+        f.vy *= s;
+      }
+      if (f.angVel > MAX_ANG_VEL) f.angVel = MAX_ANG_VEL;
+      else if (f.angVel < -MAX_ANG_VEL) f.angVel = -MAX_ANG_VEL;
+
+      f.x += f.vx * h;
+      f.y += f.vy * h;
+      f.angle += f.angVel * h;
+    }
+
+    // 2. Detect same-tier contact merges before iterative position projection
+    const mergePairs: Array<[number, number]> = [];
+    const claimedIds = new Set<number>();
+    for (let i = 0; i < count; i++) {
+      const a = fruits[i];
+      if (a.justMerged || claimedIds.has(a.id)) continue;
+      for (let j = i + 1; j < count; j++) {
+        const b = fruits[j];
+        if (a.tier !== b.tier || b.justMerged || claimedIds.has(b.id)) continue;
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const contactDist = a.radius + b.radius + MERGE_CONTACT_PAD;
+        if (dx * dx + dy * dy <= contactDist * contactDist) {
+          claimedIds.add(a.id);
+          claimedIds.add(b.id);
+          mergePairs.push([a.id, b.id]);
+          break;
         }
       }
+    }
 
-      // 2. Pairwise collisions and merge detection
-      const mergePairs: Array<[number, number]> = [];
-      const claimedIds = new Set<number>();
+    if (mergePairs.length > 0) {
+      this.applyMerges(mergePairs, scoreEnabled);
+    }
 
-      for (let i = 0; i < fruits.length; i++) {
-        const a = fruits[i];
-        for (let j = i + 1; j < fruits.length; j++) {
-          const b = fruits[j];
+    const active = this.state.fruits;
+    const n = active.length;
+    if (n === 0) return;
+
+    // Save pre-projection positions and velocities so PBD derives strictly energy-dissipating velocities
+    const prevX = new Float64Array(n);
+    const prevY = new Float64Array(n);
+    const preVx = new Float64Array(n);
+    const preVy = new Float64Array(n);
+    const invEffMass = new Float64Array(n);
+    const hitFloor = new Uint8Array(n);
+    const hitWall = new Int8Array(n); // -1 left, +1 right
+    const hitCount = new Uint8Array(n);
+
+    for (let i = 0; i < n; i++) {
+      const f = active[i];
+      prevX[i] = f.x - f.vx * h;
+      prevY[i] = f.y - f.vy * h;
+      preVx[i] = f.vx;
+      preVy[i] = f.vy;
+      // Softened effective mass exponent (0.65) keeps heavy-on-light stacks rock-solid without tunneling
+      invEffMass[i] = 1 / Math.pow(f.mass, 0.65);
+    }
+
+    // 3. Alternating forward/backward Position-Based Dynamics (PBD) projection sweeps
+    for (let iter = 0; iter < PBD_ITERS; iter++) {
+      const forward = (iter & 1) === 0;
+
+      // 3a. Pairwise circle separation
+      for (let step = 0; step < n; step++) {
+        const i = forward ? step : n - 1 - step;
+        const a = active[i];
+        const imA = invEffMass[i];
+        for (let j = i + 1; j < n; j++) {
+          const b = active[j];
           const dx = b.x - a.x;
           const dy = b.y - a.y;
           const minDist = a.radius + b.radius;
           const distSq = dx * dx + dy * dy;
-
-          if (distSq >= minDist * minDist * 1.03) continue;
-
-          // Same-tier merge!
-          if (
-            a.tier === b.tier &&
-            !a.justMerged &&
-            !b.justMerged &&
-            !claimedIds.has(a.id) &&
-            !claimedIds.has(b.id)
-          ) {
-            claimedIds.add(a.id);
-            claimedIds.add(b.id);
-            mergePairs.push([a.id, b.id]);
-            continue;
-          }
-
           if (distSq >= minDist * minDist) continue;
 
           let nx: number;
@@ -586,52 +628,130 @@ export class FeiraSim {
             nx = dx / dist;
             ny = dy / dist;
           }
+
+          const imB = invEffMass[j];
+          const totalIm = imA + imB;
           const overlap = minDist - dist;
+          const corr = overlap / totalIm;
 
-          const totalInvMass = 1 / a.mass + 1 / b.mass;
-          const corrA = (overlap * (1 / a.mass)) / totalInvMass;
-          const corrB = (overlap * (1 / b.mass)) / totalInvMass;
-          a.x -= nx * corrA;
-          a.y -= ny * corrA;
-          b.x += nx * corrB;
-          b.y += ny * corrB;
+          a.x -= nx * corr * imA;
+          a.y -= ny * corr * imA;
+          b.x += nx * corr * imB;
+          b.y += ny * corr * imB;
 
-          const rvx = b.vx - a.vx;
-          const rvy = b.vy - a.vy;
-          const velAlongNormal = rvx * nx + rvy * ny;
-          if (velAlongNormal < 0) {
-            const jImp = (-(1 + FRUIT_RESTITUTION) * velAlongNormal) / totalInvMass;
-            const impX = jImp * nx;
-            const impY = jImp * ny;
-            a.vx -= impX / a.mass;
-            a.vy -= impY / a.mass;
-            b.vx += impX / b.mass;
-            b.vy += impY / b.mass;
-
-            // Tangential rolling coupling
-            const tx = -ny;
-            const ty = nx;
-            const vt = rvx * tx + rvy * ty;
-            const jt = (-vt * 0.12) / totalInvMass;
-            a.vx -= (jt * tx) / a.mass;
-            a.vy -= (jt * ty) / a.mass;
-            b.vx += (jt * tx) / b.mass;
-            b.vy += (jt * ty) / b.mass;
-            a.angVel -= jt / a.mass / Math.max(16, a.radius);
-            b.angVel += jt / b.mass / Math.max(16, b.radius);
-          }
+          hitCount[i]++;
+          hitCount[j]++;
         }
       }
 
-      // Post-separation crate boundary clamp so heavy stacks never protrude past walls/floor
-      for (const f of fruits) {
-        if (f.x - f.radius < 0) f.x = f.radius;
-        else if (f.x + f.radius > CRATE_WIDTH) f.x = CRATE_WIDTH - f.radius;
-        if (f.y + f.radius > CRATE_HEIGHT) f.y = CRATE_HEIGHT - f.radius;
+      // 3b. Hard crate wall & floor containment inside every sweep
+      for (let i = 0; i < n; i++) {
+        const f = active[i];
+        if (f.x - f.radius < 0) {
+          f.x = f.radius;
+          hitWall[i] = -1;
+        } else if (f.x + f.radius > CRATE_WIDTH) {
+          f.x = CRATE_WIDTH - f.radius;
+          hitWall[i] = 1;
+        }
+        if (f.y + f.radius > CRATE_HEIGHT) {
+          f.y = CRATE_HEIGHT - f.radius;
+          hitFloor[i] = 1;
+        }
+      }
+    }
+
+    // 4. Derive post-projection velocities from solved positions (resting stacks converge to exact 0.00 px/s!)
+    const invH = 1 / h;
+    for (let i = 0; i < n; i++) {
+      const f = active[i];
+      let vx = (f.x - prevX[i]) * invH;
+      let vy = (f.y - prevY[i]) * invH;
+
+      // Controlled bouncy restitution ONLY on energetic impacts (zero resting micro-bounce)
+      if (hitFloor[i]) {
+        const impact = preVy[i];
+        if (impact > RESTITUTION_THRESHOLD && vy >= -10) {
+          vy = -impact * WALL_RESTITUTION;
+        } else if (vy > 0) {
+          vy = 0;
+        }
+        if (scoreEnabled && emitBounce && impact > 260) {
+          f.squash = Math.max(f.squash, Math.min(0.28, impact / 1600));
+          this.events.push({ type: 'bounce', tier: f.tier, x: f.x, y: f.y, speed: impact });
+        }
+        // Smooth rolling friction on floor
+        vx *= FLOOR_ROLL_DAMP;
+        const targetRoll = vx / Math.max(12, f.radius);
+        f.angVel += (targetRoll - f.angVel) * 0.28;
       }
 
-      if (mergePairs.length > 0) {
-        this.applyMerges(mergePairs, scoreEnabled);
+      if (hitWall[i] === -1 && preVx[i] < -RESTITUTION_THRESHOLD && vx <= 10) {
+        vx = -preVx[i] * WALL_RESTITUTION;
+      } else if (hitWall[i] === 1 && preVx[i] > RESTITUTION_THRESHOLD && vx >= -10) {
+        vx = -preVx[i] * WALL_RESTITUTION;
+      }
+
+      if (hitCount[i] > 0) {
+        // Gentle fruit-to-fruit friction and spin damping when in contact
+        vx *= 0.992;
+        vy *= 0.995;
+        const rollTarget = (vx / Math.max(14, f.radius)) * 0.65;
+        f.angVel += (rollTarget - f.angVel) * 0.16;
+      }
+
+      // Clamp any extreme separation impulse velocity so tight pinches never teleport or launch fruits
+      const spdSq = vx * vx + vy * vy;
+      if (spdSq > MAX_SPEED * MAX_SPEED) {
+        const s = MAX_SPEED / Math.sqrt(spdSq);
+        vx *= s;
+        vy *= s;
+      }
+
+      // Clean sleep threshold for supported / contacting fruits
+      if ((hitFloor[i] || hitCount[i] > 0) && spdSq < 16 && Math.abs(f.angVel) < 0.18) {
+        vx *= 0.5;
+        vy *= 0.5;
+        f.angVel *= 0.5;
+        if (vx * vx + vy * vy < 1.5) {
+          vx = 0;
+          vy = 0;
+        }
+        if (Math.abs(f.angVel) < 0.03) {
+          f.angVel = 0;
+        }
+      }
+
+      f.vx = vx;
+      f.vy = vy;
+    }
+
+    // 5. Gentle elastic rebound on fresh energetic fruit-fruit collisions only
+    for (let i = 0; i < n; i++) {
+      if (!hitCount[i]) continue;
+      const a = active[i];
+      for (let j = i + 1; j < n; j++) {
+        if (!hitCount[j]) continue;
+        const b = active[j];
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const minDist = a.radius + b.radius + 0.5;
+        const distSq = dx * dx + dy * dy;
+        if (distSq >= minDist * minDist || distSq < 1e-8) continue;
+        const dist = Math.sqrt(distSq);
+        const nx = dx / dist;
+        const ny = dy / dist;
+        const preRelN = (preVx[j] - preVx[i]) * nx + (preVy[j] - preVy[i]) * ny;
+        if (preRelN < -RESTITUTION_THRESHOLD) {
+          const bounceSpeed = -preRelN * FRUIT_RESTITUTION;
+          const invA = 1 / a.mass;
+          const invB = 1 / b.mass;
+          const tot = invA + invB;
+          a.vx -= (nx * bounceSpeed * invA) / tot;
+          a.vy -= (ny * bounceSpeed * invA) / tot;
+          b.vx += (nx * bounceSpeed * invB) / tot;
+          b.vy += (ny * bounceSpeed * invB) / tot;
+        }
       }
     }
   }
@@ -688,29 +808,29 @@ export class FeiraSim {
         tier: nextTier,
         x: clampedX,
         y: clampedY,
-        vx: (a.vx + b.vx) * 0.35,
-        vy: Math.min(-65, (a.vy + b.vy) * 0.35 - 50),
+        vx: (a.vx + b.vx) * 0.2,
+        vy: Math.min(-28, (a.vy + b.vy) * 0.2 - 18),
         radius: spec.radius,
         mass: spec.mass,
         angle: 0,
-        angVel: (this.rng() - 0.5) * 1.4,
+        angVel: (this.rng() - 0.5) * 0.5,
         age: 0.5,
-        squash: 0.36,
+        squash: 0.34,
         justMerged: true,
       };
       spawned.push(merged);
 
-      // Small radial shockwave to nudge neighboring fruits for emergent chain reactions
+      // Gentle radial nudge so newly enlarged fruits ease neighbors aside cleanly without launching stacks
       for (const other of this.state.fruits) {
         if (removeIds.has(other.id)) continue;
         const odx = other.x - clampedX;
         const ody = other.y - clampedY;
         const d = Math.hypot(odx, ody);
-        const reach = spec.radius + other.radius + 54;
+        const reach = spec.radius + other.radius + 36;
         if (d > 1 && d < reach) {
-          const strength = ((reach - d) / reach) * 105;
+          const strength = ((reach - d) / reach) * 48;
           other.vx += (odx / d) * strength;
-          other.vy += (ody / d) * strength - 25;
+          other.vy += (ody / d) * strength - 8;
         }
       }
 
@@ -767,7 +887,7 @@ export class FeiraSim {
 
   private updateOverflowDanger(dt: number) {
     const anyOverflowing = this.state.fruits.some(
-      (f) => f.age > 0.95 && f.y - f.radius < DANGER_Y && Math.abs(f.vy) < 260,
+      (f) => f.age > 0.85 && f.y - f.radius < DANGER_Y && f.vy > -180,
     );
 
     if (anyOverflowing) {

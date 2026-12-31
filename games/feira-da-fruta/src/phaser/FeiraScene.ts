@@ -538,7 +538,7 @@ export class FeiraScene extends Phaser.Scene {
         }
         this.danglingFruit
           .setPosition(state.aimX, SPAWN_Y + bob)
-          .setDisplaySize(curSpec.radius * 2.08, curSpec.radius * 2.08)
+          .setDisplaySize(curSpec.radius * curSpec.visualScale, curSpec.radius * curSpec.visualScale)
           .setAlpha(state.phase === 'title' ? 0.8 : 1);
       }
     } else {
@@ -637,9 +637,9 @@ export class FeiraScene extends Phaser.Scene {
         vis.sprite.setTexture(spec.spriteKey);
       }
 
-      const targetDia = f.radius * 2.1;
-      const sx = 1 + f.squash * 0.36;
-      const sy = 1 - f.squash * 0.28;
+      const targetDia = f.radius * spec.visualScale;
+      const sx = 1 + f.squash * 0.32;
+      const sy = 1 - f.squash * 0.24;
       vis.shadow.setPosition(f.x + 2, f.y + f.radius * 0.82).setDisplaySize(f.radius * 1.5, f.radius * 0.42);
       vis.sprite.setPosition(f.x, f.y);
       vis.sprite.setDisplaySize(targetDia * sx, targetDia * sy);

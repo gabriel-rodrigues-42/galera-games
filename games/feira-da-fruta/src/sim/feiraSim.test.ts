@@ -359,4 +359,91 @@ describe('Feira da Fruta! headless simulation', () => {
     expect(Number.isFinite(b.x) && Number.isFinite(b.y)).toBe(true);
     expect(Math.hypot(b.x - a.x, b.y - a.y)).toBeGreaterThanOrEqual(sp0.radius + sp1.radius - 1);
   });
+
+  it('settles a crowded heavy non-matching stack to rest with zero infinite bounce or spin loop', () => {
+    const sim = new FeiraSim({ store: createFeiraStore(createMemoryStorage()) });
+    sim.start('normal', { seedOverride: 42 });
+
+    // Non-matching heavy stack (10:1+ mass ratio) pinching light fruits between heavy tiers & floor
+    const setup = [
+      { tier: 9, x: 105, y: CRATE_HEIGHT - 95 },
+      { tier: 8, x: 335, y: CRATE_HEIGHT - 83 },
+      { tier: 0, x: 210, y: CRATE_HEIGHT - 17 },
+      { tier: 1, x: 245, y: CRATE_HEIGHT - 22 },
+      { tier: 2, x: 225, y: CRATE_HEIGHT - 64 },
+      { tier: 3, x: 75, y: CRATE_HEIGHT - 215 },
+      { tier: 4, x: 225, y: CRATE_HEIGHT - 140 },
+      { tier: 5, x: 350, y: CRATE_HEIGHT - 215 },
+      { tier: 6, x: 165, y: CRATE_HEIGHT - 255 },
+      { tier: 7, x: 295, y: CRATE_HEIGHT - 305 },
+    ];
+    let id = 10;
+    sim.state.fruits = setup.map((s) => ({
+      id: id++,
+      tier: s.tier,
+      x: s.x,
+      y: s.y,
+      vx: 0,
+      vy: 0,
+      radius: FRUIT_SPECS[s.tier].radius,
+      mass: FRUIT_SPECS[s.tier].mass,
+      angle: 0,
+      angVel: 0,
+      age: 2,
+      squash: 0,
+      justMerged: false,
+    }));
+
+    // Step 8 seconds with zero player input so even slow-settling wedged fruits finish rolling into pockets
+    for (let f = 0; f < 480; f++) {
+      sim.step(1 / 60);
+    }
+
+    let maxSpeed = 0;
+    let maxAngVel = 0;
+    let maxOverlap = 0;
+    for (const f of sim.state.fruits) {
+      maxSpeed = Math.max(maxSpeed, Math.hypot(f.vx, f.vy));
+      maxAngVel = Math.max(maxAngVel, Math.abs(f.angVel));
+      expect(f.x - f.radius).toBeGreaterThanOrEqual(-0.01);
+      expect(f.x + f.radius).toBeLessThanOrEqual(CRATE_WIDTH + 0.01);
+      expect(f.y + f.radius).toBeLessThanOrEqual(CRATE_HEIGHT + 0.01);
+    }
+    for (let i = 0; i < sim.state.fruits.length; i++) {
+      for (let j = i + 1; j < sim.state.fruits.length; j++) {
+        const a = sim.state.fruits[i];
+        const b = sim.state.fruits[j];
+        const ov = a.radius + b.radius - Math.hypot(b.x - a.x, b.y - a.y);
+        if (ov > maxOverlap) maxOverlap = ov;
+      }
+    }
+
+    expect(maxSpeed).toBeLessThan(2);
+    expect(maxAngVel).toBeLessThan(0.05);
+    expect(maxOverlap).toBeLessThan(1.5);
+  });
+
+  it('produces frame-rate-independent physics at 60Hz vs 120Hz and fits two Jaca Gigantes side-by-side', () => {
+    const jaca = FRUIT_SPECS[MAX_FRUIT_TIER];
+    expect(jaca.radius * 4).toBeLessThanOrEqual(CRATE_WIDTH);
+
+    const runAtHz = (hz: number) => {
+      const sim = new FeiraSim({ store: createFeiraStore(createMemoryStorage()) });
+      sim.start('normal', { seedOverride: 31415 });
+      sim.drop(180);
+      for (let i = 0; i < hz * 2; i++) sim.step(1 / hz);
+      sim.drop(210);
+      for (let i = 0; i < hz * 2; i++) sim.step(1 / hz);
+      return sim.state.fruits.map((f) => ({ tier: f.tier, x: f.x, y: f.y }));
+    };
+
+    const at60 = runAtHz(60);
+    const at120 = runAtHz(120);
+    expect(at60.length).toBe(at120.length);
+    for (let i = 0; i < at60.length; i++) {
+      expect(at60[i].tier).toBe(at120[i].tier);
+      expect(Math.abs(at60[i].x - at120[i].x)).toBeLessThan(0.5);
+      expect(Math.abs(at60[i].y - at120[i].y)).toBeLessThan(0.5);
+    }
+  });
 });
