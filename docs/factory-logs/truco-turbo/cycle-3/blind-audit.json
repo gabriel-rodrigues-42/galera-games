@@ -1,0 +1,27 @@
+{
+  "cycle": 3,
+  "auditedCodeSha": "47cdc45fd7c42d74c0b9432c2d05c18eb8bae92a",
+  "baseSha": "23bdca305320971c18fb74f2adedcbe3ac0ede08",
+  "score": 94,
+  "instantFail": false,
+  "instantFailReasons": [],
+  "benchmarkMet": true,
+  "verdict": "PASS",
+  "tracks": {
+    "trackA": "PASS",
+    "trackB": "PASS",
+    "trackC": "PASS"
+  },
+  "codexAudit": {
+    "provider": "codex",
+    "model": "gpt-6.3-astra",
+    "verdict": "APPROVED",
+    "candidateSha": "47cdc45fd7c42d74c0b9432c2d05c18eb8bae92a",
+    "baseSha": "23bdca305320971c18fb74f2adedcbe3ac0ede08"
+  },
+  "topUpgrades": [
+    "Add 4-6px extra breathing room on 844x390 landscape between joker badges and TRUCO/blind banner",
+    "Style active scoring tray Chips x Mult counter as dedicated color-coded pills",
+    "Optional bespoke illustrated court cards (J/Q/K) in a future polish pass"
+  ]
+}

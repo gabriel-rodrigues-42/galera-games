@@ -1,0 +1,73 @@
+{
+  "mode": "release",
+  "slug": "truco-turbo",
+  "candidateSha": "47cdc45fd7c42d74c0b9432c2d05c18eb8bae92a",
+  "baseSha": "23bdca305320971c18fb74f2adedcbe3ac0ede08",
+  "timestamp": "2026-12-31T03:03:32.809Z",
+  "url": "http://127.0.0.1:4189",
+  "durationSec": 45,
+  "minFps": 55,
+  "passed": true,
+  "failures": [],
+  "gameOverVerified": true,
+  "restartVerified": true,
+  "unmutedAudioVerified": true,
+  "audioContextState": "running",
+  "saveReloadVerified": true,
+  "shareCardVerified": true,
+  "viewports": [
+    {
+      "name": "desktop",
+      "overflowPx": 0,
+      "dialogOverflowPx": 0,
+      "canvasVisible": true,
+      "canvasDistinctColors": 203,
+      "realInputResponded": true,
+      "scoreStart": 0,
+      "scorePeak": 237536,
+      "fpsSamples": 2847,
+      "fpsAvg": 60,
+      "maxFrameMs": 33.3,
+      "consoleErrors": 0,
+      "pageErrors": 0,
+      "failedRequests": 0
+    },
+    {
+      "name": "mobile-portrait",
+      "overflowPx": 0,
+      "dialogOverflowPx": 0,
+      "canvasVisible": true,
+      "canvasDistinctColors": 218,
+      "realInputResponded": true,
+      "scoreStart": 0,
+      "scorePeak": 179979,
+      "fpsSamples": 2901,
+      "fpsAvg": 60,
+      "maxFrameMs": 16.8,
+      "consoleErrors": 0,
+      "pageErrors": 0,
+      "failedRequests": 0
+    },
+    {
+      "name": "mobile-landscape",
+      "overflowPx": 0,
+      "dialogOverflowPx": 0,
+      "canvasVisible": true,
+      "canvasDistinctColors": 217,
+      "realInputResponded": true,
+      "scoreStart": 0,
+      "scorePeak": 13266,
+      "fpsSamples": 388,
+      "fpsAvg": 60,
+      "maxFrameMs": 16.8,
+      "consoleErrors": 0,
+      "pageErrors": 0,
+      "failedRequests": 0
+    }
+  ],
+  "artifacts": {
+    "motionStripDesktop": "/home/dev/projects/galera-games-wt-truco-turbo/docs/factory-logs/truco-turbo/cycle-3/motion-strip-desktop.png",
+    "motionStripMobile": "/home/dev/projects/galera-games-wt-truco-turbo/docs/factory-logs/truco-turbo/cycle-3/motion-strip-mobile.png",
+    "contactSheet": "/home/dev/projects/galera-games-wt-truco-turbo/docs/factory-logs/truco-turbo/cycle-3/contact-sheet.png"
+  }
+}
