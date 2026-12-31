@@ -67,6 +67,7 @@ export class TrucoScene extends Phaser.Scene {
   private assetsReady = false;
   private cleanedUp = false;
   private resolvingPresentation = false;
+  private resolvingBlindClear = false;
   private elapsedTime = 0;
   private fpsAccum = 0;
   private fpsFrames = 0;
@@ -726,7 +727,11 @@ export class TrucoScene extends Phaser.Scene {
         labelBg.lineStyle(1, 0xf5b82e, 0.45);
         labelBg.strokeRoundedRect(-badgeW / 2, l.jokerSize / 2 + 3, badgeW, 15, 6);
 
-        const badgeText = owned.id === 'caramelo' ? `+${4 + owned.bonusMult}×` : def.compactBadge;
+        const carameloBonus =
+          this.resolvingBlindClear && owned.id === 'caramelo'
+            ? Math.max(0, owned.bonusMult - 2)
+            : owned.bonusMult;
+        const badgeText = owned.id === 'caramelo' ? `+${4 + carameloBonus}×` : def.compactBadge;
         const lbl = this.add
           .text(0, l.jokerSize / 2 + 10.5, badgeText, {
             fontFamily: 'system-ui, sans-serif',
@@ -866,12 +871,14 @@ export class TrucoScene extends Phaser.Scene {
   flushResolution(): void {
     if (!this.resolvingPresentation) return;
     this.resolvingPresentation = false;
+    this.resolvingBlindClear = false;
     this.clearTimersAndPops();
     this.syncVisualsFromState(false);
   }
 
   resetTransientState(): void {
     this.resolvingPresentation = false;
+    this.resolvingBlindClear = false;
     this.clearTimersAndPops();
     this.tweens?.killAll();
     this.zeroParticles();
@@ -906,6 +913,7 @@ export class TrucoScene extends Phaser.Scene {
     const shouldHold = holdForResolution && hasHandPlayed && Boolean(clearEvent || hasGameOver);
 
     this.resolvingPresentation = shouldHold;
+    this.resolvingBlindClear = shouldHold && Boolean(clearEvent);
     this.drawTableMat();
 
     let cascadeEndMs = 0;
@@ -913,6 +921,7 @@ export class TrucoScene extends Phaser.Scene {
     for (const ev of events) {
       if (ev.type === 'blind-start') {
         this.resolvingPresentation = false;
+        this.resolvingBlindClear = false;
         this.clearTimersAndPops();
         this.syncVisualsFromState(true);
         const title = ev.blind.bossModifier !== 'none' ? `👑 ${ev.blind.name}` : ev.blind.name.toUpperCase();
@@ -952,6 +961,7 @@ export class TrucoScene extends Phaser.Scene {
           });
           const doneTimer = this.time.delayedCall(cascadeEndMs + (this.reducedMotion ? 180 : 340), () => {
             this.resolvingPresentation = false;
+            this.resolvingBlindClear = false;
             this.syncVisualsFromState(false);
             this.callbacks.onResolutionComplete();
           });
@@ -967,12 +977,14 @@ export class TrucoScene extends Phaser.Scene {
         if (shouldHold) {
           const doneTimer = this.time.delayedCall(cascadeEndMs + (this.reducedMotion ? 140 : 240), () => {
             this.resolvingPresentation = false;
+            this.resolvingBlindClear = false;
             this.syncVisualsFromState(false);
             this.callbacks.onResolutionComplete();
           });
           this.activeTimers.push(doneTimer);
         } else {
           this.resolvingPresentation = false;
+          this.resolvingBlindClear = false;
           this.clearTimersAndPops();
         }
       } else if (ev.type === 'joker-bought' || ev.type === 'joker-sold') {

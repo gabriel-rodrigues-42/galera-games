@@ -24,6 +24,7 @@ import {
   applyOrientationResize,
   computeGameSize,
   resolveShopFocusTarget,
+  resolveShopGamepadAction,
   wrapShopFocusIndex,
 } from './phaser/layoutMath';
 import { TrucoScene } from './phaser/TrucoScene';
@@ -109,6 +110,16 @@ function fmt(n: number): string {
   if (n < 100_000) return Math.floor(n).toLocaleString('pt-BR');
   if (n < 1_000_000) return `${(Math.floor(n / 100) / 10).toFixed(1).replace('.', ',')}k`;
   return `${(Math.floor(n / 100_000) / 10).toFixed(1).replace('.', ',')}M`;
+}
+
+/** Ultra-compact formatter (<= 5 chars) so mobile 390px HUD pills never overflow or collide on Saideira blinds */
+function fmtCompact(n: number): string {
+  if (!Number.isFinite(n) || n < 0) return '0';
+  if (n < 1_000) return String(Math.floor(n));
+  if (n < 10_000) return `${(Math.floor(n / 100) / 10).toFixed(1).replace('.', ',')}k`;
+  if (n < 1_000_000) return `${Math.floor(n / 1_000)}k`;
+  if (n < 10_000_000) return `${(Math.floor(n / 100_000) / 10).toFixed(1).replace('.', ',')}M`;
+  return `${Math.floor(n / 1_000_000)}M`;
 }
 
 export function App() {
@@ -596,24 +607,15 @@ export function App() {
           }
           if (pad.justPressed[4]) updateShopFocus(shopFocusRef.current - 1);
           if (pad.justPressed[5]) updateShopFocus(shopFocusRef.current + 1);
-          const target = resolveShopFocusTarget(shopFocusRef.current, offerCount, ownedCount);
-          if (pad.justPressed[0]) {
-            if (target.kind === 'offer') buyOfferAction(target.index);
-            else if (target.kind === 'owned') sellJokerAction(target.index);
-            else if (target.kind === 'reroll') rerollAction();
-            else nextBlindAction();
+          const shopAction = resolveShopGamepadAction(pad, shopFocusRef.current, offerCount, ownedCount);
+          if (shopAction) {
+            if (shopAction.kind === 'buy') buyOfferAction(shopAction.index);
+            else if (shopAction.kind === 'sell') sellJokerAction(shopAction.index);
+            else if (shopAction.kind === 'focus') updateShopFocus(shopAction.index);
+            else if (shopAction.kind === 'reroll') rerollAction();
+            else if (shopAction.kind === 'next') nextBlindAction();
+            else if (shopAction.kind === 'pause') togglePause();
           }
-          if (pad.justPressed[2]) {
-            if (target.kind === 'owned') {
-              sellJokerAction(target.index);
-            } else if (ownedCount > 0) {
-              // Jump focus to first owned joker so player explicitly chooses which slot to sell
-              updateShopFocus(offerCount);
-            }
-          }
-          if (pad.justPressed[3]) rerollAction();
-          if (pad.justPressed[1]) nextBlindAction();
-          if (pad.justPressed[6]) togglePause();
         } else if (sim.state.phase === 'paused') {
           if (padCooldown <= 0 && navDx !== 0) {
             updateMenuFocus(menuFocusRef.current + navDx);
@@ -711,7 +713,7 @@ export function App() {
                       {hud.blind.shortName}
                     </span>
                     <span className="truco-target-nums">
-                      {fmt(hud.roundScore)}/{fmt(hud.blind.targetScore)}
+                      {fmtCompact(hud.roundScore)}/{fmtCompact(hud.blind.targetScore)}
                     </span>
                   </div>
                   <div className="truco-progress-track">
@@ -722,7 +724,7 @@ export function App() {
                 <div className="truco-pill truco-stats-pill">
                   <div className="truco-stat">
                     <span className="truco-lbl">{hud.mode === 'daily' ? `#${hud.dailyCode}` : 'Pontos'}</span>
-                    <strong className="truco-val">{fmt(hud.score)}</strong>
+                    <strong className="truco-val">{fmtCompact(hud.score)}</strong>
                   </div>
                   <div className="truco-div" />
                   <div className="truco-stat">

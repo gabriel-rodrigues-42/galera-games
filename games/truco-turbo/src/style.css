@@ -761,7 +761,11 @@ body,
   }
 
   .truco-hud-top {
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1.15fr) auto;
+    align-items: center;
     gap: 4px;
+    width: 100%;
   }
 
   .truco-boss-ribbon {
@@ -772,44 +776,55 @@ body,
   .truco-pill {
     padding: 4px 6px;
     border-radius: 10px;
+    min-width: 0;
+    overflow: hidden;
   }
 
   .truco-target-pill {
-    min-width: 112px;
-    max-width: 132px;
+    min-width: 0;
+    max-width: none;
+    width: 100%;
   }
 
   .truco-target-head {
-    font-size: 10px;
-    gap: 4px;
-  }
-
-  .truco-stats-pill {
-    gap: 5px;
-  }
-
-  .truco-lbl {
-    font-size: 8px;
-  }
-
-  .truco-val {
-    font-size: 12px;
-  }
-
-  .truco-actions-top {
-    gap: 4px;
-  }
-
-  .truco-coin-pill {
-    padding: 4px 6px;
-    font-size: 12px;
+    font-size: 9.5px;
     gap: 3px;
   }
 
+  .truco-blind-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .truco-stats-pill {
+    justify-content: space-between;
+    gap: 4px;
+    width: 100%;
+  }
+
+  .truco-lbl {
+    font-size: 7.5px;
+  }
+
+  .truco-val {
+    font-size: 11.5px;
+  }
+
+  .truco-actions-top {
+    gap: 3px;
+    flex-shrink: 0;
+  }
+
+  .truco-coin-pill {
+    padding: 4px 5px;
+    font-size: 11px;
+    gap: 2px;
+  }
+
   .truco-icon-btn {
-    width: 32px;
-    height: 32px;
-    border-radius: 9px;
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
   }
 
   .truco-btn {

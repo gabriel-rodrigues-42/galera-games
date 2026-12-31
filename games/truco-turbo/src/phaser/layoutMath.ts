@@ -215,3 +215,45 @@ export function resolveShopFocusTarget(
   if (safe === offerCount + ownedCount) return { kind: 'reroll' };
   return { kind: 'next' };
 }
+
+export type ShopGamepadAction =
+  | { kind: 'buy'; index: number }
+  | { kind: 'sell'; index: number }
+  | { kind: 'focus'; index: number }
+  | { kind: 'reroll' }
+  | { kind: 'next' }
+  | { kind: 'pause' }
+  | null;
+
+export interface ShopPadButtonsLike {
+  /** A=0, B=1, X=2, Y=3, Start=6 */
+  justPressed: readonly boolean[];
+}
+
+/**
+ * Resolves at most ONE mutually exclusive shop action per gamepad poll so simultaneous
+ * button presses (e.g. A + X while focused on an owned joker) can never sell twice.
+ */
+export function resolveShopGamepadAction(
+  pad: ShopPadButtonsLike,
+  focusIndex: number,
+  offerCount: number,
+  ownedCount: number,
+): ShopGamepadAction {
+  const target = resolveShopFocusTarget(focusIndex, offerCount, ownedCount);
+  if (pad.justPressed[0]) {
+    if (target.kind === 'offer') return { kind: 'buy', index: target.index };
+    if (target.kind === 'owned') return { kind: 'sell', index: target.index };
+    if (target.kind === 'reroll') return { kind: 'reroll' };
+    return { kind: 'next' };
+  }
+  if (pad.justPressed[2]) {
+    if (target.kind === 'owned') return { kind: 'sell', index: target.index };
+    if (ownedCount > 0) return { kind: 'focus', index: offerCount };
+    return null;
+  }
+  if (pad.justPressed[3]) return { kind: 'reroll' };
+  if (pad.justPressed[1]) return { kind: 'next' };
+  if (pad.justPressed[6]) return { kind: 'pause' };
+  return null;
+}

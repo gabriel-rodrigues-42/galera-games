@@ -5,6 +5,7 @@ import {
   computeHandFanPositions,
   computeTableLayout,
   resolveShopFocusTarget,
+  resolveShopGamepadAction,
   wrapShopFocusIndex,
 } from './layoutMath';
 
@@ -94,5 +95,14 @@ describe('truco-turbo layoutMath', () => {
     expect(resolveShopFocusTarget(6, 3, 2)).toEqual({ kind: 'next' });
     expect(wrapShopFocusIndex(-1, 3, 2)).toBe(6);
     expect(wrapShopFocusIndex(7, 3, 2)).toBe(0);
+  });
+
+  it('keeps simultaneous gamepad A+X mutually exclusive so only one owned joker sells per poll', () => {
+    const justPressed = Array.from({ length: 12 }, () => false);
+    justPressed[0] = true; // A
+    justPressed[2] = true; // X
+    // Focused on owned slot 0 (index 3 with 3 offers & 4 owned jokers)
+    const action = resolveShopGamepadAction({ justPressed }, 3, 3, 4);
+    expect(action).toEqual({ kind: 'sell', index: 0 });
   });
 });
