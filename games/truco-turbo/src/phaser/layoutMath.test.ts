@@ -3,13 +3,22 @@ import {
   applyOrientationResize,
   computeGameSize,
   computeHandFanPositions,
+  computeManilhaPillBounds,
+  computeRotatedCardBounds,
   computeTableLayout,
   computeTargetProgressPct,
   formatTargetProgressLabel,
+  rectsOverlap,
   resolveShopFocusTarget,
   resolveShopGamepadAction,
   wrapShopFocusIndex,
 } from './layoutMath';
+
+const ALL_VIEWPORTS = [
+  { name: 'portrait', vw: 390, vh: 660 },
+  { name: 'landscape', vw: 844, vh: 390 },
+  { name: 'desktop', vw: 1440, vh: 900 },
+] as const;
 
 describe('truco-turbo layoutMath', () => {
   it('computes capped virtual resolutions preserving aspect ratio for all viewports', () => {
@@ -38,20 +47,91 @@ describe('truco-turbo layoutMath', () => {
     expect(scale.refresh).toHaveBeenCalled();
   });
 
-  it('fans 7 cards cleanly inside table bounds for all viewports', () => {
-    for (const [vw, vh] of [
-      [390, 660],
-      [844, 390],
-      [1440, 900],
-    ] as const) {
+  it('keeps all 7 rotated, selected, outlined hand cards >= 8px inside horizontal bounds on ALL 3 viewports', () => {
+    for (const { vw, vh } of ALL_VIEWPORTS) {
       const sz = computeGameSize(vw, vh);
-      const layout = computeTableLayout(sz.width, sz.height);
-      const cards = computeHandFanPositions(7, layout);
+      const l = computeTableLayout(sz.width, sz.height);
+      const cards = computeHandFanPositions(7, l);
       expect(cards).toHaveLength(7);
       for (const c of cards) {
-        expect(c.x - c.cardW / 2).toBeGreaterThanOrEqual(-12);
-        expect(c.x + c.cardW / 2).toBeLessThanOrEqual(sz.width + 12);
+        const bounds = computeRotatedCardBounds(
+          c.x,
+          c.y + l.handLiftY,
+          c.cardW,
+          c.cardH,
+          c.angleDeg,
+          l.handSelectedScale,
+          l.handOutlinePad,
+        );
+        expect(bounds.minX).toBeGreaterThanOrEqual(8);
+        expect(bounds.maxX).toBeLessThanOrEqual(sz.width - 8);
       }
+    }
+  });
+
+  it('guarantees zero vertical overlap between banner, peak-bounced played cards/mat, and peak-lifted hand cards on ALL 3 viewports', () => {
+    for (const { vw, vh, name } of ALL_VIEWPORTS) {
+      const sz = computeGameSize(vw, vh);
+      const l = computeTableLayout(sz.width, sz.height);
+      const bannerBottom = l.scoreBannerY + l.scoreBannerH / 2;
+      const matTop = l.playZoneY - l.matH / 2;
+      const matBottom = l.playZoneY + l.matH / 2;
+
+      const playedBouncedBounds = computeRotatedCardBounds(
+        l.centerX,
+        l.playZoneY,
+        l.playCardW,
+        l.playCardH,
+        7.5, // peak angle (3.5 + 4 bounce tilt)
+        l.playBounceScale,
+        0,
+      );
+
+      // Positive clearance between scoreBanner bottom and both play mat & peak-bounced played card top
+      const minGapBanner = name === 'landscape' ? 6 : 10;
+      expect(matTop - bannerBottom).toBeGreaterThanOrEqual(minGapBanner);
+      expect(playedBouncedBounds.minY - bannerBottom).toBeGreaterThanOrEqual(minGapBanner);
+
+      // Positive clearance between play mat / peak-bounced played card bottom and peak-lifted hand card top
+      const cards = computeHandFanPositions(7, l);
+      const minGapHand = name === 'landscape' ? 5 : 10;
+      for (const c of cards) {
+        const liftedBounds = computeRotatedCardBounds(
+          c.x,
+          c.y + l.handLiftY,
+          c.cardW,
+          c.cardH,
+          c.angleDeg,
+          l.handSelectedScale,
+          l.handOutlinePad,
+        );
+        expect(liftedBounds.minY - matBottom).toBeGreaterThanOrEqual(minGapHand);
+        expect(liftedBounds.minY - playedBouncedBounds.maxY).toBeGreaterThanOrEqual(minGapHand);
+      }
+    }
+  });
+
+  it('guarantees zero overlap between MANILHA pill and lifted leftmost hand card on desktop & landscape', () => {
+    for (const [vw, vh] of [
+      [1440, 900],
+      [844, 390],
+    ] as const) {
+      const sz = computeGameSize(vw, vh);
+      const l = computeTableLayout(sz.width, sz.height);
+      const manilhaPill = computeManilhaPillBounds(l);
+      const cards = computeHandFanPositions(7, l);
+      const leftmost = cards[0];
+      const liftedLeftmost = computeRotatedCardBounds(
+        leftmost.x,
+        leftmost.y + l.handLiftY,
+        leftmost.cardW,
+        leftmost.cardH,
+        leftmost.angleDeg,
+        l.handSelectedScale,
+        l.handOutlinePad,
+      );
+      expect(rectsOverlap(manilhaPill, liftedLeftmost)).toBe(false);
+      expect(liftedLeftmost.minX).toBeGreaterThan(manilhaPill.maxX + 8);
     }
   });
 
@@ -60,22 +140,20 @@ describe('truco-turbo layoutMath', () => {
     const l = computeTableLayout(sz.width, sz.height);
     const jokerBottom = l.jokerY + l.jokerSize / 2 + 18;
     const deckTop = l.deckY - l.viraH / 2;
-    const deckPillBottom = l.deckY + l.viraH / 2 + 21;
-    const scoreBannerTop = l.scoreBannerY - 14;
-    const scoreBannerBottom = l.scoreBannerY + 14;
-    const matTop = l.playZoneY - l.matH / 2;
-    const matBottom = l.playZoneY + l.matH / 2;
-    const handTop = l.handCenterY - l.handCardH / 2 - 22;
+    const deckPillBottom = computeManilhaPillBounds(l).maxY;
+    const scoreBannerTop = l.scoreBannerY - l.scoreBannerH / 2;
 
     expect(jokerBottom).toBeLessThan(deckTop);
     expect(deckPillBottom).toBeLessThan(scoreBannerTop);
-    expect(scoreBannerBottom).toBeLessThan(matTop);
-    expect(matBottom).toBeLessThan(handTop);
   });
 
-  it('keeps clean clearance between fanned hand cards and bottom preview dock on 844x390 landscape', () => {
+  it('keeps clean clearance on 844x390 landscape for joker pills, boss ribbon, 55% tap, and bottom dock', () => {
     const sz = computeGameSize(844, 390);
     const l = computeTableLayout(sz.width, sz.height);
+    const jokerBadgeBottom = l.jokerY + l.jokerSize / 2 + 18;
+    const scoreBannerTop = l.scoreBannerY - l.scoreBannerH / 2;
+    expect(scoreBannerTop - jokerBadgeBottom).toBeGreaterThanOrEqual(5);
+
     const handBottom = l.handCenterY + l.handCardH / 2;
     const dockApproxTop = sz.height - 62;
     expect(handBottom).toBeLessThan(dockApproxTop);
@@ -88,8 +166,17 @@ describe('truco-turbo layoutMath', () => {
     expect(deckTopY).toBeGreaterThan(130);
 
     // Center play tap point (55% height) must stay strictly above any lifted center hand card
-    const liftedCenterCardTop = l.handCenterY - 8 - 13 - (l.handCardH * 1.07) / 2;
-    expect(liftedCenterCardTop).toBeGreaterThan(sz.height * 0.55 + 4);
+    const centerCard = computeHandFanPositions(7, l)[3];
+    const liftedCenterBounds = computeRotatedCardBounds(
+      centerCard.x,
+      centerCard.y + l.handLiftY,
+      centerCard.cardW,
+      centerCard.cardH,
+      centerCard.angleDeg,
+      l.handSelectedScale,
+      l.handOutlinePad,
+    );
+    expect(liftedCenterBounds.minY).toBeGreaterThan(sz.height * 0.55 + 4);
   });
 
   it('navigates all shop offers, every individual owned joker slot, reroll, and next blind cleanly', () => {
@@ -107,7 +194,6 @@ describe('truco-turbo layoutMath', () => {
     const justPressed = Array.from({ length: 12 }, () => false);
     justPressed[0] = true; // A
     justPressed[2] = true; // X
-    // Focused on owned slot 0 (index 3 with 3 offers & 4 owned jokers)
     const action = resolveShopGamepadAction({ justPressed }, 3, 3, 4);
     expect(action).toEqual({ kind: 'sell', index: 0 });
   });

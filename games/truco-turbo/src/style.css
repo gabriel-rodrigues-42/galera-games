@@ -367,16 +367,21 @@ body,
 }
 
 .truco-btn-truco.called {
-  background: #5c1a13;
-  color: #fde68a;
-  border-color: #ef4444;
+  background: #6b1e16;
+  color: #fef08a;
+  border-color: #f87171;
+}
+
+.truco-btn-truco.called:disabled {
+  opacity: 0.92;
+  color: #fef08a;
 }
 
 /* Overlays & Modals (Guaranteed Zero Scroll & Zero Overflow) */
 .truco-overlay {
   position: absolute;
   inset: 0;
-  background: rgba(7, 24, 16, 0.74);
+  background: rgba(5, 19, 12, 0.88);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -581,7 +586,7 @@ body,
 }
 
 .truco-offer {
-  background: rgba(11, 51, 34, 0.55);
+  background: rgba(11, 51, 34, 0.94);
   border: 1.5px solid rgba(245, 184, 46, 0.35);
   border-radius: 14px;
   padding: 8px;

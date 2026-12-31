@@ -132,17 +132,17 @@ export class TrucoAudio {
   }
 
   playBlindClear(): void {
-    if (this.disposed) return;
+    if (this.disposed || this.engine.isMuted) return;
     this.engine.playVictory();
   }
 
   playNewBest(): void {
-    if (this.disposed) return;
+    if (this.disposed || this.engine.isMuted) return;
     this.engine.playVictory();
   }
 
   playGameOver(): void {
-    if (this.disposed) return;
+    if (this.disposed || this.engine.isMuted) return;
     this.engine.playFail();
   }
 

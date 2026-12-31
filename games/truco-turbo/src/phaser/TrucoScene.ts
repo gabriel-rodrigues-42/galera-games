@@ -307,22 +307,12 @@ export class TrucoScene extends Phaser.Scene {
     if (manilha) {
       ctx.lineWidth = 6;
       ctx.strokeStyle = '#f5b82e';
-      ctx.strokeText(suit.symbol, w / 2, h / 2 + 8);
+      ctx.strokeText(suit.symbol, w / 2, h / 2 + 6);
       ctx.fillStyle = zap ? '#0e4a31' : suit.color;
     } else {
       ctx.fillStyle = suit.color;
     }
-    ctx.fillText(suit.symbol, w / 2, h / 2 + 8);
-
-    if (manilha) {
-      ctx.fillStyle = zap ? '#d93829' : '#f5b82e';
-      ctx.beginPath();
-      ctx.roundRect(50, 14, 62, 22, 7);
-      ctx.fill();
-      ctx.fillStyle = zap ? '#fffbeb' : '#1a120b';
-      ctx.font = '900 13px system-ui, sans-serif';
-      ctx.fillText(zap ? '⚡ ZAP' : '★ MAN.', 81, 25);
-    }
+    ctx.fillText(suit.symbol, w / 2, h / 2 + 6);
 
     ctx.fillStyle = suit.color;
     ctx.font = '900 28px system-ui, sans-serif';
@@ -361,7 +351,7 @@ export class TrucoScene extends Phaser.Scene {
     const l = this.layout;
     const w = this.scale.width;
     const bw = l.mode === 'portrait' ? Math.min(350, w * 0.86) : Math.min(340, l.matW);
-    const bh = l.mode === 'landscape' ? 23 : 28;
+    const bh = l.scoreBannerH;
     this.scoreBannerBg.clear();
     this.scoreBannerBg.fillStyle(0x140c07, 0.95);
     this.scoreBannerBg.fillRoundedRect(-bw / 2, -bh / 2, bw, bh, 10);
@@ -690,7 +680,7 @@ export class TrucoScene extends Phaser.Scene {
     const totalW = slotCount * l.jokerSize + (slotCount - 1) * l.jokerGap;
     const startX = l.centerX - totalW / 2 + l.jokerSize / 2;
 
-    const badgeW = Math.min(l.jokerSize + 10, slotPitch - 10);
+    const badgeW = Math.min(l.jokerSize + 18, slotPitch - 8);
 
     for (let i = 0; i < slotCount; i++) {
       const x = startX + i * slotPitch;
@@ -781,13 +771,7 @@ export class TrucoScene extends Phaser.Scene {
       if (!pos) return;
       const isSelected = selectedSet.has(card.id);
       const isFocused = idx === this.sim.state.focusedIndex;
-      const liftY = isSelected
-        ? this.layout.mode === 'portrait'
-          ? -20
-          : this.layout.mode === 'landscape'
-            ? -13
-            : -17
-        : 0;
+      const liftY = isSelected ? this.layout.handLiftY : 0;
 
       const visual = this.createCardSprite(
         card,
@@ -800,7 +784,7 @@ export class TrucoScene extends Phaser.Scene {
       );
 
       visual.setAngle(pos.angleDeg);
-      visual.setScale(isSelected ? 1.07 : 1);
+      visual.setScale(isSelected ? this.layout.handSelectedScale : 1);
 
       if (animateEntry && !this.reducedMotion) {
         // Keep mid-flight deal cards non-interactive until they land so they never intercept centerPlayZone taps
@@ -1032,19 +1016,18 @@ export class TrucoScene extends Phaser.Scene {
             if (!this.reducedMotion) {
               this.tweens.add({
                 targets: cardObj,
-                scale: 1.13,
+                scale: this.layout.playBounceScale,
                 angle: cardObj.angle + (idx % 2 === 0 ? 4 : -4),
                 duration: 85,
                 yoyo: true,
                 ease: 'Quad.Out',
               });
             }
-            this.spawnFloatingPop(
-              step.callout,
-              '#fde68a',
-              cardObj.x,
+            const popY = Math.max(
+              this.layout.scoreBannerY + this.layout.scoreBannerH / 2 + 12,
               cardObj.y - this.layout.playCardH * 0.54,
             );
+            this.spawnFloatingPop(step.callout, '#fde68a', cardObj.x, popY);
             this.spawnBurst(cardObj.x, cardObj.y - 10, step.deltaMult > 0 ? 0xf5b82e : 0x6ee7b7, 6);
           }
         } else if (step.kind === 'joker' && step.jokerId) {

@@ -311,11 +311,15 @@ export function App() {
   const togglePause = useCallback(() => {
     flushResolution();
     const sim = getSim();
+    const wasPaused = sim.state.phase === 'paused';
     sim.togglePause();
+    if (wasPaused && sim.state.phase !== 'paused') {
+      void getAudio().unlockAndStartMusic();
+    }
     updateMenuFocus(0);
     sceneRef.current?.syncVisualsFromState(false);
     syncHud();
-  }, [flushResolution, getSim, syncHud, updateMenuFocus]);
+  }, [flushResolution, getAudio, getSim, syncHud, updateMenuFocus]);
 
   const pauseOnHidden = useCallback(() => {
     flushResolution();
@@ -588,9 +592,9 @@ export function App() {
             }
           }
           if (pad.justPressed[0]) playHandAction();
-          if (pad.justPressed[2]) discardAction();
-          if (pad.justPressed[1]) callTrucoAction();
-          if (pad.justPressed[6]) togglePause();
+          else if (pad.justPressed[2]) discardAction();
+          else if (pad.justPressed[1]) callTrucoAction();
+          else if (pad.justPressed[6]) togglePause();
         } else if (sim.state.phase === 'shop') {
           const offerCount = sim.state.shopOffers.length || SHOP_OFFER_COUNT;
           const ownedCount = sim.state.jokers.length;
@@ -617,8 +621,9 @@ export function App() {
           if (pad.justPressed[0]) {
             if (menuFocusRef.current === 0) togglePause();
             else startRun(sim.state.mode);
+          } else if (pad.justPressed[6]) {
+            togglePause();
           }
-          if (pad.justPressed[6]) togglePause();
         } else if (sim.state.phase === 'title') {
           if (padCooldown <= 0 && navDx !== 0) {
             updateMenuFocus(menuFocusRef.current + navDx);

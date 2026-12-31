@@ -50,10 +50,18 @@ export interface HandCardLayout {
   cardH: number;
 }
 
+export interface RectBounds {
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+}
+
 export interface TableLayoutMetrics {
   mode: 'portrait' | 'landscape' | 'desktop';
   centerX: number;
   scoreBannerY: number;
+  scoreBannerH: number;
   playZoneY: number;
   matW: number;
   matH: number;
@@ -69,15 +77,64 @@ export interface TableLayoutMetrics {
   handCardW: number;
   handCardH: number;
   handSpanX: number;
+  handLiftY: number;
+  handSelectedScale: number;
+  handOutlinePad: number;
+  playBounceScale: number;
   jokerY: number;
   jokerSize: number;
   jokerGap: number;
 }
 
 /**
- * Strictly non-overlapping vertical bands for Portrait (437x740), Landscape (840x388), and Desktop (840x525).
- * Every band (HUD -> Boss Ribbon -> Joker Shelf -> Deck/Vira -> Score Banner -> Play Mat -> Hand Fan -> Dock)
- * has explicit vertical air so labels and badges can never collide.
+ * Exact rotated axis-aligned bounding box for a card centered at (x, y) with optional
+ * scale and selection outline padding. Shared between scene tuning and geometry tests.
+ */
+export function computeRotatedCardBounds(
+  x: number,
+  y: number,
+  cardW: number,
+  cardH: number,
+  angleDeg: number,
+  scale = 1,
+  outlinePad = 0,
+): RectBounds {
+  const hw = (cardW * scale) / 2 + outlinePad;
+  const hh = (cardH * scale) / 2 + outlinePad;
+  const rad = (Math.abs(angleDeg) * Math.PI) / 180;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+  const halfExtentX = hw * cos + hh * sin;
+  const halfExtentY = hw * sin + hh * cos;
+  return {
+    minX: x - halfExtentX,
+    maxX: x + halfExtentX,
+    minY: y - halfExtentY,
+    maxY: y + halfExtentY,
+  };
+}
+
+export function rectsOverlap(a: RectBounds, b: RectBounds): boolean {
+  return a.minX < b.maxX && a.maxX > b.minX && a.minY < b.maxY && a.maxY > b.minY;
+}
+
+export function computeManilhaPillBounds(layout: TableLayoutMetrics): RectBounds {
+  const halfW = 37;
+  const top = layout.viraY + layout.viraH * 0.5 + 4;
+  return {
+    minX: layout.viraX - halfW,
+    maxX: layout.viraX + halfW,
+    minY: top,
+    maxY: top + 17,
+  };
+}
+
+/**
+ * Strictly non-overlapping vertical & horizontal bands for Portrait (437x740),
+ * Landscape (840x388), and Desktop (840x525). Guarantees:
+ * - All 7 fanned hand cards (rotated, selected, outlined) stay >= 8px inside [8, width - 8]
+ * - Positive clearance between scoreBanner, peak-bounced played cards/play mat, and peak-lifted hand cards
+ * - Zero overlap between desktop/landscape MANILHA pill and lifted leftmost hand card
  */
 export function computeTableLayout(width: number, height: number): TableLayoutMetrics {
   const mode: 'portrait' | 'landscape' | 'desktop' =
@@ -85,85 +142,100 @@ export function computeTableLayout(width: number, height: number): TableLayoutMe
 
   if (mode === 'portrait') {
     const u = width / 437;
-    const playCardH = Math.round(104 * u);
+    const playCardH = Math.round(96 * u);
     return {
       mode,
       centerX: width * 0.5,
       jokerY: height * 0.172,
       jokerSize: Math.round(48 * u),
-      jokerGap: Math.round(20 * u),
+      jokerGap: Math.round(22 * u),
       deckX: width * 0.25,
-      deckY: height * 0.3,
+      deckY: height * 0.296,
       viraX: width * 0.45,
-      viraY: height * 0.3,
-      viraW: Math.round(52 * u),
-      viraH: Math.round(74 * u),
-      scoreBannerY: height * 0.405,
-      playZoneY: height * 0.522,
+      viraY: height * 0.296,
+      viraW: Math.round(50 * u),
+      viraH: Math.round(72 * u),
+      scoreBannerY: height * 0.402,
+      scoreBannerH: 28,
+      playZoneY: height * 0.518,
       matW: width * 0.86,
       matH: Math.round(playCardH * 1.18),
-      playCardW: Math.round(74 * u),
+      playCardW: Math.round(68 * u),
       playCardH,
-      handCenterY: height * 0.742,
-      handCardW: Math.round(76 * u),
-      handCardH: Math.round(106 * u),
-      handSpanX: width * 0.78,
+      handCenterY: height * 0.752,
+      handCardW: Math.round(70 * u),
+      handCardH: Math.round(98 * u),
+      handSpanX: width * 0.72,
+      handLiftY: -16,
+      handSelectedScale: 1.06,
+      handOutlinePad: 5,
+      playBounceScale: 1.12,
     };
   }
 
   if (mode === 'landscape') {
     const u = height / 388;
-    const playCardH = Math.round(74 * u);
+    const playCardH = Math.round(64 * u);
     return {
       mode,
-      centerX: width * 0.545,
-      jokerY: height * 0.186,
-      jokerSize: Math.round(36 * u),
-      jokerGap: Math.round(24 * u),
-      deckX: width * 0.105,
-      deckY: height * 0.465,
-      viraX: width * 0.21,
-      viraY: height * 0.465,
-      viraW: Math.round(48 * u),
-      viraH: Math.round(68 * u),
-      scoreBannerY: height * 0.306,
+      centerX: width * 0.558,
+      jokerY: height * 0.175,
+      jokerSize: Math.round(34 * u),
+      jokerGap: Math.round(28 * u),
+      deckX: width * 0.095,
+      deckY: height * 0.46,
+      viraX: width * 0.195,
+      viraY: height * 0.46,
+      viraW: Math.round(46 * u),
+      viraH: Math.round(66 * u),
+      scoreBannerY: height * 0.312,
+      scoreBannerH: 22,
       playZoneY: height * 0.462,
-      matW: width * 0.44,
-      matH: Math.round(playCardH * 1.18),
-      playCardW: Math.round(53 * u),
+      matW: width * 0.42,
+      matH: Math.round(playCardH * 1.22),
+      playCardW: Math.round(46 * u),
       playCardH,
-      handCenterY: height * 0.724,
-      handCardW: Math.round(53 * u),
-      handCardH: Math.round(74 * u),
-      handSpanX: width * 0.52,
+      handCenterY: height * 0.728,
+      handCardW: Math.round(50 * u),
+      handCardH: Math.round(70 * u),
+      handSpanX: width * 0.47,
+      handLiftY: -10,
+      handSelectedScale: 1.05,
+      handOutlinePad: 4,
+      playBounceScale: 1.12,
     };
   }
 
   // Desktop (~840x525)
   const u = width / 840;
-  const playCardH = Math.round(112 * u);
+  const playCardH = Math.round(95 * u);
   return {
     mode,
-    centerX: width * 0.54,
-    jokerY: height * 0.212,
-    jokerSize: Math.round(52 * u),
-    jokerGap: Math.round(28 * u),
-    deckX: width * 0.115,
-    deckY: height * 0.515,
-    viraX: width * 0.225,
-    viraY: height * 0.515,
-    viraW: Math.round(62 * u),
-    viraH: Math.round(88 * u),
-    scoreBannerY: height * 0.352,
-    playZoneY: height * 0.515,
-    matW: width * 0.44,
+    centerX: width * 0.56,
+    jokerY: height * 0.195,
+    jokerSize: Math.round(48 * u),
+    jokerGap: Math.round(32 * u),
+    deckX: width * 0.095,
+    deckY: height * 0.45,
+    viraX: width * 0.195,
+    viraY: height * 0.45,
+    viraW: Math.round(54 * u),
+    viraH: Math.round(76 * u),
+    scoreBannerY: height * 0.312,
+    scoreBannerH: 26,
+    playZoneY: height * 0.486,
+    matW: width * 0.42,
     matH: Math.round(playCardH * 1.2),
-    playCardW: Math.round(80 * u),
+    playCardW: Math.round(68 * u),
     playCardH,
-    handCenterY: height * 0.775,
-    handCardW: Math.round(78 * u),
-    handCardH: Math.round(108 * u),
-    handSpanX: width * 0.6,
+    handCenterY: height * 0.785,
+    handCardW: Math.round(68 * u),
+    handCardH: Math.round(95 * u),
+    handSpanX: width * 0.495,
+    handLiftY: -14,
+    handSelectedScale: 1.06,
+    handOutlinePad: 5,
+    playBounceScale: 1.12,
   };
 }
 
@@ -178,9 +250,10 @@ export function computeHandFanPositions(count: number, layout: TableLayoutMetric
     const offset = i - mid;
     const norm = mid > 0 ? offset / mid : 0;
     const x = layout.centerX + offset * step;
-    const arcLift = (1 - norm * norm) * (layout.mode === 'portrait' ? 10 : 8);
+    const arcLift =
+      (1 - norm * norm) * (layout.mode === 'portrait' ? 8 : layout.mode === 'landscape' ? 5 : 7);
     const y = layout.handCenterY - arcLift;
-    const angleDeg = norm * (layout.mode === 'portrait' ? 6.5 : 5);
+    const angleDeg = norm * (layout.mode === 'portrait' ? 5.5 : layout.mode === 'landscape' ? 4.5 : 5);
     res.push({
       x,
       y,
