@@ -1,0 +1,15 @@
+{
+  "slug": "estilingue-festa",
+  "title": "Estilingue na Quermesse",
+  "tagline": "Puxe o estilingue na barraca junina, derrube torres de latas e estoure a piñata no Combo Quermesse!",
+  "engine": "three",
+  "genre": "3D Physics Slingshot Topple",
+  "version": "0.1.0",
+  "thumbnailUrl": "assets/portal-card.png",
+  "iconUrl": "assets/icon-512.png",
+  "accentColor": "#ffb830",
+  "supportsDaily": true,
+  "supportsTouch": true,
+  "supportsGamepad": true,
+  "featured": true
+}

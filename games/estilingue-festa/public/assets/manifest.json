@@ -1,0 +1,57 @@
+{
+  "slug": "estilingue-festa",
+  "auditedAt": "2026-12-31T12:56:00Z",
+  "totalBytesApprox": 1200000,
+  "assets": [
+    {
+      "id": "portal-card",
+      "path": "./assets/portal-card.png",
+      "width": 960,
+      "height": 540,
+      "status": "accepted"
+    },
+    { "id": "icon-512", "path": "./assets/icon-512.png", "width": 512, "height": 512, "status": "accepted" },
+    {
+      "id": "booth-backdrop",
+      "path": "./assets/booth-backdrop.webp",
+      "width": 1024,
+      "height": 576,
+      "status": "accepted"
+    },
+    {
+      "id": "wood-planks",
+      "path": "./assets/wood-planks.webp",
+      "width": 512,
+      "height": 512,
+      "status": "accepted"
+    },
+    {
+      "id": "painted-tin",
+      "path": "./assets/painted-tin.webp",
+      "width": 512,
+      "height": 512,
+      "status": "accepted"
+    },
+    {
+      "id": "crate-wood",
+      "path": "./assets/crate-wood.webp",
+      "width": 512,
+      "height": 512,
+      "status": "accepted"
+    },
+    {
+      "id": "straw-ground",
+      "path": "./assets/straw-ground.webp",
+      "width": 512,
+      "height": 512,
+      "status": "accepted"
+    },
+    {
+      "id": "pinata-texture",
+      "path": "./assets/pinata-texture.webp",
+      "width": 512,
+      "height": 512,
+      "status": "accepted"
+    }
+  ]
+}

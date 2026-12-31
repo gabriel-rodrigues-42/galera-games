@@ -1,0 +1,5 @@
+dist/
+node_modules/
+playtest-out/
+index.html
+public/assets/raw/

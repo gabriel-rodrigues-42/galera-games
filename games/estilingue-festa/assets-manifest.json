@@ -1,0 +1,29 @@
+{
+  "slug": "estilingue-festa",
+  "artDirection": {
+    "style": "Warm tactile Brazilian Festa Junina toy-diorama & painted folk-art illustration with gouache brushwork, chunky wooden craft, and glowing twilight carnival warmth. Zero text or letters in any asset.",
+    "palette": {
+      "nightIndigo": "#161938",
+      "bonfireGold": "#FFB830",
+      "vermilionRed": "#E8453C",
+      "bandeirinhaTeal": "#18B8A4",
+      "cedarWood": "#B86B35",
+      "espressoInk": "#231410"
+    },
+    "perspectiveLocks": {
+      "keyArt": "16:9 warm twilight carnival booth diorama perspective",
+      "icon": "1:1 bold centered emblem legible at 48x48",
+      "pbrTextures": "1:1 seamless tileable flat orthographic surface texture, even lighting, zero text"
+    }
+  },
+  "assets": [
+    { "id": "portal-card", "file": "portal-card.png", "size": "1024x576", "kind": "key-art" },
+    { "id": "icon-512", "file": "icon-512.png", "size": "512x512", "kind": "icon" },
+    { "id": "booth-backdrop", "file": "booth-backdrop.png", "size": "1024x576", "kind": "backdrop" },
+    { "id": "wood-planks", "file": "wood-planks.png", "size": "512x512", "kind": "pbr-albedo" },
+    { "id": "painted-tin", "file": "painted-tin.png", "size": "512x512", "kind": "pbr-albedo" },
+    { "id": "crate-wood", "file": "crate-wood.png", "size": "512x512", "kind": "pbr-albedo" },
+    { "id": "straw-ground", "file": "straw-ground.png", "size": "512x512", "kind": "pbr-albedo" },
+    { "id": "pinata-texture", "file": "pinata-texture.png", "size": "512x512", "kind": "pbr-albedo" }
+  ]
+}

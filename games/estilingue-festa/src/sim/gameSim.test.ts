@@ -1,0 +1,192 @@
+import { createMemoryStorage } from '@galera/save';
+import { describe, expect, it } from 'vitest';
+import { QuermesseSim } from './gameSim';
+import { computeTrajectoryPreview } from './physics';
+import { createQuermesseSaveStore, mergeSaveData, sanitizeSaveData } from './save';
+import { createStagePlan } from './stages';
+import { createBlockEntities, createPinataEntity, stepPhysicsWorld } from './physics';
+
+describe('Estilingue na Quermesse — Headless Simulation', () => {
+  it('keeps all 5 authored booth towers 100% stable when untouched', () => {
+    for (let stage = 1; stage <= 5; stage++) {
+      const plan = createStagePlan('normal', 100, stage);
+      const blocks = createBlockEntities(plan.blocks);
+      const pinata = createPinataEntity(plan.pinata, 0);
+      for (let f = 0; f < 120; f++) {
+        stepPhysicsWorld(1 / 60, plan.windX, [], blocks, pinata, (f + 1) / 60);
+      }
+      expect(blocks.every((b) => !b.knocked && !b.destroyed && b.resting)).toBe(true);
+    }
+  });
+  it('computes deterministic trajectory preview respecting wind', () => {
+    const calm = computeTrajectoryPreview({ yaw: 0, pitch: 0.2, power: 0.9 }, 0, 10, 0.05);
+    const windy = computeTrajectoryPreview({ yaw: 0, pitch: 0.2, power: 0.9 }, 1.2, 10, 0.05);
+    expect(calm.length).toBeGreaterThan(4);
+    expect(windy[windy.length - 1].x).toBeGreaterThan(calm[calm.length - 1].x);
+  });
+
+  it('lands default opening shot on front painted tin can within 180ms and scores genuinely', () => {
+    const storage = createMemoryStorage();
+    const sim = new QuermesseSim({ storage, now: () => new Date('2026-06-24T12:00:00Z') });
+    sim.start('normal', 12345);
+    expect(sim.state.score).toBe(0);
+
+    const launchEvs = sim.launch();
+    expect(launchEvs.some((e) => e.type === 'launch')).toBe(true);
+
+    // Step 180ms in 60Hz ticks
+    let hitKnockdown = false;
+    for (let i = 0; i < 11; i++) {
+      const evs = sim.step(1 / 60);
+      if (evs.some((e) => e.type === 'knockdown')) hitKnockdown = true;
+    }
+
+    expect(hitKnockdown).toBe(true);
+    expect(sim.state.score).toBeGreaterThanOrEqual(250);
+    expect(sim.state.targetsRemaining).toBeLessThan(sim.state.targetsTotal);
+  });
+
+  it('prevents duplicate target scoring and triggers gameover when ammo runs dry', () => {
+    const storage = createMemoryStorage();
+    const sim = new QuermesseSim({ storage, now: () => new Date('2026-06-24T12:00:00Z') });
+    sim.start('normal', 777);
+
+    // Fire all shots wildly to the side so targets survive and ammo depletes
+    sim.setAim({ yaw: 0.54, pitch: 0.65, power: 0.4 });
+    let safety = 0;
+    while (sim.state.phase === 'playing' && safety < 900) {
+      if (sim.canLaunch()) {
+        sim.launch();
+      }
+      sim.step(1 / 60);
+      safety += 1;
+    }
+
+    expect(sim.state.phase).toBe('gameover');
+    expect(sim.state.score).toBe(0);
+  });
+
+  it('executes mid-air specials (Pipoca Tripla split & Rojão Confete radial explosion)', () => {
+    const storage = createMemoryStorage();
+    const sim = new QuermesseSim({ storage });
+    sim.start('normal', 99);
+
+    // Advance to shot 2 (pipoca)
+    sim.state.activeAmmo = 'pipoca';
+    sim.launch();
+    sim.step(0.08);
+    expect(sim.hasActiveSpecialCandidate()).toBe(true);
+    const splitEvs = sim.triggerSpecial();
+    expect(splitEvs.some((e) => e.type === 'special' && e.kind === 'pipoca')).toBe(true);
+    expect(sim.state.projectiles.filter((p) => p.active).length).toBe(3);
+
+    // Test Rojão Confete radial blast near barrel
+    sim.restart();
+    sim.state.activeAmmo = 'rojao';
+    sim.aimAtWorldPoint(0, 0.55, -1.55, 0.92);
+    sim.launch();
+    let exploded = false;
+    for (let i = 0; i < 40; i++) {
+      const evs = sim.step(1 / 60);
+      if (evs.some((e) => e.type === 'explosion')) exploded = true;
+    }
+    expect(exploded).toBe(true);
+    expect(sim.state.score).toBeGreaterThanOrEqual(500);
+  });
+
+  it('pops swinging piñata and awards Combo Quermesse when stage clears', () => {
+    const storage = createMemoryStorage();
+    const sim = new QuermesseSim({ storage });
+    sim.start('normal', 2026);
+
+    // Aim directly at overhead piñata
+    sim.aimAtWorldPoint(sim.state.pinata.x, sim.state.pinata.y, sim.state.pinata.z, 0.98);
+    sim.launch();
+    let popped = false;
+    for (let i = 0; i < 35; i++) {
+      const evs = sim.step(1 / 60);
+      if (evs.some((e) => e.type === 'pinata-pop')) popped = true;
+    }
+    expect(popped).toBe(true);
+    expect(sim.state.pinata.popped).toBe(true);
+    expect(sim.state.pinatasPoppedRun).toBe(1);
+  });
+
+  it('produces identical UTC daily 5-stage sequence for the same date', () => {
+    const d = new Date('2026-06-24T15:30:00Z');
+    const a = new QuermesseSim({ storage: createMemoryStorage(), now: () => d });
+    const b = new QuermesseSim({ storage: createMemoryStorage(), now: () => d });
+    a.start('daily');
+    b.start('daily');
+
+    expect(a.state.seed).toBe(b.state.seed);
+    expect(a.state.dailyCode).toBe('24JUN');
+    for (let stage = 1; stage <= 5; stage++) {
+      expect(createStagePlan('daily', a.state.seed, stage)).toEqual(
+        createStagePlan('daily', b.state.seed, stage),
+      );
+    }
+  });
+
+  it('clamps fixed timestep dt <= 0.05 and cleanly resets on restart', () => {
+    const sim = new QuermesseSim({ storage: createMemoryStorage() });
+    sim.start('normal', 55);
+    sim.step(9.5);
+    expect(sim.state.elapsedSec).toBeCloseTo(0.05, 5);
+
+    sim.launch();
+    for (let i = 0; i < 15; i++) sim.step(1 / 60);
+    expect(sim.state.score).toBeGreaterThan(0);
+
+    sim.restart();
+    expect(sim.state.phase).toBe('playing');
+    expect(sim.state.score).toBe(0);
+    expect(sim.state.projectiles.length).toBe(0);
+    expect(sim.state.targetsRemaining).toBe(sim.state.targetsTotal);
+  });
+
+  it('sanitizes corrupt saves, rejects impossible calendar dates, and prevents older UTC dates from clobbering newer daily records', () => {
+    const bad = sanitizeSaveData({
+      bestScore: -50,
+      bestStars: 99999,
+      dailyDate: '2026-02-30', // impossible date
+      dailyBest: 9999,
+      dailyBestStars: 12,
+    });
+    expect(bad.bestScore).toBe(0);
+    expect(bad.bestStars).toBe(999);
+    expect(bad.dailyDate).toBe('');
+    expect(bad.dailyBest).toBe(0);
+    expect(bad.dailyBestStars).toBe(0);
+
+    const newer = sanitizeSaveData({
+      bestScore: 5000,
+      dailyDate: '2026-06-25',
+      dailyBest: 4200,
+      dailyBestStars: 11,
+    });
+    const olderSession = sanitizeSaveData({
+      bestScore: 3000,
+      dailyDate: '2026-06-24',
+      dailyBest: 9000,
+      dailyBestStars: 15,
+    });
+    const merged = mergeSaveData(newer, olderSession);
+    expect(merged.bestScore).toBe(5000);
+    expect(merged.dailyDate).toBe('2026-06-25');
+    expect(merged.dailyBest).toBe(4200);
+    expect(merged.dailyBestStars).toBe(11);
+
+    // Normal runs never overwrite daily records
+    const storage = createMemoryStorage();
+    const store = createQuermesseSaveStore(storage);
+    store.save(newer);
+    const sim = new QuermesseSim({ storage, now: () => new Date('2026-06-25T10:00:00Z') });
+    sim.start('normal', 1);
+    sim.launch();
+    for (let i = 0; i < 15; i++) sim.step(1 / 60);
+    const after = store.load();
+    expect(after.dailyDate).toBe('2026-06-25');
+    expect(after.dailyBest).toBe(4200);
+  });
+});
