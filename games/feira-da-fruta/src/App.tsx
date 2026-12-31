@@ -212,9 +212,17 @@ export function App() {
     const computeGameSize = () => {
       const cw = Math.max(320, host.clientWidth || window.innerWidth);
       const ch = Math.max(240, host.clientHeight || window.innerHeight);
-      const maxEdge = Math.max(cw, ch);
-      const scale = maxEdge > 960 ? 960 / maxEdge : 1;
-      return { width: Math.round(cw * scale), height: Math.round(ch * scale) };
+      const rawDpr =
+        typeof window !== 'undefined' && Number.isFinite(window.devicePixelRatio)
+          ? window.devicePixelRatio
+          : 1;
+      const dpr = Math.max(1, Math.min(2.5, rawDpr));
+      const maxEdge = dpr > 1.05 ? 2160 : 960;
+      const targetW = cw * dpr;
+      const targetH = ch * dpr;
+      const edge = Math.max(targetW, targetH);
+      const scale = edge > maxEdge ? maxEdge / edge : 1;
+      return { width: Math.round(targetW * scale), height: Math.round(targetH * scale) };
     };
     const initialSize = computeGameSize();
 
@@ -242,6 +250,7 @@ export function App() {
       game.scale.resize(next.width, next.height);
     };
     window.addEventListener('resize', handleWindowResize);
+    window.addEventListener('orientationchange', handleWindowResize);
 
     game.scene.start('feira-play', {
       sim,
@@ -390,6 +399,7 @@ export function App() {
 
     return () => {
       window.removeEventListener('resize', handleWindowResize);
+      window.removeEventListener('orientationchange', handleWindowResize);
       cancelAnimationFrame(rafId);
       detachKb();
       unregisterQA();

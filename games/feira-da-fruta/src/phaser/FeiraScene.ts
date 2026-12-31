@@ -157,27 +157,29 @@ export class FeiraScene extends Phaser.Scene {
     this.limitLabel = this.add
       .text(CRATE_WIDTH - 10, DANGER_Y - 12, 'LIMITE', {
         fontFamily: 'system-ui, -apple-system, sans-serif',
-        fontSize: '11px',
+        fontSize: '22px',
         fontStyle: 'bold',
         color: '#fff8e7',
         backgroundColor: '#b91c1c',
-        padding: { x: 6, y: 2 },
+        padding: { x: 12, y: 4 },
       })
       .setOrigin(1, 0.5)
+      .setScale(0.5)
       .setAlpha(0.86);
 
     this.dangerBadge = this.add
       .text(CRATE_WIDTH * 0.5, DANGER_Y - 22, '', {
         fontFamily: 'system-ui, -apple-system, sans-serif',
-        fontSize: '17px',
+        fontSize: '34px',
         fontStyle: 'bold',
         color: '#fff8e7',
         backgroundColor: '#dc2626',
         stroke: '#2a160c',
-        strokeThickness: 2,
-        padding: { x: 10, y: 4 },
+        strokeThickness: 4,
+        padding: { x: 20, y: 8 },
       })
       .setOrigin(0.5, 0.5)
+      .setScale(0.5)
       .setVisible(false);
 
     this.fxLayer = this.add.container(0, 0);
@@ -212,13 +214,14 @@ export class FeiraScene extends Phaser.Scene {
       const text = this.add
         .text(0, 0, '', {
           fontFamily: 'system-ui, -apple-system, sans-serif',
-          fontSize: '24px',
+          fontSize: '48px',
           fontStyle: 'bold',
           color: '#fff8e7',
           stroke: '#2a160c',
-          strokeThickness: 5,
+          strokeThickness: 10,
         })
         .setOrigin(0.5, 0.5)
+        .setScale(0.5)
         .setVisible(false);
       this.fxLayer.add(text);
       this.floatTexts.push({ text, vy: -58, life: 0, maxLife: 1.0, active: false });
@@ -333,14 +336,28 @@ export class FeiraScene extends Phaser.Scene {
     }
   }
 
+  private enableHighQualitySmoothing() {
+    const ctx = this.sys.game.canvas?.getContext('2d');
+    if (ctx) {
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+    }
+  }
+
   private handleResize(gameSize: Phaser.Structs.Size) {
     this.layoutScene(gameSize.width, gameSize.height);
   }
 
   private layoutScene(width: number, height: number) {
     if (!this.texturesReady) return;
-    const isLandscapeCompact = width > height && height <= 460;
-    const isPortrait = height >= width;
+    this.enableHighQualitySmoothing();
+
+    const parent = this.sys.game.canvas?.parentElement;
+    const cssW = Math.max(320, parent?.clientWidth || window.innerWidth || width);
+    const cssH = Math.max(240, parent?.clientHeight || window.innerHeight || height);
+    const scaleRatio = width / cssW;
+    const isLandscapeCompact = cssW > cssH && cssH <= 460;
+    const isPortrait = cssH >= cssW;
 
     const bgTex = this.textures.get('bg-feira').getSourceImage();
     const bgW = bgTex ? bgTex.width : 1200;
@@ -348,14 +365,14 @@ export class FeiraScene extends Phaser.Scene {
     const coverScale = Math.max(width / bgW, height / bgH);
     this.bgImage.setPosition(width * 0.5, height * 0.5).setScale(coverScale);
 
-    const topReserve = isPortrait ? 124 : isLandscapeCompact ? 14 : 38;
-    const bottomReserve = isPortrait ? 60 : isLandscapeCompact ? 14 : 56;
-    const sideReserve = isPortrait ? 18 : isLandscapeCompact ? 205 : 220;
+    const topReserve = Math.round((isPortrait ? 124 : isLandscapeCompact ? 14 : 56) * scaleRatio);
+    const bottomReserve = Math.round((isPortrait ? 60 : isLandscapeCompact ? 14 : 84) * scaleRatio);
+    const sideReserve = Math.round((isPortrait ? 18 : isLandscapeCompact ? 205 : 320) * scaleRatio);
 
     const totalLogicalW = CRATE_WIDTH + 68;
     const totalLogicalH = CRATE_HEIGHT + 48;
-    const availW = Math.max(180, width - sideReserve * 2);
-    const availH = Math.max(200, height - topReserve - bottomReserve);
+    const availW = Math.max(180 * scaleRatio, width - sideReserve * 2);
+    const availH = Math.max(200 * scaleRatio, height - topReserve - bottomReserve);
 
     this.crateScale = Math.min(availW / totalLogicalW, availH / totalLogicalH);
     const renderedCrateW = CRATE_WIDTH * this.crateScale;
@@ -720,7 +737,7 @@ export class FeiraScene extends Phaser.Scene {
       .setText(message)
       .setColor(color)
       .setPosition(Math.max(90, Math.min(CRATE_WIDTH - 90, x)), Math.max(DANGER_Y + 24, y - staggerY))
-      .setScale(scaleMul)
+      .setScale(scaleMul * 0.5)
       .setAlpha(1)
       .setVisible(true);
   }
