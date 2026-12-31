@@ -145,6 +145,7 @@ export function App() {
       void audio.unlockAndStartMusic();
       const events = sim.start(mode);
       elapsedRef.current = 0;
+      sceneRef.current?.resetTransientState();
       sceneRef.current?.syncVisualsFromState(true);
       handleSimEvents(events, false);
       getHaptics().pulse('light');
@@ -176,6 +177,9 @@ export function App() {
   const togglePause = useCallback(() => {
     const sim = getSim();
     sim.togglePause();
+    if (sim.state.phase !== 'playing') {
+      sceneRef.current?.cancelDrag();
+    }
     syncHud();
   }, [getSim, syncHud]);
 
@@ -184,6 +188,7 @@ export function App() {
     getAudio().pauseMusic();
     if (sim.state.phase === 'playing') {
       sim.pause();
+      sceneRef.current?.cancelDrag();
       syncHud();
     }
   }, [getAudio, getSim, syncHud]);
@@ -367,8 +372,15 @@ export function App() {
       start: (mode = 'normal') => startRun(mode),
       restart: () => startRun(sim.state.mode),
       stepInput: (input) => {
+        const prevPhase = sim.state.phase;
         const events = sim.stepInput(input);
-        handleSimEvents(events, true);
+        const startedNewRun = prevPhase !== 'playing' && sim.state.phase === 'playing';
+        if (startedNewRun) {
+          elapsedRef.current = 0;
+          sceneRef.current?.resetTransientState();
+          sceneRef.current?.syncVisualsFromState(true);
+        }
+        handleSimEvents(events, !startedNewRun);
       },
       triggerGameOver: () => {
         const events = sim.triggerGameOver();

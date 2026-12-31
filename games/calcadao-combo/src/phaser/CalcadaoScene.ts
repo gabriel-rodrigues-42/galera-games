@@ -102,6 +102,7 @@ export class CalcadaoScene extends Phaser.Scene {
   private particles: SparkParticle[] = [];
   private waves: WaveSweep[] = [];
   private bannerSlots!: Record<BannerSlot, FloatingBanner>;
+  private bannerSlotList: FloatingBanner[] = [];
 
   private hitstopTimer = 0;
   private boardFlashTimer = 0;
@@ -227,6 +228,7 @@ export class CalcadaoScene extends Phaser.Scene {
       secondary: makeSlotBanner('secondary'),
       tray: makeSlotBanner('tray'),
     };
+    this.bannerSlotList = [this.bannerSlots.primary, this.bannerSlots.secondary, this.bannerSlots.tray];
 
     this.metrics = this.computeLayout(this.scale.width, this.scale.height);
     this.applyLayout();
@@ -254,7 +256,7 @@ export class CalcadaoScene extends Phaser.Scene {
     this.scale?.off('resize', this.handleResize, this);
     this.tweens?.killAll();
     if (this.bannerSlots) {
-      for (const b of Object.values(this.bannerSlots)) {
+      for (const b of this.bannerSlotList) {
         b.active = false;
         b.text?.destroy();
       }
@@ -616,6 +618,10 @@ export class CalcadaoScene extends Phaser.Scene {
 
   private handlePointerMove(pointer: Phaser.Input.Pointer): void {
     if (!this.drag || pointer.id !== this.drag.pointerId) return;
+    if (this.sim.state.phase !== 'playing') {
+      this.cancelDrag();
+      return;
+    }
     const dist = Math.hypot(pointer.x - this.drag.startX, pointer.y - this.drag.startY);
     if (dist > 8) this.drag.movedEnough = true;
     this.drag.screenX = pointer.x;
@@ -627,6 +633,10 @@ export class CalcadaoScene extends Phaser.Scene {
 
   private handlePointerUp(pointer: Phaser.Input.Pointer): void {
     if (!this.drag || pointer.id !== this.drag.pointerId) return;
+    if (this.sim.state.phase !== 'playing') {
+      this.cancelDrag();
+      return;
+    }
     const d = this.drag;
     this.drag = null;
     this.clearDragVisuals();
@@ -830,8 +840,39 @@ export class CalcadaoScene extends Phaser.Scene {
     }
   }
 
+  cancelDrag(): void {
+    if (this.cleanedUp) return;
+    this.drag = null;
+    this.clearDragVisuals();
+    this.renderTrayPieces();
+    this.renderGhostAndTelegraph();
+  }
+
+  resetTransientState(): void {
+    if (this.cleanedUp) return;
+    this.drag = null;
+    this.particles.length = 0;
+    this.waves.length = 0;
+    this.hitstopTimer = 0;
+    this.boardFlashTimer = 0;
+    this.fxDirty = false;
+    this.clearDragVisuals();
+    this.clearTelegraphGfx?.clear();
+    this.fxGfx?.clear();
+    this.tweens?.killAll();
+    for (const b of this.bannerSlotList) {
+      b.active = false;
+      b.life = 0;
+      b.text.setVisible(false);
+    }
+  }
+
   syncVisualsFromState(animateNew = false): void {
     if (this.cleanedUp || !this.filledCells.length) return;
+    if (this.sim.state.phase !== 'playing' && this.drag) {
+      this.drag = null;
+      this.clearDragVisuals();
+    }
     const m = this.metrics;
     const sourceBoard = this.sim.state.phase === 'title' ? this.demoBoard : this.sim.state.board;
 
@@ -890,24 +931,26 @@ export class CalcadaoScene extends Phaser.Scene {
           this.boardFlashColor = ev.isOndaPerfeita ? 0x38f2ff : 0xffe066;
         }
 
-        const waveColor = ev.isOndaPerfeita ? 0x1fd8f2 : ev.totalLines >= 2 ? 0x22c8e5 : 0xf4b41a;
-        for (const r of ev.rows) {
-          this.waves.push({
-            axis: 'row',
-            index: r,
-            progress: 0,
-            color: waveColor,
-            isOnda: ev.isOndaPerfeita,
-          });
-        }
-        for (const c of ev.cols) {
-          this.waves.push({
-            axis: 'col',
-            index: c,
-            progress: 0,
-            color: waveColor,
-            isOnda: ev.isOndaPerfeita,
-          });
+        if (!this.reducedMotion) {
+          const waveColor = ev.isOndaPerfeita ? 0x1fd8f2 : ev.totalLines >= 2 ? 0x22c8e5 : 0xf4b41a;
+          for (const r of ev.rows) {
+            this.waves.push({
+              axis: 'row',
+              index: r,
+              progress: 0,
+              color: waveColor,
+              isOnda: ev.isOndaPerfeita,
+            });
+          }
+          for (const c of ev.cols) {
+            this.waves.push({
+              axis: 'col',
+              index: c,
+              progress: 0,
+              color: waveColor,
+              isOnda: ev.isOndaPerfeita,
+            });
+          }
         }
 
         for (const cell of ev.clearedCells) {
@@ -1243,7 +1286,7 @@ export class CalcadaoScene extends Phaser.Scene {
       this.fxGfx.fillRoundedRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size, 2);
     }
 
-    for (const b of Object.values(this.bannerSlots)) {
+    for (const b of this.bannerSlotList) {
       if (!b.active) continue;
       b.life -= dt;
       if (b.life <= 0) {

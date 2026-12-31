@@ -205,7 +205,10 @@ export class CalcadaoSim {
     const next: CalcadaoSaveV1 = {
       bestScore: Math.max(prev.bestScore, this.state.bestScore),
       dailyDate: today,
-      dailyBest: Math.max(prev.dailyDate === today ? prev.dailyBest : 0, this.state.dailyBest),
+      dailyBest: Math.max(
+        prev.dailyDate === today ? prev.dailyBest : 0,
+        this.state.dailyDate === today ? this.state.dailyBest : 0,
+      ),
       bestStreak: Math.max(prev.bestStreak, this.state.maxStreak),
       totalOndaPerfeita: Math.max(prev.totalOndaPerfeita, this.state.ondaPerfeitaCount),
     };
@@ -260,7 +263,7 @@ export class CalcadaoSim {
   }
 
   restart(): SimEvent[] {
-    return this.start(this.state.mode, this.state.mode === 'daily' ? this.state.seed : undefined);
+    return this.start(this.state.mode);
   }
 
   togglePause(): GamePhase {

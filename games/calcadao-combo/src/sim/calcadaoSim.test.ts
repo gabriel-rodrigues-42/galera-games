@@ -180,7 +180,7 @@ describe('CalcadaoSim pure headless engine', () => {
     expect(sim.state.phase).toBe('playing');
   });
 
-  it('produces identical deterministic trays for the same UTC daily seed', () => {
+  it('produces identical deterministic trays for the same UTC daily seed and refreshes daily seed on restart', () => {
     const a = new CalcadaoSim({ persistSaves: false });
     const b = new CalcadaoSim({ persistSaves: false });
     a.start('daily', 20261230);
@@ -188,6 +188,16 @@ describe('CalcadaoSim pure headless engine', () => {
 
     expect(a.state.tray.map((p) => `${p?.template.id}:${p?.palette}`)).toEqual(
       b.state.tray.map((p) => `${p?.template.id}:${p?.palette}`),
+    );
+
+    // Restarting from a stale previous-day seed recomputes today's UTC daily seed cleanly
+    a.restart();
+    const todayRun = new CalcadaoSim({ persistSaves: false });
+    todayRun.start('daily');
+    expect(a.state.seed).toBe(todayRun.state.seed);
+    expect(a.state.dailyDate).toBe(todayRun.state.dailyDate);
+    expect(a.state.tray.map((p) => `${p?.template.id}:${p?.palette}`)).toEqual(
+      todayRun.state.tray.map((p) => `${p?.template.id}:${p?.palette}`),
     );
   });
 
