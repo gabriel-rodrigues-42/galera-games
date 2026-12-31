@@ -1,0 +1,73 @@
+{
+  "mode": "release",
+  "slug": "calcadao-combo",
+  "candidateSha": "0bb0eedfcf44cf51bb162ecb5f44c10a43416eaa",
+  "baseSha": "ec9840a21ad2f59d8b25305287825ab8d03905a2",
+  "timestamp": "2026-12-31T01:21:15.067Z",
+  "url": "http://127.0.0.1:4191",
+  "durationSec": 45,
+  "minFps": 55,
+  "passed": true,
+  "failures": [],
+  "gameOverVerified": true,
+  "restartVerified": true,
+  "unmutedAudioVerified": true,
+  "audioContextState": "running",
+  "saveReloadVerified": true,
+  "shareCardVerified": true,
+  "viewports": [
+    {
+      "name": "desktop",
+      "overflowPx": 0,
+      "dialogOverflowPx": 0,
+      "canvasVisible": true,
+      "canvasDistinctColors": 244,
+      "realInputResponded": true,
+      "scoreStart": 0,
+      "scorePeak": 7613,
+      "fpsSamples": 2816,
+      "fpsAvg": 60,
+      "maxFrameMs": 33.4,
+      "consoleErrors": 0,
+      "pageErrors": 0,
+      "failedRequests": 0
+    },
+    {
+      "name": "mobile-portrait",
+      "overflowPx": 0,
+      "dialogOverflowPx": 0,
+      "canvasVisible": true,
+      "canvasDistinctColors": 220,
+      "realInputResponded": true,
+      "scoreStart": 0,
+      "scorePeak": 11030,
+      "fpsSamples": 2972,
+      "fpsAvg": 60,
+      "maxFrameMs": 16.8,
+      "consoleErrors": 0,
+      "pageErrors": 0,
+      "failedRequests": 0
+    },
+    {
+      "name": "mobile-landscape",
+      "overflowPx": 0,
+      "dialogOverflowPx": 0,
+      "canvasVisible": true,
+      "canvasDistinctColors": 170,
+      "realInputResponded": true,
+      "scoreStart": 0,
+      "scorePeak": 1380,
+      "fpsSamples": 386,
+      "fpsAvg": 60,
+      "maxFrameMs": 16.8,
+      "consoleErrors": 0,
+      "pageErrors": 0,
+      "failedRequests": 0
+    }
+  ],
+  "artifacts": {
+    "motionStripDesktop": "/tmp/galera-worktree-calcadao-combo/docs/factory-logs/calcadao-combo/cycle-2/motion-strip-desktop.png",
+    "motionStripMobile": "/tmp/galera-worktree-calcadao-combo/docs/factory-logs/calcadao-combo/cycle-2/motion-strip-mobile.png",
+    "contactSheet": "/tmp/galera-worktree-calcadao-combo/docs/factory-logs/calcadao-combo/cycle-2/contact-sheet.png"
+  }
+}

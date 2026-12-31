@@ -1,0 +1,16 @@
+{
+  "cycle": 1,
+  "slug": "calcadao-combo",
+  "candidateSha": "291f593c3ffbd95a1de391b70514dee3aeedfb2c",
+  "baseSha": "291f593c3ffbd95a1de391b70514dee3aeedfb2c",
+  "score": 78,
+  "verdict": "FAIL",
+  "instantFails": [],
+  "categories": {
+    "firstFrameHookAndVisualArtCraft": 20,
+    "coreLoopFeelMotionAndJuice": 16,
+    "mobileFirstErgonomicsAndHudPolish": 16,
+    "audioSocialAndReplayHooks": 13,
+    "technicalAndBenchmarkParity": 13
+  }
+}

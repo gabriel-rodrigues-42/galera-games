@@ -1,0 +1,33 @@
+{
+  "cycle": 2,
+  "slug": "calcadao-combo",
+  "candidateSha": "0bb0eedfcf44cf51bb162ecb5f44c10a43416eaa",
+  "baseSha": "ec9840a21ad2f59d8b25305287825ab8d03905a2",
+  "score": 95,
+  "verdict": "PASS",
+  "passed": true,
+  "benchmarkMet": true,
+  "instantFail": false,
+  "instantFailReasons": [],
+  "robinStatus": "waiting_for_robin",
+  "breakdown": {
+    "visualCraft": 24,
+    "feelAndJuice": 23,
+    "mobileHud": 19,
+    "audioSocial": 14,
+    "technicalParity": 15
+  },
+  "tracks": {
+    "trackA": { "passed": true, "blockers": 0 },
+    "trackB": { "passed": true, "blockers": 0 },
+    "trackC": { "passed": true, "blockers": 0 }
+  },
+  "codexAudit": {
+    "model": "gpt-6.3-astra",
+    "verdict": "APPROVED",
+    "candidateSha": "0bb0eedfcf44cf51bb162ecb5f44c10a43416eaa",
+    "baseSha": "ec9840a21ad2f59d8b25305287825ab8d03905a2",
+    "blockers": 0
+  },
+  "summary": "Cycle 2 Blind Visual & Fun Critic PASS (95/100). Calçadão Combo achieves flagship Poki/itch.io craft: all 6 bespoke Nano Banana azulejo tile palettes (including inlaid gold-framed Pedra Onda wave tiles), beveled slate sockets, Copacabana promenade backdrop, key art, and icon integrate cohesively with zero placeholder primitives. Both 45s desktop and mobile motion strips demonstrate unmistakable gameplay escalation (scores up to 7,613 desktop and 11,030 mobile, streaks up to 15x, 3-pip streak tracking, ghost snap + golden line-clear telegraphs, unplaceable-piece dimming, golden line sweeps, shattering tile debris, Brisa do Mar tray refreshes, and a dramatic dual-axis turquoise Onda Perfeita ×2 wave with cyan board pulse and Pedra Onda toast). Desktop (1440x900), mobile portrait (390x660), and mobile landscape (844x390 with horizontal two-column modal and side-by-side board+tray) all pass with 0px overflow, 60 FPS average, 0 console/page/network errors, verified unmuted AudioContext, UTC daily challenge (#261231), persistent high score, and verified share card."
+}
