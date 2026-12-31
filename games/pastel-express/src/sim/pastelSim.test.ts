@@ -453,4 +453,102 @@ describe('Pastel Express! headless simulation', () => {
     simA.dispose();
     simB.dispose();
   });
+
+  it('assigns independently unique writer IDs even when sessionStorage is cloned across tabs', () => {
+    const backing = createEnumerableMemoryStorage();
+    const clonedSession = createMemoryStorage({ 'galera.pastel-express.writerId': 'cloned-tab-id' });
+    const prevSession = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage');
+    Object.defineProperty(globalThis, 'sessionStorage', {
+      value: clonedSession,
+      configurable: true,
+    });
+    try {
+      const simA = new PastelSim({ storage: backing, locks: null, seed: 76 });
+      const simB = new PastelSim({ storage: backing, locks: null, seed: 51 });
+      simA.start('daily');
+      simB.start('daily');
+      simA.smartExpressAction();
+      simB.smartExpressAction();
+
+      // Must have 2 distinct :tab: keys (never colliding on cloned sessionStorage ID)
+      const tabKeys: string[] = [];
+      for (let i = 0; i < (backing.length ?? 0); i++) {
+        const k = backing.key!(i);
+        if (k && k.startsWith(`${SAVE_STORAGE_KEY}:tab:`)) tabKeys.push(k);
+      }
+      expect(tabKeys.length).toBe(2);
+      expect(tabKeys).not.toContain(`${SAVE_STORAGE_KEY}:tab:cloned-tab-id`);
+      simA.dispose();
+      simB.dispose();
+    } finally {
+      if (prevSession) {
+        Object.defineProperty(globalThis, 'sessionStorage', prevSession);
+      } else {
+        delete (globalThis as { sessionStorage?: unknown }).sessionStorage;
+      }
+    }
+  });
+
+  it('handles near-quota slot-write failures without clobbering higher canonical state and retries when quota frees', () => {
+    vi.useFakeTimers();
+    try {
+      const backing = createEnumerableMemoryStorage({
+        [SAVE_STORAGE_KEY]: JSON.stringify({
+          _v: 1,
+          data: {
+            bestScore: 1186,
+            dailyDate: '2026-12-31',
+            dailyBest: 1186,
+            dailyBests: { '2026-12-31': 1186 },
+          },
+        }),
+      });
+
+      let blockSlotWrites = true;
+      const nearQuotaStorage: EnumerableStorageLike = {
+        get length() {
+          return backing.length;
+        },
+        key: (i) => backing.key!(i),
+        getItem: (k) => backing.getItem(k),
+        removeItem: (k) => backing.removeItem(k),
+        setItem(k, v) {
+          if (blockSlotWrites && k.startsWith(`${SAVE_STORAGE_KEY}:tab:`)) {
+            throw new Error('QuotaExceededError');
+          }
+          backing.setItem(k, v);
+        },
+      };
+
+      // Lower-scoring tab tries to persist while slot writes fail near quota
+      const simA = new PastelSim({
+        storage: nearQuotaStorage,
+        locks: null,
+        writerId: 'quota-tab-a',
+        now: () => new Date('2026-12-30T23:00:00.000Z'),
+        seed: 101,
+      });
+      simA.start('daily');
+      simA.smartExpressAction();
+
+      // Must retain pendingPersist=true and MUST NOT regress canonical 1186 -> lower score
+      expect(simA.hasPendingPersist()).toBe(true);
+      const canonicalDuringQuota = JSON.parse(backing.getItem(SAVE_STORAGE_KEY)!).data;
+      expect(canonicalDuringQuota.bestScore).toBe(1186);
+      expect(canonicalDuringQuota.dailyDate).toBe('2026-12-31');
+
+      // Once quota frees up, automatic retry commits both slot and merged canonical cleanly
+      blockSlotWrites = false;
+      vi.advanceTimersByTime(200);
+
+      expect(simA.hasPendingPersist()).toBe(false);
+      const afterQuota = createPastelSaveStore(backing).load();
+      expect(afterQuota.bestScore).toBe(1186);
+      expect(afterQuota.dailyDate).toBe('2026-12-31');
+      expect(afterQuota.dailyBests['2026-12-30']).toBe(simA.state.score);
+      simA.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
