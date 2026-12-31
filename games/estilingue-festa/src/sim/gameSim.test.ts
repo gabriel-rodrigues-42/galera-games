@@ -432,6 +432,131 @@ describe('Estilingue na Quermesse — Headless Simulation', () => {
     expect(storedBox.value?.pinatasPopped).toBe(1);
   });
 
+  it('survives throwing globalThis.indexedDB getter (SecurityError) during coordinator construction', async () => {
+    const origDesc = Object.getOwnPropertyDescriptor(globalThis, 'indexedDB');
+    Object.defineProperty(globalThis, 'indexedDB', {
+      configurable: true,
+      get() {
+        throw new Error('SecurityError: indexedDB blocked');
+      },
+    });
+    try {
+      const coord = new QuermesseSaveCoordinator({ retryDelaysMs: [5] });
+      const snap = coord.enqueueUpdate(coord.loadSync(), { bestScore: 500, deltaRuns: 1 });
+      await coord.flush();
+      expect(snap.bestScore).toBe(500);
+      expect(snap.totalRuns).toBe(1);
+      coord.dispose();
+    } finally {
+      if (origDesc) Object.defineProperty(globalThis, 'indexedDB', origDesc);
+      else delete (globalThis as Record<string, unknown>).indexedDB;
+    }
+  });
+
+  it('persists bestScore, totalRuns, and pinatasPopped to locked localStorage fallback when IndexedDB fails permanently', async () => {
+    let attempts = 0;
+    const alwaysFailIdb: AtomicDurableBackend = {
+      isSeparateStore: true,
+      async read() {
+        throw new Error('IndexedDB open blocked');
+      },
+      async transact() {
+        attempts += 1;
+        throw new Error('IndexedDB open blocked');
+      },
+    };
+
+    const local = createMemoryStorage();
+    const coord = new QuermesseSaveCoordinator({
+      storage: local,
+      durableBackend: alwaysFailIdb,
+      retryDelaysMs: [5, 5, 5],
+    });
+    coord.enqueueUpdate(coord.loadSync(), { bestScore: 750, deltaRuns: 1, deltaPinatas: 1 });
+    await coord.flush();
+
+    expect(attempts).toBe(4);
+    const reloaded = createQuermesseSaveStore(local).load();
+    expect(reloaded.bestScore).toBe(750);
+    expect(reloaded.totalRuns).toBe(1);
+    expect(reloaded.pinatasPopped).toBe(1);
+
+    // Subsequent updates after degradation also persist cleanly via locked fallback without double-counting
+    coord.enqueueUpdate(reloaded, { bestScore: 1200, deltaRuns: 1, deltaPinatas: 2 });
+    await coord.flush();
+    const reloaded2 = createQuermesseSaveStore(local).load();
+    expect(reloaded2.bestScore).toBe(1200);
+    expect(reloaded2.totalRuns).toBe(2);
+    expect(reloaded2.pinatasPopped).toBe(3);
+  });
+
+  it('retries transient localStorage.getItem throws cleanly without wiping existing persisted records', async () => {
+    const backing = createMemoryStorage();
+    createQuermesseSaveStore(backing).save({
+      bestScore: 2500,
+      bestStars: 12,
+      bestStage: 4,
+      pinatasPopped: 3,
+      totalRuns: 4,
+      dailyDate: '2026-12-01',
+      dailyBest: 1800,
+      dailyBestStars: 9,
+    });
+
+    let readAttempts = 0;
+    let shouldFailNextTransactRead = false;
+    let threwOnce = false;
+    const flakyReadStorage = {
+      getItem(k: string) {
+        readAttempts += 1;
+        if (shouldFailNextTransactRead) {
+          shouldFailNextTransactRead = false;
+          threwOnce = true;
+          throw new Error('TransientReadError');
+        }
+        return backing.getItem(k);
+      },
+      setItem(k: string, v: string) {
+        backing.setItem(k, v);
+      },
+      removeItem(k: string) {
+        backing.removeItem(k);
+      },
+    };
+
+    const coord = new QuermesseSaveCoordinator({
+      storage: flakyReadStorage,
+      retryDelaysMs: [5, 10],
+    });
+    const baseline = coord.loadSync();
+    // Arm failure right after enqueueUpdate's sync load by using a custom lock that trips the flag inside transact
+    let armed = false;
+    const armingLocks: WebLocksLike = {
+      async request(_name, _opts, cb) {
+        if (!armed) {
+          armed = true;
+          shouldFailNextTransactRead = true;
+        }
+        return cb();
+      },
+    };
+    const lockedCoord = new QuermesseSaveCoordinator({
+      storage: flakyReadStorage,
+      locks: armingLocks,
+      retryDelaysMs: [5, 10],
+    });
+    lockedCoord.enqueueUpdate(baseline, { bestScore: 300, deltaRuns: 1, deltaPinatas: 1 });
+    await lockedCoord.flush();
+
+    expect(threwOnce).toBe(true);
+    expect(readAttempts).toBeGreaterThanOrEqual(4);
+    const finalSaved = createQuermesseSaveStore(backing).load();
+    expect(finalSaved.bestScore).toBe(2500);
+    expect(finalSaved.totalRuns).toBe(5);
+    expect(finalSaved.pinatasPopped).toBe(4);
+    expect(finalSaved.dailyBest).toBe(1800);
+  });
+
   it('guards disposed QuermesseAudio against StrictMode post-unmount unlock/groove/timer calls', async () => {
     const fakeCtx1 = createFakeAudioContext();
     const audio1 = new QuermesseAudio(new AudioEngine({ contextFactory: () => fakeCtx1, muted: false }));

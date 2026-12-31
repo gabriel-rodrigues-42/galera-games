@@ -203,14 +203,22 @@ export function createIndexedDbBackend(
   storeName = IDB_STORE_NAME,
   key = SAVE_KEY,
 ): AtomicDurableBackend | null {
-  if (typeof indexedDB === 'undefined') return null;
+  let idbFactory: IDBFactory | null = null;
+  try {
+    if (typeof globalThis !== 'undefined' && 'indexedDB' in globalThis) {
+      idbFactory = globalThis.indexedDB ?? null;
+    }
+  } catch {
+    return null;
+  }
+  if (!idbFactory || typeof idbFactory.open !== 'function') return null;
 
   let dbPromise: Promise<IDBDatabase> | null = null;
   const openDb = (): Promise<IDBDatabase> => {
     if (dbPromise) return dbPromise;
     dbPromise = new Promise<IDBDatabase>((resolve, reject) => {
       try {
-        const req = indexedDB.open(dbName, 1);
+        const req = idbFactory.open(dbName, 1);
         req.onupgradeneeded = () => {
           const db = req.result;
           if (!db.objectStoreNames.contains(storeName)) {
@@ -338,25 +346,52 @@ function getDefaultLocks(): WebLocksLike | null {
   return null;
 }
 
+function resolveDefaultLocalStorage(): StorageLike | null {
+  try {
+    if (typeof globalThis !== 'undefined' && 'localStorage' in globalThis && globalThis.localStorage) {
+      return globalThis.localStorage;
+    }
+  } catch {
+    /* localStorage unavailable in restricted context */
+  }
+  return null;
+}
+
 /**
  * Fallback atomic backend over `StorageLike` serialized by exclusive Web Locks (when present)
  * AND a per-storage in-process async mutex queue (preventing overlapping updates).
+ * Reads `storage.getItem(SAVE_KEY)` directly without swallowing read exceptions so a transient
+ * `getItem` throw rejects and triggers bounded retry instead of overwriting saved records with zeros.
  */
 export function createLockedStorageBackend(
   store: VersionedStore<QuermesseSaveData>,
   queueKey: object,
   locks?: WebLocksLike | null,
+  explicitStorage?: StorageLike,
 ): AtomicDurableBackend {
   const resolvedLocks = locks === undefined ? getDefaultLocks() : locks;
 
   return {
     isSeparateStore: false,
     async read() {
-      return store.load();
+      const storage = explicitStorage ?? resolveDefaultLocalStorage();
+      if (!storage) return null;
+      const raw = storage.getItem(SAVE_KEY);
+      return raw === null ? null : store.parse(raw);
     },
     transact(mutator) {
       const execute = () => {
-        const current = store.load();
+        const storage = explicitStorage ?? resolveDefaultLocalStorage();
+        if (!storage) {
+          return Promise.reject(new Error('Storage unavailable'));
+        }
+        let current: QuermesseSaveData | null;
+        try {
+          const raw = storage.getItem(SAVE_KEY);
+          current = raw === null ? null : store.parse(raw);
+        } catch (err) {
+          return Promise.reject(err instanceof Error ? err : new Error('Storage read failed'));
+        }
         const next = sanitizeSaveData(mutator(current) as unknown as Record<string, unknown>);
         if (!store.save(next)) {
           return Promise.reject(new Error('Storage write failed'));
@@ -389,12 +424,15 @@ const DEFAULT_RETRY_DELAYS_MS = [120, 350, 800] as const;
  */
 export class QuermesseSaveCoordinator {
   readonly store: VersionedStore<QuermesseSaveData>;
+  private readonly explicitStorage?: StorageLike;
   private readonly durable: AtomicDurableBackend;
+  private readonly fallbackBackend: AtomicDurableBackend;
   private readonly ownsDurable: boolean;
   private readonly retryDelaysMs: readonly number[];
   private readonly onCommitted?: (data: QuermesseSaveData) => void;
   private readonly initialLegacyBaseline: QuermesseSaveData;
 
+  private durableDegraded = false;
   private pendingDelta: SaveDeltaUpdate | null = null;
   private flushing = false;
   private retryCount = 0;
@@ -403,10 +441,17 @@ export class QuermesseSaveCoordinator {
   private flushWaiters: Array<() => void> = [];
 
   constructor(options: SaveCoordinatorOptions = {}) {
+    this.explicitStorage = options.storage;
     this.store = createQuermesseSaveStore(options.storage);
     this.initialLegacyBaseline = this.store.load();
     this.retryDelaysMs = options.retryDelaysMs ?? DEFAULT_RETRY_DELAYS_MS;
     this.onCommitted = options.onCommitted;
+    this.fallbackBackend = createLockedStorageBackend(
+      this.store,
+      options.storage ?? this.store,
+      options.locks,
+      options.storage,
+    );
 
     if (options.durableBackend) {
       this.durable = options.durableBackend;
@@ -417,11 +462,11 @@ export class QuermesseSaveCoordinator {
         this.durable = idb;
         this.ownsDurable = true;
       } else {
-        this.durable = createLockedStorageBackend(this.store, this.store, options.locks);
+        this.durable = this.fallbackBackend;
         this.ownsDurable = false;
       }
     } else {
-      this.durable = createLockedStorageBackend(this.store, options.storage, options.locks);
+      this.durable = this.fallbackBackend;
       this.ownsDurable = false;
     }
   }
@@ -457,18 +502,27 @@ export class QuermesseSaveCoordinator {
   enqueueUpdate(fallbackInMemory: QuermesseSaveData, update: SaveDeltaUpdate): QuermesseSaveData {
     const syncBase = mergeSaveData(fallbackInMemory, this.store.load());
     const optimistic = applySaveDelta(syncBase, update);
-    if (this.durable.isSeparateStore) {
-      // Optimistically mirror idempotent high-water marks for instant reload safety;
-      // additive counters (totalRuns/pinatasPopped) mirror once the atomic IDB transaction commits.
-      const idempotentMirror = applySaveDelta(this.store.load(), {
-        bestScore: update.bestScore,
-        bestStars: update.bestStars,
-        bestStage: update.bestStage,
-        dailyDate: update.dailyDate,
-        dailyBest: update.dailyBest,
-        dailyBestStars: update.dailyBestStars,
-      });
-      this.store.save(idempotentMirror);
+    if (this.durable.isSeparateStore && !this.durableDegraded) {
+      // Optimistically mirror idempotent high-water marks only when localStorage can be read cleanly
+      // (a transient getItem throw skips the optimistic write rather than clobbering persisted records).
+      try {
+        const storage = this.explicitStorage ?? resolveDefaultLocalStorage();
+        if (storage) {
+          const raw = storage.getItem(SAVE_KEY);
+          const currentLocal = raw === null ? createDefaultSaveData() : this.store.parse(raw);
+          const idempotentMirror = applySaveDelta(currentLocal, {
+            bestScore: update.bestScore,
+            bestStars: update.bestStars,
+            bestStage: update.bestStage,
+            dailyDate: update.dailyDate,
+            dailyBest: update.dailyBest,
+            dailyBestStars: update.dailyBestStars,
+          });
+          this.store.save(idempotentMirror);
+        }
+      } catch {
+        /* Skip optimistic mirror on transient read failure; durable transaction handles authoritative commit */
+      }
     }
 
     this.pendingDelta = this.pendingDelta ? combineSaveDeltas(this.pendingDelta, update) : { ...update };
@@ -509,11 +563,12 @@ export class QuermesseSaveCoordinator {
         this.pendingDelta = null;
 
         try {
-          const committed = await this.durable.transact((current) => {
+          const activeBackend = this.durableDegraded ? this.fallbackBackend : this.durable;
+          const committed = await activeBackend.transact((current) => {
             const base = current ?? this.initialLegacyBaseline;
             return applySaveDelta(base, deltaToCommit);
           });
-          if (this.durable.isSeparateStore) {
+          if (activeBackend.isSeparateStore) {
             const mirrored = mergeSaveData(this.store.load(), committed);
             this.store.save(mirrored);
             this.onCommitted?.(mirrored);
@@ -534,7 +589,22 @@ export class QuermesseSaveCoordinator {
               void this.drain();
             }, delay);
           } else {
+            // Bounded retries exhausted: safely fall back to locked localStorage so additive increments survive.
+            const fallbackDelta = this.pendingDelta;
             this.pendingDelta = null;
+            this.retryCount = 0;
+            if (this.durable.isSeparateStore && !this.durableDegraded && fallbackDelta && !this.disposed) {
+              this.durableDegraded = true;
+              try {
+                const committed = await this.fallbackBackend.transact((current) => {
+                  const base = current ?? createDefaultSaveData();
+                  return applySaveDelta(base, fallbackDelta);
+                });
+                this.onCommitted?.(committed);
+              } catch {
+                /* Both IndexedDB and localStorage unavailable; keep in-memory state safely without crashing */
+              }
+            }
           }
           break;
         }
