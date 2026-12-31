@@ -69,6 +69,41 @@ describe('truco-turbo layoutMath', () => {
     }
   });
 
+  it('guarantees monotonic Cubic.Out deal trajectory and 1.12x Joker art bounce stay strictly within bounds on ALL 3 viewports', () => {
+    for (const { vw, vh, name } of ALL_VIEWPORTS) {
+      const sz = computeGameSize(vw, vh);
+      const l = computeTableLayout(sz.width, sz.height);
+      const cards = computeHandFanPositions(7, l);
+
+      // Non-overshooting Cubic.Out: t -> 1 - (1-t)^3 stays strictly in [0, 1]
+      for (const c of cards) {
+        for (const t of [0.25, 0.5, 0.75, 1.0]) {
+          const eased = 1 - (1 - t) ** 3;
+          const x = l.deckX + (c.x - l.deckX) * eased;
+          const y = l.deckY + (c.y + l.handLiftY - l.deckY) * eased;
+          const bounds = computeRotatedCardBounds(
+            x,
+            y,
+            c.cardW,
+            c.cardH,
+            c.angleDeg,
+            l.handSelectedScale,
+            l.handOutlinePad,
+          );
+          expect(bounds.minX).toBeGreaterThanOrEqual(8);
+          expect(bounds.maxX).toBeLessThanOrEqual(sz.width - 8);
+        }
+      }
+
+      // Joker art pulses to 1.12x while badge stays fixed; verify both stay clear of deck/banner
+      const artPulseBottom = l.jokerY + (l.jokerSize * 1.12) / 2;
+      const badgeBottom = l.jokerY + l.jokerSize / 2 + 18;
+      const clearanceTarget =
+        name === 'portrait' ? l.deckY - l.viraH / 2 : l.scoreBannerY - l.scoreBannerH / 2;
+      expect(Math.max(artPulseBottom, badgeBottom)).toBeLessThan(clearanceTarget - 4);
+    }
+  });
+
   it('guarantees zero vertical overlap between banner, peak-bounced played cards/mat, and peak-lifted hand cards on ALL 3 viewports', () => {
     for (const { vw, vh, name } of ALL_VIEWPORTS) {
       const sz = computeGameSize(vw, vh);

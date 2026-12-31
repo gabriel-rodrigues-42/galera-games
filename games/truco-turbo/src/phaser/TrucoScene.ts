@@ -733,6 +733,7 @@ export class TrucoScene extends Phaser.Scene {
 
         slot.add([frame, img, labelBg, lbl]);
         slot.setData('jokerId', owned.id);
+        slot.setData('artImg', img);
       } else {
         const empty = this.add.graphics();
         empty.fillStyle(0x072417, 0.48);
@@ -798,7 +799,7 @@ export class TrucoScene extends Phaser.Scene {
           alpha: 1,
           duration: 185,
           delay: idx * 18,
-          ease: 'Back.Out',
+          ease: 'Cubic.Out',
           onComplete: () => {
             if (visual.active) {
               visual.setInteractive({ useHandCursor: true });
@@ -1034,13 +1035,20 @@ export class TrucoScene extends Phaser.Scene {
           const jokerObj = this.jokerSlotContainers.find((c) => c.getData('jokerId') === step.jokerId);
           if (jokerObj) {
             if (!this.reducedMotion) {
-              this.tweens.add({
-                targets: jokerObj,
-                scale: 1.2,
-                duration: 95,
-                yoyo: true,
-                ease: 'Back.Out',
-              });
+              // Pulse only the portrait artwork with non-overshooting Quad.Out so the badge pill never shifts into the banner/deck
+              const artImg = jokerObj.getData('artImg') as Phaser.GameObjects.Image | undefined;
+              if (artImg && artImg.active) {
+                const baseScaleX = artImg.scaleX;
+                const baseScaleY = artImg.scaleY;
+                this.tweens.add({
+                  targets: artImg,
+                  scaleX: baseScaleX * 1.12,
+                  scaleY: baseScaleY * 1.12,
+                  duration: 95,
+                  yoyo: true,
+                  ease: 'Quad.Out',
+                });
+              }
             }
             this.spawnFloatingPop(
               step.callout,
