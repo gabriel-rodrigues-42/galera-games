@@ -1,0 +1,27 @@
+{
+  "cycle": 4,
+  "auditedCodeSha": "3bad9bd2b1dd4f8890c4daabadb382ac266798f3",
+  "baseSha": "23bdca305320971c18fb74f2adedcbe3ac0ede08",
+  "score": 95,
+  "instantFail": false,
+  "instantFailReasons": [],
+  "benchmarkMet": true,
+  "verdict": "PASS",
+  "tracks": {
+    "trackA": "PASS",
+    "trackB": "PASS",
+    "trackC": "PASS"
+  },
+  "codexAudit": {
+    "provider": "codex",
+    "model": "gpt-6.3-astra",
+    "verdict": "APPROVED",
+    "candidateSha": "3bad9bd2b1dd4f8890c4daabadb382ac266798f3",
+    "baseSha": "23bdca305320971c18fb74f2adedcbe3ac0ede08"
+  },
+  "topUpgrades": [
+    "Optional future polish: slightly more vertical padding when Boss + TRUCO banners both appear on 390x660 portrait",
+    "Optional future polish: offset TRUCO sparkle particles toward banner edges on portrait",
+    "Optional future polish: archive assets-contact-sheet.png copy in public/assets/"
+  ]
+}
