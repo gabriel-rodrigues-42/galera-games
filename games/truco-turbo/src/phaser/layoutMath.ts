@@ -113,7 +113,7 @@ export function computeTableLayout(width: number, height: number): TableLayoutMe
 
   if (mode === 'landscape') {
     const u = height / 388;
-    const playCardH = Math.round(76 * u);
+    const playCardH = Math.round(74 * u);
     return {
       mode,
       centerX: width * 0.545,
@@ -121,20 +121,20 @@ export function computeTableLayout(width: number, height: number): TableLayoutMe
       jokerSize: Math.round(36 * u),
       jokerGap: Math.round(24 * u),
       deckX: width * 0.105,
-      deckY: height * 0.47,
+      deckY: height * 0.465,
       viraX: width * 0.21,
-      viraY: height * 0.47,
+      viraY: height * 0.465,
       viraW: Math.round(48 * u),
       viraH: Math.round(68 * u),
-      scoreBannerY: height * 0.308,
+      scoreBannerY: height * 0.306,
       playZoneY: height * 0.462,
       matW: width * 0.44,
       matH: Math.round(playCardH * 1.18),
-      playCardW: Math.round(54 * u),
+      playCardW: Math.round(53 * u),
       playCardH,
-      handCenterY: height * 0.71,
-      handCardW: Math.round(54 * u),
-      handCardH: Math.round(76 * u),
+      handCenterY: height * 0.724,
+      handCardW: Math.round(53 * u),
+      handCardH: Math.round(74 * u),
       handSpanX: width * 0.52,
     };
   }

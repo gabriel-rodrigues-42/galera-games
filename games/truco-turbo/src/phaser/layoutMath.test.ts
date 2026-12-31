@@ -86,6 +86,10 @@ describe('truco-turbo layoutMath', () => {
     const deckTopY = l.deckY - l.viraH / 2;
     expect(jokerLeftX).toBeGreaterThan(335);
     expect(deckTopY).toBeGreaterThan(130);
+
+    // Center play tap point (55% height) must stay strictly above any lifted center hand card
+    const liftedCenterCardTop = l.handCenterY - 8 - 13 - (l.handCardH * 1.07) / 2;
+    expect(liftedCenterCardTop).toBeGreaterThan(sz.height * 0.55 + 4);
   });
 
   it('navigates all shop offers, every individual owned joker slot, reroll, and next blind cleanly', () => {
