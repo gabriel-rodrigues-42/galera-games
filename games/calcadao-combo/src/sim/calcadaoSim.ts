@@ -604,9 +604,9 @@ export class CalcadaoSim {
   }
 
   private createTrayPiece(template: PieceTemplate, rng: () => number, forceOnda = false): TrayPiece {
-    const palette: TilePalette = forceOnda
-      ? 'onda'
-      : STANDARD_PALETTES[Math.floor(rng() * STANDARD_PALETTES.length)];
+    // Always consume one palette roll from rng so applying/skipping Onda never perturbs the PRNG stream
+    const standardPalette = STANDARD_PALETTES[Math.floor(rng() * STANDARD_PALETTES.length)];
+    const palette: TilePalette = forceOnda ? 'onda' : standardPalette;
     return {
       id: this.nextPieceId++,
       template,
@@ -623,16 +623,16 @@ export class CalcadaoSim {
     this.state.pendingOndaReward = false;
 
     // Daily mode derives an isolated per-tray PRNG stream so every player sharing a daily seed
-    // receives the identical base 3-piece tray sequence regardless of divergent board layouts.
+    // receives the identical base 3-piece tray sequence regardless of divergent board layouts or rewards.
     const isDaily = this.state.mode === 'daily' && !isBrisa;
     const baseRng = isDaily
       ? createMulberry32((this.state.seed ^ Math.imul(trayIdx + 1, 0x9e3779b1)) >>> 0)
       : this.rng;
+    const rewardRng = createMulberry32((this.state.seed ^ Math.imul(trayIdx + 1, 0x27d4eb2f)) >>> 0);
     const rescueRng = createMulberry32(
       (this.state.seed ^ Math.imul(trayIdx + 1, 0x85ebca6b) ^ (isBrisa ? 0xc2b2ae35 : 0)) >>> 0,
     );
 
-    const ondaSlot = grantOnda ? Math.floor(baseRng() * TRAY_SIZE) : -1;
     const difficulty = isDaily ? Math.min(1, trayIdx / 22) : Math.min(1, this.state.score / 5000);
 
     let crowded = false;
@@ -647,6 +647,7 @@ export class CalcadaoSim {
     }
     let tier3Count = 0;
 
+    // Generate complete base 3-piece tray purely from baseRng before overlaying rewards
     for (let i = 0; i < TRAY_SIZE; i++) {
       let tpl = this.pickWeightedTemplate(baseRng, difficulty);
       if (crowded && tpl.tier === 3 && tier3Count >= 1) {
@@ -654,7 +655,20 @@ export class CalcadaoSim {
         tpl = lighter[Math.floor(baseRng() * lighter.length)];
       }
       if (tpl.tier === 3) tier3Count++;
-      nextTray[i] = this.createTrayPiece(tpl, baseRng, i === ondaSlot);
+      nextTray[i] = this.createTrayPiece(tpl, baseRng, false);
+    }
+
+    // Apply Onda Perfeita reward overlay using isolated rewardRng (never alters base tray templates or baseRng)
+    if (grantOnda) {
+      const ondaSlot = Math.floor(rewardRng() * TRAY_SIZE);
+      const target = nextTray[ondaSlot];
+      if (target) {
+        nextTray[ondaSlot] = {
+          ...target,
+          palette: 'onda',
+          isOnda: true,
+        };
+      }
     }
 
     const currentTemplates = (): PieceTemplate[] =>

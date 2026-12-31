@@ -99,6 +99,13 @@ export class CalcadaoScene extends Phaser.Scene {
 
   private metrics!: BoardMetrics;
   private drag: DragState | null = null;
+  private pendingBoardTap: {
+    pointerId: number;
+    startX: number;
+    startY: number;
+    slot: number;
+    pieceId: number;
+  } | null = null;
   private particles: SparkParticle[] = [];
   private waves: WaveSweep[] = [];
   private bannerSlots!: Record<BannerSlot, FloatingBanner>;
@@ -272,6 +279,7 @@ export class CalcadaoScene extends Phaser.Scene {
     this.particles = [];
     this.waves = [];
     this.drag = null;
+    this.pendingBoardTap = null;
   }
 
   private handleResize(gameSize: Phaser.Structs.Size): void {
@@ -579,7 +587,7 @@ export class CalcadaoScene extends Phaser.Scene {
       }
     }
 
-    // 2. Ergonomic tap-to-place on board for currently selected tray piece
+    // 2. Ergonomic tap-to-place on board — defer commit until valid pointerup so touchcancel never places!
     const inBoard =
       pointer.x >= m.boardX &&
       pointer.x <= m.boardX + m.boardSizePx &&
@@ -587,10 +595,6 @@ export class CalcadaoScene extends Phaser.Scene {
       pointer.y <= m.boardY + m.boardSizePx;
 
     if (inBoard) {
-      const nowMs = this.time.now;
-      if (nowMs - this.lastBoardTapMs < 240) return;
-      this.lastBoardTapMs = nowMs;
-
       let slot = this.sim.state.selectedSlot;
       if (!this.sim.state.tray[slot]) {
         const first = this.sim.state.tray.findIndex((p) => p !== null);
@@ -601,33 +605,53 @@ export class CalcadaoScene extends Phaser.Scene {
       const piece = this.sim.state.tray[slot];
       if (!piece) return;
 
+      this.pendingBoardTap = {
+        pointerId: pointer.id,
+        startX: pointer.x,
+        startY: pointer.y,
+        slot,
+        pieceId: piece.id,
+      };
       const cell = this.screenToBoardCell(pointer.x, pointer.y, piece);
       if (cell) {
         const validPos = this.sim.findNearestValidPlacement(slot, cell.row, cell.col, 1);
         if (validPos) {
           this.sim.setCursor(validPos.row, validPos.col);
-          const events = this.sim.placePiece(slot, validPos.row, validPos.col);
-          this.emitVisualEvents(events);
-          this.callbacks.onSimEvents(events);
-          return;
+        } else {
+          this.sim.setCursor(cell.row, cell.col);
         }
+        this.renderGhostAndTelegraph();
       }
-      // If tapped board cell was invalid for this piece, nudge cursor so player gets clear feedback
-      const events = this.sim.placePiece(slot, cell?.row ?? -1, cell?.col ?? -1);
-      this.emitVisualEvents(events);
-      this.callbacks.onSimEvents(events);
     }
+  }
+
+  private isPointerInTray(x: number, y: number): boolean {
+    const tb = this.metrics.trayBox;
+    return x >= tb.x - 10 && x <= tb.x + tb.w + 10 && y >= tb.y - 10 && y <= tb.y + tb.h + 10;
   }
 
   private handlePointerCancel(pointer: Phaser.Input.Pointer): void {
     if (!this.initialized || this.cleanedUp) return;
+    if (this.pendingBoardTap && pointer.id === this.pendingBoardTap.pointerId) {
+      this.pendingBoardTap = null;
+    }
     if (this.drag && pointer.id === this.drag.pointerId) {
       this.cancelDrag();
     }
   }
 
   private handlePointerMove(pointer: Phaser.Input.Pointer): void {
-    if (!this.initialized || this.cleanedUp || !this.drag || pointer.id !== this.drag.pointerId) return;
+    if (!this.initialized || this.cleanedUp) return;
+    if (this.pendingBoardTap && pointer.id === this.pendingBoardTap.pointerId) {
+      const tapDist = Math.hypot(
+        pointer.x - this.pendingBoardTap.startX,
+        pointer.y - this.pendingBoardTap.startY,
+      );
+      if (this.sim.state.phase !== 'playing' || pointer.wasCanceled || tapDist > 16) {
+        this.pendingBoardTap = null;
+      }
+    }
+    if (!this.drag || pointer.id !== this.drag.pointerId) return;
     if (this.sim.state.phase !== 'playing' || pointer.wasCanceled) {
       this.cancelDrag();
       return;
@@ -644,14 +668,58 @@ export class CalcadaoScene extends Phaser.Scene {
     }
     this.drag.screenX = pointer.x;
     this.drag.screenY = this.drag.isTouch ? pointer.y - TOUCH_DRAG_LIFT_PX : pointer.y;
-    this.updateDragPreview();
+    if (this.isPointerInTray(pointer.x, pointer.y)) {
+      this.drag.preview = null;
+    } else {
+      this.updateDragPreview();
+    }
     this.renderTrayPieces();
     this.renderDragPiece();
     this.renderGhostAndTelegraph();
   }
 
   private handlePointerUp(pointer: Phaser.Input.Pointer): void {
-    if (!this.initialized || this.cleanedUp || !this.drag || pointer.id !== this.drag.pointerId) return;
+    if (!this.initialized || this.cleanedUp) return;
+
+    // Handle deferred board tap-to-place commit (only on non-canceled pointerup inside board)
+    if (this.pendingBoardTap && pointer.id === this.pendingBoardTap.pointerId) {
+      const tap = this.pendingBoardTap;
+      this.pendingBoardTap = null;
+      if (this.sim.state.phase !== 'playing' || pointer.wasCanceled) return;
+      const tapDist = Math.hypot(pointer.x - tap.startX, pointer.y - tap.startY);
+      const m = this.metrics;
+      const inBoard =
+        pointer.x >= m.boardX &&
+        pointer.x <= m.boardX + m.boardSizePx &&
+        pointer.y >= m.boardY &&
+        pointer.y <= m.boardY + m.boardSizePx;
+      if (tapDist > 16 || !inBoard) return;
+
+      const nowMs = this.time.now;
+      if (nowMs - this.lastBoardTapMs < 240) return;
+      this.lastBoardTapMs = nowMs;
+
+      const piece = this.sim.state.tray[tap.slot];
+      if (!piece || piece.id !== tap.pieceId) return;
+
+      const cell = this.screenToBoardCell(pointer.x, pointer.y, piece);
+      if (cell) {
+        const validPos = this.sim.findNearestValidPlacement(tap.slot, cell.row, cell.col, 1);
+        if (validPos) {
+          this.sim.setCursor(validPos.row, validPos.col);
+          const events = this.sim.placePiece(tap.slot, validPos.row, validPos.col);
+          this.emitVisualEvents(events);
+          this.callbacks.onSimEvents(events);
+          return;
+        }
+      }
+      const events = this.sim.placePiece(tap.slot, cell?.row ?? -1, cell?.col ?? -1);
+      this.emitVisualEvents(events);
+      this.callbacks.onSimEvents(events);
+      return;
+    }
+
+    if (!this.drag || pointer.id !== this.drag.pointerId) return;
     if (this.sim.state.phase !== 'playing' || pointer.wasCanceled) {
       this.cancelDrag();
       return;
@@ -665,6 +733,14 @@ export class CalcadaoScene extends Phaser.Scene {
 
     // Stationary tray tap selects the slot cleanly without placing a piece
     if (!d.movedEnough) {
+      this.drag = null;
+      this.clearDragVisuals();
+      this.syncVisualsFromState(false);
+      return;
+    }
+
+    // Reject releases returned over the physical tray BEFORE applying the touch lift offset
+    if (this.isPointerInTray(pointer.x, pointer.y)) {
       this.drag = null;
       this.clearDragVisuals();
       this.syncVisualsFromState(false);
@@ -884,6 +960,7 @@ export class CalcadaoScene extends Phaser.Scene {
   }
 
   cancelDrag(): void {
+    this.pendingBoardTap = null;
     if (!this.initialized || this.cleanedUp) {
       this.drag = null;
       return;
@@ -895,6 +972,7 @@ export class CalcadaoScene extends Phaser.Scene {
   }
 
   resetTransientState(): void {
+    this.pendingBoardTap = null;
     if (!this.initialized || this.cleanedUp) {
       this.drag = null;
       this.particles.length = 0;

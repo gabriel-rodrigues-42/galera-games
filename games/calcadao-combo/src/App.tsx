@@ -289,18 +289,19 @@ export function App() {
 
     const placeAtCursorOrNearest = () => {
       const slot = sim.state.selectedSlot;
+      const piece = sim.state.tray[slot];
+      if (!piece) {
+        handleSimEvents([{ type: 'invalid-place' }], true);
+        return;
+      }
       const near = sim.findNearestValidPlacement(slot, sim.state.cursorRow, sim.state.cursorCol, 8);
       if (near) {
         sim.setCursor(near.row, near.col);
         const events = sim.placePiece(slot, near.row, near.col);
         handleSimEvents(events, true);
       } else {
-        const move = sim.findBestMove();
-        if (move) {
-          sim.selectSlot(move.slot);
-          sim.setCursor(move.row, move.col);
-          handleSimEvents(sim.placePiece(move.slot, move.row, move.col), true);
-        }
+        // Selected tray piece is blocked — emit clear feedback without silently placing another piece
+        handleSimEvents([{ type: 'invalid-place' }], true);
       }
     };
 

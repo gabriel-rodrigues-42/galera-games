@@ -229,6 +229,29 @@ describe('CalcadaoSim pure headless engine', () => {
     }
   });
 
+  it('keeps daily base tray templates identical even when one player earns Onda Perfeita reward', () => {
+    const ondaRun = new CalcadaoSim({ persistSaves: false });
+    const plainRun = new CalcadaoSim({ persistSaves: false });
+    ondaRun.start('daily', 895939581);
+    plainRun.start('daily', 895939581);
+
+    // Trigger pendingOndaReward on ondaRun before clearing tray #1
+    ondaRun.state.pendingOndaReward = true;
+    for (let s = 0; s < 3; s++) {
+      const pos1 = ondaRun.findNearestValidPlacement(s, 0, 0, BOARD_SIZE)!;
+      ondaRun.placePiece(s, pos1.row, pos1.col);
+      const pos2 = plainRun.findNearestValidPlacement(s, 0, 0, BOARD_SIZE)!;
+      plainRun.placePiece(s, pos2.row, pos2.col);
+    }
+
+    // Both players MUST receive the exact same 3 base templates on tray #2; only 1 slot is upgraded to Pedra Onda
+    expect(ondaRun.state.tray.map((p) => p?.template.id)).toEqual(
+      plainRun.state.tray.map((p) => p?.template.id),
+    );
+    expect(ondaRun.state.tray.some((p) => p?.isOnda)).toBe(true);
+    expect(plainRun.state.tray.some((p) => p?.isOnda)).toBe(false);
+  });
+
   it('guarantees mathematically solvable 3-piece trays for Brisa do Mar and early game', () => {
     const sim = new CalcadaoSim({ persistSaves: false });
     sim.start('daily', 895939581);
