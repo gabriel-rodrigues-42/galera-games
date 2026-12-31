@@ -1,0 +1,15 @@
+{
+  "slug": "truco-turbo",
+  "title": "Truco Turbo",
+  "tagline": "Forme mãos de Truco no boteco, drafte Cartas de Boteco explosivas e grite TRUCO! na Mesa do Dia.",
+  "engine": "phaser",
+  "genre": "Roguelike Card-Synergy Scorer",
+  "version": "0.1.0",
+  "thumbnailUrl": "assets/portal-card.png",
+  "iconUrl": "assets/icon-512.png",
+  "accentColor": "#f5b82e",
+  "supportsDaily": true,
+  "supportsTouch": true,
+  "supportsGamepad": true,
+  "featured": true
+}

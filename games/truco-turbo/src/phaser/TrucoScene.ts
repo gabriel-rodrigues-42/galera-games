@@ -803,6 +803,8 @@ export class TrucoScene extends Phaser.Scene {
       visual.setScale(isSelected ? 1.07 : 1);
 
       if (animateEntry && !this.reducedMotion) {
+        // Keep mid-flight deal cards non-interactive until they land so they never intercept centerPlayZone taps
+        visual.disableInteractive();
         visual.setPosition(this.layout.deckX, this.layout.deckY);
         visual.setAlpha(0.25);
         this.tweens.add({
@@ -813,6 +815,11 @@ export class TrucoScene extends Phaser.Scene {
           duration: 185,
           delay: idx * 18,
           ease: 'Back.Out',
+          onComplete: () => {
+            if (visual.active) {
+              visual.setInteractive({ useHandCursor: true });
+            }
+          },
         });
       } else {
         visual.setPosition(pos.x, pos.y + liftY);
