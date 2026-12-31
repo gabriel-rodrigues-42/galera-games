@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { roundRectPath } from '@galera/share';
 import {
   BOARD_SIZE,
   CalcadaoSim,
@@ -89,7 +90,6 @@ export class CalcadaoScene extends Phaser.Scene {
   private clearTelegraphGfx!: Phaser.GameObjects.Graphics;
   private fxGfx!: Phaser.GameObjects.Graphics;
 
-  private emptyCells: Phaser.GameObjects.Image[][] = [];
   private filledCells: (Phaser.GameObjects.Image | null)[][] = [];
   private ghostPool: Phaser.GameObjects.Image[] = [];
   private trayTilePools: Phaser.GameObjects.Image[][] = [[], [], []];
@@ -146,19 +146,14 @@ export class CalcadaoScene extends Phaser.Scene {
     this.staticLayer = this.add.image(0, 0, '__DEFAULT').setOrigin(0, 0).setDepth(0);
     this.trayFrameGfx = this.add.graphics().setDepth(2);
 
-    // Layer 2: Pre-allocated 8x8 empty sockets & placed tiles (zero per-frame allocations)
-    this.emptyCells = [];
+    // Layer 2: Pre-allocated 8x8 placed tile sprites (empty sockets are pre-baked into staticLayer)
     this.filledCells = [];
     for (let r = 0; r < BOARD_SIZE; r++) {
-      const emptyRow: Phaser.GameObjects.Image[] = [];
       const filledRow: (Phaser.GameObjects.Image | null)[] = [];
       for (let c = 0; c < BOARD_SIZE; c++) {
-        const socket = this.add.image(0, 0, 'cell-empty').setOrigin(0.5, 0.5).setDepth(3);
-        emptyRow.push(socket);
         const tile = this.add.image(0, 0, 'tile-gold').setOrigin(0.5, 0.5).setDepth(5).setVisible(false);
         filledRow.push(tile);
       }
-      this.emptyCells.push(emptyRow);
       this.filledCells.push(filledRow);
     }
 
@@ -400,6 +395,7 @@ export class CalcadaoScene extends Phaser.Scene {
     // Pre-bake bg-calcadao + vignette + carved stone board plinth + wave trim + 64 empty sockets
     // into a single 1:1 CanvasTexture so Phaser performs 1 unscaled drawImage per frame!
     const key = 'calcadao-static-bg';
+    this.staticLayer.setTexture('__DEFAULT');
     if (this.textures.exists(key)) {
       this.textures.remove(key);
     }
@@ -425,8 +421,7 @@ export class CalcadaoScene extends Phaser.Scene {
       ctx.fillRect(0, 0, m.width, m.height);
 
       const drawRoundRect = (x: number, y: number, w: number, h: number, r: number) => {
-        ctx.beginPath();
-        ctx.roundRect(x, y, w, h, r);
+        roundRectPath(ctx, x, y, w, h, r);
       };
 
       drawRoundRect(m.boardX - 6, m.boardY + 6, m.boardSizePx + 12, m.boardSizePx + 12, 20);
@@ -478,7 +473,6 @@ export class CalcadaoScene extends Phaser.Scene {
           if (socketImg && socketImg.width > 0) {
             ctx.drawImage(socketImg, pos.x - m.cellSize / 2, pos.y - m.cellSize / 2, m.cellSize, m.cellSize);
           }
-          this.emptyCells[r][c].setVisible(false);
         }
       }
 
