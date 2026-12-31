@@ -1,0 +1,15 @@
+{
+  "slug": "pastel-express",
+  "title": "Pastel Express!",
+  "tagline": "Frite pastéis no ponto dourado, moa caldo de cana gelado e domine a fila da feira de domingo!",
+  "engine": "phaser",
+  "genre": "Street-Food Order Rush",
+  "version": "0.1.0",
+  "thumbnailUrl": "assets/portal-card.png",
+  "iconUrl": "assets/icon-512.png",
+  "accentColor": "#f5a623",
+  "supportsDaily": true,
+  "supportsTouch": true,
+  "supportsGamepad": true,
+  "featured": true
+}

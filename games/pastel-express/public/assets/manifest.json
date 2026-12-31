@@ -1,0 +1,118 @@
+{
+  "slug": "pastel-express",
+  "totalBytes": 1564037,
+  "assets": [
+    {
+      "id": "portal-card",
+      "file": "assets/portal-card.png",
+      "width": 960,
+      "height": 540,
+      "bytes": 316916
+    },
+    {
+      "id": "icon-512",
+      "file": "assets/icon-512.png",
+      "width": 512,
+      "height": 512,
+      "bytes": 160490
+    },
+    {
+      "id": "bg-barraca",
+      "file": "assets/bg-barraca.png",
+      "width": 1200,
+      "height": 900,
+      "bytes": 400006
+    },
+    {
+      "id": "customer-cida",
+      "file": "assets/customer-cida.png",
+      "width": 256,
+      "height": 256,
+      "bytes": 72303
+    },
+    {
+      "id": "customer-ze",
+      "file": "assets/customer-ze.png",
+      "width": 256,
+      "height": 256,
+      "bytes": 66474
+    },
+    {
+      "id": "customer-bia",
+      "file": "assets/customer-bia.png",
+      "width": 256,
+      "height": 256,
+      "bytes": 75443
+    },
+    {
+      "id": "customer-tonho",
+      "file": "assets/customer-tonho.png",
+      "width": 256,
+      "height": 256,
+      "bytes": 80316
+    },
+    {
+      "id": "tacho-cobre",
+      "file": "assets/tacho-cobre.png",
+      "width": 256,
+      "height": 256,
+      "bytes": 69411
+    },
+    {
+      "id": "pastel-raw",
+      "file": "assets/pastel-raw.png",
+      "width": 224,
+      "height": 224,
+      "bytes": 43759
+    },
+    {
+      "id": "pastel-golden",
+      "file": "assets/pastel-golden.png",
+      "width": 224,
+      "height": 224,
+      "bytes": 47935
+    },
+    {
+      "id": "pastel-burnt",
+      "file": "assets/pastel-burnt.png",
+      "width": 224,
+      "height": 224,
+      "bytes": 43910
+    },
+    {
+      "id": "caldo-cana",
+      "file": "assets/caldo-cana.png",
+      "width": 192,
+      "height": 192,
+      "bytes": 34599
+    },
+    {
+      "id": "filling-carne",
+      "file": "assets/filling-carne.png",
+      "width": 160,
+      "height": 160,
+      "bytes": 40274
+    },
+    {
+      "id": "filling-queijo",
+      "file": "assets/filling-queijo.png",
+      "width": 160,
+      "height": 160,
+      "bytes": 39169
+    },
+    {
+      "id": "filling-pizza",
+      "file": "assets/filling-pizza.png",
+      "width": 160,
+      "height": 160,
+      "bytes": 35496
+    },
+    {
+      "id": "filling-palmito",
+      "file": "assets/filling-palmito.png",
+      "width": 160,
+      "height": 160,
+      "bytes": 37536
+    }
+  ]
+}

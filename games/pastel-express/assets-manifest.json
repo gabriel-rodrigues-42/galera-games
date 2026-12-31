@@ -1,0 +1,33 @@
+{
+  "slug": "pastel-express",
+  "artDirection": {
+    "style": "Warm sunlit Brazilian storybook arcade illustration, crisp dark-espresso ink outlines, cel-shaded gouache warmth, high-contrast playful food silhouettes, zero baked text or letters",
+    "perspective": "Front-facing 2.5D market stall counter view (customers behind counter, top-down angled food & fryer icons)",
+    "palette": {
+      "primary": "#F5A623",
+      "secondary": "#D94A2B",
+      "accent": "#3DBE6C",
+      "danger": "#B8292F",
+      "backdrop": "#FFF4DC",
+      "ink": "#2B1911"
+    }
+  },
+  "plannedAssets": [
+    "portal-card.png",
+    "icon-512.png",
+    "bg-barraca.png",
+    "customer-cida.png",
+    "customer-ze.png",
+    "customer-bia.png",
+    "customer-tonho.png",
+    "pastel-raw.png",
+    "pastel-golden.png",
+    "pastel-burnt.png",
+    "filling-carne.png",
+    "filling-queijo.png",
+    "filling-pizza.png",
+    "filling-palmito.png",
+    "caldo-cana.png",
+    "tacho-cobre.png"
+  ]
+}
