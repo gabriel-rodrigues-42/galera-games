@@ -138,10 +138,133 @@ export function createEmptyBoard(): (TilePalette | null)[][] {
   );
 }
 
+/**
+ * Exact solver checking whether all given templates can be legally placed in SOME order
+ * on `board` (accounting for row & column clears after each placement).
+ */
+export function hasSolvableTraySequence(
+  board: (TilePalette | null)[][],
+  templates: PieceTemplate[],
+): boolean {
+  if (templates.length === 0) return true;
+  const bits = new Uint8Array(BOARD_SIZE * BOARD_SIZE);
+  for (let r = 0; r < BOARD_SIZE; r++) {
+    for (let c = 0; c < BOARD_SIZE; c++) {
+      bits[r * BOARD_SIZE + c] = board[r][c] !== null ? 1 : 0;
+    }
+  }
+
+  let budget = 2500;
+
+  const canPlaceBits = (grid: Uint8Array, tpl: PieceTemplate, row: number, col: number): boolean => {
+    for (const off of tpl.cells) {
+      const rr = row + off.r;
+      const cc = col + off.c;
+      if (rr < 0 || rr >= BOARD_SIZE || cc < 0 || cc >= BOARD_SIZE) return false;
+      if (grid[rr * BOARD_SIZE + cc] !== 0) return false;
+    }
+    return true;
+  };
+
+  const applyBits = (
+    grid: Uint8Array,
+    tpl: PieceTemplate,
+    row: number,
+    col: number,
+  ): { next: Uint8Array; cleared: number } => {
+    const next = grid.slice();
+    for (const off of tpl.cells) {
+      next[(row + off.r) * BOARD_SIZE + (col + off.c)] = 1;
+    }
+    const fullRows: number[] = [];
+    const fullCols: number[] = [];
+    for (let r = 0; r < BOARD_SIZE; r++) {
+      let ok = true;
+      for (let c = 0; c < BOARD_SIZE; c++) {
+        if (next[r * BOARD_SIZE + c] === 0) {
+          ok = false;
+          break;
+        }
+      }
+      if (ok) fullRows.push(r);
+    }
+    for (let c = 0; c < BOARD_SIZE; c++) {
+      let ok = true;
+      for (let r = 0; r < BOARD_SIZE; r++) {
+        if (next[r * BOARD_SIZE + c] === 0) {
+          ok = false;
+          break;
+        }
+      }
+      if (ok) fullCols.push(c);
+    }
+    for (const r of fullRows) {
+      for (let c = 0; c < BOARD_SIZE; c++) next[r * BOARD_SIZE + c] = 0;
+    }
+    for (const c of fullCols) {
+      for (let r = 0; r < BOARD_SIZE; r++) next[r * BOARD_SIZE + c] = 0;
+    }
+    return { next, cleared: fullRows.length + fullCols.length };
+  };
+
+  const dfs = (grid: Uint8Array, remaining: PieceTemplate[]): boolean => {
+    if (remaining.length === 0) return true;
+    if (budget <= 0) return false;
+
+    if (remaining.length === 1) {
+      const tpl = remaining[0];
+      for (let r = 0; r <= BOARD_SIZE - tpl.rows; r++) {
+        for (let c = 0; c <= BOARD_SIZE - tpl.cols; c++) {
+          if (canPlaceBits(grid, tpl, r, c)) return true;
+        }
+      }
+      return false;
+    }
+
+    const triedIds = new Set<string>();
+    for (let i = 0; i < remaining.length; i++) {
+      const tpl = remaining[i];
+      if (triedIds.has(tpl.id)) continue;
+      triedIds.add(tpl.id);
+
+      const rest = remaining.filter((_, idx) => idx !== i);
+      const clearingMoves: Array<{ next: Uint8Array }> = [];
+      const plainMoves: Array<{ next: Uint8Array }> = [];
+
+      for (let r = 0; r <= BOARD_SIZE - tpl.rows; r++) {
+        for (let c = 0; c <= BOARD_SIZE - tpl.cols; c++) {
+          if (!canPlaceBits(grid, tpl, r, c)) continue;
+          const res = applyBits(grid, tpl, r, c);
+          if (res.cleared > 0) {
+            clearingMoves.push({ next: res.next });
+          } else {
+            plainMoves.push({ next: res.next });
+          }
+        }
+      }
+
+      for (const mv of clearingMoves) {
+        budget--;
+        if (dfs(mv.next, rest)) return true;
+        if (budget <= 0) return false;
+      }
+      for (const mv of plainMoves) {
+        budget--;
+        if (dfs(mv.next, rest)) return true;
+        if (budget <= 0) return false;
+      }
+    }
+    return false;
+  };
+
+  return dfs(bits, templates);
+}
+
 export class CalcadaoSim {
   state: CalcadaoState;
   private rng: () => number;
   private nextPieceId = 1;
+  private trayIndex = 0;
   private readonly persistSaves: boolean;
 
   constructor(options?: { persistSaves?: boolean; initialSeed?: number }) {
@@ -227,6 +350,7 @@ export class CalcadaoSim {
 
     this.rng = createMulberry32(seed);
     this.nextPieceId = 1;
+    this.trayIndex = 0;
 
     const saved = this.loadPersisted();
     this.state = {
@@ -457,8 +581,7 @@ export class CalcadaoSim {
     return false;
   }
 
-  private pickWeightedTemplate(): PieceTemplate {
-    const difficulty = Math.min(1, this.state.score / 5000);
+  private pickWeightedTemplate(rng: () => number, difficulty: number): PieceTemplate {
     let totalWeight = 0;
     const weights = PIECE_TEMPLATES.map((tpl) => {
       const mult =
@@ -472,7 +595,7 @@ export class CalcadaoSim {
       return w;
     });
 
-    let roll = this.rng() * totalWeight;
+    let roll = rng() * totalWeight;
     for (let i = 0; i < PIECE_TEMPLATES.length; i++) {
       roll -= weights[i];
       if (roll <= 0) return PIECE_TEMPLATES[i];
@@ -480,10 +603,10 @@ export class CalcadaoSim {
     return PIECE_TEMPLATES[0];
   }
 
-  private createTrayPiece(template: PieceTemplate, forceOnda = false): TrayPiece {
+  private createTrayPiece(template: PieceTemplate, rng: () => number, forceOnda = false): TrayPiece {
     const palette: TilePalette = forceOnda
       ? 'onda'
-      : STANDARD_PALETTES[Math.floor(this.rng() * STANDARD_PALETTES.length)];
+      : STANDARD_PALETTES[Math.floor(rng() * STANDARD_PALETTES.length)];
     return {
       id: this.nextPieceId++,
       template,
@@ -492,48 +615,112 @@ export class CalcadaoSim {
     };
   }
 
-  private dealTray(): SimEvent[] {
+  private dealTray(options?: { isBrisa?: boolean }): SimEvent[] {
+    const isBrisa = Boolean(options?.isBrisa);
+    const trayIdx = this.trayIndex++;
     const nextTray: (TrayPiece | null)[] = [null, null, null];
     const grantOnda = this.state.pendingOndaReward;
     this.state.pendingOndaReward = false;
-    const ondaSlot = grantOnda ? Math.floor(this.rng() * TRAY_SIZE) : -1;
 
-    let occupied = 0;
-    for (let r = 0; r < BOARD_SIZE; r++) {
-      for (let c = 0; c < BOARD_SIZE; c++) {
-        if (this.state.board[r][c] !== null) occupied++;
+    // Daily mode derives an isolated per-tray PRNG stream so every player sharing a daily seed
+    // receives the identical base 3-piece tray sequence regardless of divergent board layouts.
+    const isDaily = this.state.mode === 'daily' && !isBrisa;
+    const baseRng = isDaily
+      ? createMulberry32((this.state.seed ^ Math.imul(trayIdx + 1, 0x9e3779b1)) >>> 0)
+      : this.rng;
+    const rescueRng = createMulberry32(
+      (this.state.seed ^ Math.imul(trayIdx + 1, 0x85ebca6b) ^ (isBrisa ? 0xc2b2ae35 : 0)) >>> 0,
+    );
+
+    const ondaSlot = grantOnda ? Math.floor(baseRng() * TRAY_SIZE) : -1;
+    const difficulty = isDaily ? Math.min(1, trayIdx / 22) : Math.min(1, this.state.score / 5000);
+
+    let crowded = false;
+    if (!isDaily) {
+      let occupied = 0;
+      for (let r = 0; r < BOARD_SIZE; r++) {
+        for (let c = 0; c < BOARD_SIZE; c++) {
+          if (this.state.board[r][c] !== null) occupied++;
+        }
       }
+      crowded = occupied >= Math.floor(BOARD_SIZE * BOARD_SIZE * 0.38);
     }
-    const crowded = occupied >= Math.floor(BOARD_SIZE * BOARD_SIZE * 0.38);
     let tier3Count = 0;
 
     for (let i = 0; i < TRAY_SIZE; i++) {
-      let tpl = this.pickWeightedTemplate();
+      let tpl = this.pickWeightedTemplate(baseRng, difficulty);
       if (crowded && tpl.tier === 3 && tier3Count >= 1) {
         const lighter = PIECE_TEMPLATES.filter((t) => t.tier <= 2);
-        tpl = lighter[Math.floor(this.rng() * lighter.length)];
+        tpl = lighter[Math.floor(baseRng() * lighter.length)];
       }
       if (tpl.tier === 3) tier3Count++;
-      nextTray[i] = this.createTrayPiece(tpl, i === ondaSlot);
+      nextTray[i] = this.createTrayPiece(tpl, baseRng, i === ondaSlot);
     }
 
-    // Anti-brick fairness check: ensure at least 1 fitting piece on deal (and 2 early-game)
-    const minFitting = this.state.score < 1200 ? 2 : 1;
-    let fittingCount = nextTray.filter(
-      (p) => p !== null && this.hasAnyLegalPlacementForTemplate(p.template),
-    ).length;
+    const currentTemplates = (): PieceTemplate[] =>
+      nextTray.filter((p): p is TrayPiece => p !== null).map((p) => p.template);
 
-    if (fittingCount < minFitting) {
-      const fittingTemplates = PIECE_TEMPLATES.filter((t) => this.hasAnyLegalPlacementForTemplate(t));
-      if (fittingTemplates.length > 0) {
-        for (let i = 0; i < TRAY_SIZE && fittingCount < minFitting; i++) {
-          const cur = nextTray[i];
-          if (cur && !this.hasAnyLegalPlacementForTemplate(cur.template)) {
-            const pick = fittingTemplates[Math.floor(this.rng() * fittingTemplates.length)];
-            nextTray[i] = this.createTrayPiece(pick, cur.isOnda);
-            fittingCount++;
+    // Guaranteed-solvability anti-brick check:
+    // Early/mid-game trays AND every Brisa do Mar refresh must admit a complete 3-piece placement sequence.
+    const requireFullSequence = isBrisa || this.state.score < 2500 || trayIdx < 10;
+    const fittingTemplates = PIECE_TEMPLATES.filter((t) => this.hasAnyLegalPlacementForTemplate(t));
+
+    if (
+      requireFullSequence &&
+      fittingTemplates.length > 0 &&
+      !hasSolvableTraySequence(this.state.board, currentTemplates())
+    ) {
+      const sortedSmallToLarge = [...fittingTemplates].sort((a, b) => a.cells.length - b.cells.length);
+      // Rank slots hardest-first (unfit pieces first, then largest cell count)
+      const slotOrder = [0, 1, 2].sort((a, b) => {
+        const pa = nextTray[a]!;
+        const pb = nextTray[b]!;
+        const fa = this.hasAnyLegalPlacementForTemplate(pa.template) ? 1 : 0;
+        const fb = this.hasAnyLegalPlacementForTemplate(pb.template) ? 1 : 0;
+        if (fa !== fb) return fa - fb;
+        return pb.template.cells.length - pa.template.cells.length;
+      });
+
+      // Step 1: Try swapping a single hardest piece to achieve full 3-piece solvability
+      let solved = false;
+      for (const slot of slotOrder) {
+        const cur = nextTray[slot]!;
+        const candidates = [...fittingTemplates].sort(
+          (a, b) => a.cells.length - b.cells.length || (rescueRng() < 0.5 ? -1 : 1),
+        );
+        // Try medium-small playable pieces before falling back to dot-1
+        const preferred = candidates.filter((t) => t.cells.length >= 2 && t.cells.length <= 4);
+        const fallback = candidates.filter((t) => t.cells.length === 1);
+        for (const cand of [...preferred, ...fallback]) {
+          const trial = currentTemplates();
+          trial[slot] = cand;
+          if (hasSolvableTraySequence(this.state.board, trial)) {
+            nextTray[slot] = this.createTrayPiece(cand, rescueRng, cur.isOnda);
+            solved = true;
+            break;
           }
         }
+        if (solved) break;
+      }
+
+      // Step 2: Progressively downsize remaining slots until the 3-piece sequence is mathematically solvable
+      if (!solved) {
+        const smallest = sortedSmallToLarge[0];
+        for (const slot of slotOrder) {
+          const cur = nextTray[slot]!;
+          nextTray[slot] = this.createTrayPiece(smallest, rescueRng, cur.isOnda);
+          if (hasSolvableTraySequence(this.state.board, currentTemplates())) {
+            break;
+          }
+        }
+      }
+    } else if (!requireFullSequence && fittingTemplates.length > 0) {
+      // Late-game normal trays still guarantee at least 1 fitting piece
+      const hasAnyFit = nextTray.some((p) => p !== null && this.hasAnyLegalPlacementForTemplate(p.template));
+      if (!hasAnyFit) {
+        const pick = fittingTemplates[Math.floor(rescueRng() * fittingTemplates.length)];
+        const cur = nextTray[0]!;
+        nextTray[0] = this.createTrayPiece(pick, rescueRng, cur.isOnda);
       }
     }
 
@@ -747,7 +934,7 @@ export class CalcadaoSim {
     if (this.state.phase !== 'playing' || this.state.brisaCharges <= 0) return [];
     this.state.brisaCharges -= 1;
     const events: SimEvent[] = [{ type: 'brisa', chargesLeft: this.state.brisaCharges }];
-    events.push(...this.dealTray());
+    events.push(...this.dealTray({ isBrisa: true }));
     if (!this.hasAnyValidMove()) {
       this.state.phase = 'gameover';
       this.persist();

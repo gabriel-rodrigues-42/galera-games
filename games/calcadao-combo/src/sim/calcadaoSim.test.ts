@@ -6,6 +6,7 @@ import {
   BRISA_MAX_CHARGES,
   calcadaoSaveStore,
   CalcadaoSim,
+  hasSolvableTraySequence,
   STREAK_WINDOW_MOVES,
 } from './calcadaoSim';
 import { PIECE_TEMPLATES } from './pieces';
@@ -199,6 +200,61 @@ describe('CalcadaoSim pure headless engine', () => {
     expect(a.state.tray.map((p) => `${p?.template.id}:${p?.palette}`)).toEqual(
       todayRun.state.tray.map((p) => `${p?.template.id}:${p?.palette}`),
     );
+  });
+
+  it('keeps daily tray sequences identical across players making divergent valid moves', () => {
+    const p1 = new CalcadaoSim({ persistSaves: false });
+    const p2 = new CalcadaoSim({ persistSaves: false });
+    p1.start('daily', 20261231);
+    p2.start('daily', 20261231);
+
+    // Clear 3 trays using different placement orders / positions (top-left vs bottom-right)
+    for (let round = 0; round < 3; round++) {
+      for (let s = 0; s < 3; s++) {
+        const piece1 = p1.state.tray[s]!;
+        const pos1 = p1.findNearestValidPlacement(s, 0, 0, BOARD_SIZE)!;
+        expect(pos1).not.toBeNull();
+        p1.placePiece(s, pos1.row, pos1.col);
+
+        const piece2 = p2.state.tray[2 - s]!;
+        expect(piece1).toBeTruthy();
+        expect(piece2).toBeTruthy();
+        const pos2 = p2.findNearestValidPlacement(2 - s, 7, 7, BOARD_SIZE)!;
+        expect(pos2).not.toBeNull();
+        p2.placePiece(2 - s, pos2.row, pos2.col);
+      }
+      expect(p1.state.tray.map((p) => `${p?.template.id}:${p?.palette}`)).toEqual(
+        p2.state.tray.map((p) => `${p?.template.id}:${p?.palette}`),
+      );
+    }
+  });
+
+  it('guarantees mathematically solvable 3-piece trays for Brisa do Mar and early game', () => {
+    const sim = new CalcadaoSim({ persistSaves: false });
+    sim.start('daily', 895939581);
+
+    // Verify solver catches an unwinnable tray on a tight 3x2 pocket where no placement can clear
+    // a row or column (every row/col has >=2 isolated singletons outside the 3x2 pocket)
+    const tightBoard = Array.from({ length: BOARD_SIZE }, (_, r) =>
+      Array.from({ length: BOARD_SIZE }, (_, c) => {
+        if (r <= 1 && c <= 2) return null; // single 3x2 pocket
+        if (r <= 1 && (c === 4 || c === 6)) return null; // 2 isolated empties on rows 0 & 1
+        if (r >= 3 && (r + c) % 2 === 0) return null; // checkerboard: >=2 empties per col/row, zero 2x2 holes
+        return 'gold' as const;
+      }),
+    );
+    const rect3x2 = findTemplate('rect-3x2');
+    const dot1 = findTemplate('dot-1');
+    const square2 = findTemplate('square-2');
+    expect(hasSolvableTraySequence(tightBoard, [rect3x2, dot1, square2])).toBe(false);
+
+    // Force a Brisa refresh on that exact tight 6-cell pocket: the dealt 3-piece tray MUST be completely solvable!
+    sim.state.board = tightBoard;
+    sim.state.brisaCharges = 1;
+    sim.useBrisaDoMar();
+    const dealt = sim.state.tray.filter((p) => p !== null).map((p) => p!.template);
+    expect(dealt.length).toBe(3);
+    expect(hasSolvableTraySequence(sim.state.board, dealt)).toBe(true);
   });
 
   it('sanitizes corrupt saves and rejects impossible calendar dates without leaking dailyBest', () => {

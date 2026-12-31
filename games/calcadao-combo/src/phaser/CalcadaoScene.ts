@@ -115,6 +115,7 @@ export class CalcadaoScene extends Phaser.Scene {
   private demoStep = 0;
   private demoBoard: (TilePalette | null)[][] = [];
   private reducedMotion = false;
+  private initialized = false;
   private cleanedUp = false;
 
   constructor(sim: CalcadaoSim, callbacks: CalcadaoSceneCallbacks) {
@@ -231,6 +232,7 @@ export class CalcadaoScene extends Phaser.Scene {
     this.bannerSlotList = [this.bannerSlots.primary, this.bannerSlots.secondary, this.bannerSlots.tray];
 
     this.metrics = this.computeLayout(this.scale.width, this.scale.height);
+    this.initialized = true;
     this.applyLayout();
     this.syncVisualsFromState(false);
 
@@ -239,6 +241,7 @@ export class CalcadaoScene extends Phaser.Scene {
     this.input.on('pointermove', this.handlePointerMove, this);
     this.input.on('pointerup', this.handlePointerUp, this);
     this.input.on('pointerupoutside', this.handlePointerUp, this);
+    this.input.on('pointercancel', this.handlePointerCancel, this);
     this.scale.on('resize', this.handleResize, this);
 
     // Bind idempotent cleanup to both shutdown & destroy (React 19 StrictMode safe)
@@ -249,10 +252,12 @@ export class CalcadaoScene extends Phaser.Scene {
   private cleanup(): void {
     if (this.cleanedUp) return;
     this.cleanedUp = true;
+    this.initialized = false;
     this.input?.off('pointerdown', this.handlePointerDown, this);
     this.input?.off('pointermove', this.handlePointerMove, this);
     this.input?.off('pointerup', this.handlePointerUp, this);
     this.input?.off('pointerupoutside', this.handlePointerUp, this);
+    this.input?.off('pointercancel', this.handlePointerCancel, this);
     this.scale?.off('resize', this.handleResize, this);
     this.tweens?.killAll();
     if (this.bannerSlots) {
@@ -539,10 +544,10 @@ export class CalcadaoScene extends Phaser.Scene {
   }
 
   private handlePointerDown(pointer: Phaser.Input.Pointer): void {
-    if (this.sim.state.phase !== 'playing') return;
+    if (!this.initialized || this.cleanedUp || this.sim.state.phase !== 'playing') return;
     const m = this.metrics;
 
-    // 1. Check if pointer hit a tray slot -> begin drag & select slot
+    // 1. Check if pointer hit a tray slot -> select slot & arm drag (wait for movement > 8px before lifting/previewing)
     for (let i = 0; i < TRAY_SIZE; i++) {
       const piece = this.sim.state.tray[i];
       if (!piece) continue;
@@ -554,23 +559,21 @@ export class CalcadaoScene extends Phaser.Scene {
         this.sim.selectSlot(i);
         this.callbacks.onPickupSound();
         const isTouch = Boolean(pointer.wasTouch);
-        const dragY = isTouch ? pointer.y - TOUCH_DRAG_LIFT_PX : pointer.y;
         this.drag = {
           slot: i,
           piece,
           pointerId: pointer.id,
           isTouch,
           screenX: pointer.x,
-          screenY: dragY,
+          screenY: pointer.y,
           preview: null,
           movedEnough: false,
           startX: pointer.x,
           startY: pointer.y,
         };
-        this.updateDragPreview();
         this.drawTrayFrame();
         this.renderTrayPieces();
-        this.renderDragPiece();
+        this.renderGhostAndTelegraph();
         this.callbacks.onHudSync();
         return;
       }
@@ -616,38 +619,81 @@ export class CalcadaoScene extends Phaser.Scene {
     }
   }
 
+  private handlePointerCancel(pointer: Phaser.Input.Pointer): void {
+    if (!this.initialized || this.cleanedUp) return;
+    if (this.drag && pointer.id === this.drag.pointerId) {
+      this.cancelDrag();
+    }
+  }
+
   private handlePointerMove(pointer: Phaser.Input.Pointer): void {
-    if (!this.drag || pointer.id !== this.drag.pointerId) return;
-    if (this.sim.state.phase !== 'playing') {
+    if (!this.initialized || this.cleanedUp || !this.drag || pointer.id !== this.drag.pointerId) return;
+    if (this.sim.state.phase !== 'playing' || pointer.wasCanceled) {
+      this.cancelDrag();
+      return;
+    }
+    const current = this.sim.state.tray[this.drag.slot];
+    if (!current || current.id !== this.drag.piece.id) {
       this.cancelDrag();
       return;
     }
     const dist = Math.hypot(pointer.x - this.drag.startX, pointer.y - this.drag.startY);
-    if (dist > 8) this.drag.movedEnough = true;
+    if (!this.drag.movedEnough) {
+      if (dist <= 8) return;
+      this.drag.movedEnough = true;
+    }
     this.drag.screenX = pointer.x;
     this.drag.screenY = this.drag.isTouch ? pointer.y - TOUCH_DRAG_LIFT_PX : pointer.y;
     this.updateDragPreview();
+    this.renderTrayPieces();
     this.renderDragPiece();
     this.renderGhostAndTelegraph();
   }
 
   private handlePointerUp(pointer: Phaser.Input.Pointer): void {
-    if (!this.drag || pointer.id !== this.drag.pointerId) return;
-    if (this.sim.state.phase !== 'playing') {
+    if (!this.initialized || this.cleanedUp || !this.drag || pointer.id !== this.drag.pointerId) return;
+    if (this.sim.state.phase !== 'playing' || pointer.wasCanceled) {
       this.cancelDrag();
       return;
     }
     const d = this.drag;
+    const current = this.sim.state.tray[d.slot];
+    if (!current || current.id !== d.piece.id) {
+      this.cancelDrag();
+      return;
+    }
+
+    // Stationary tray tap selects the slot cleanly without placing a piece
+    if (!d.movedEnough) {
+      this.drag = null;
+      this.clearDragVisuals();
+      this.syncVisualsFromState(false);
+      return;
+    }
+
+    // Re-validate final release coordinates against the board before committing
+    d.screenX = pointer.x;
+    d.screenY = d.isTouch ? pointer.y - TOUCH_DRAG_LIFT_PX : pointer.y;
+    this.updateDragPreview();
+    const finalPreview = d.preview;
+
     this.drag = null;
     this.clearDragVisuals();
 
-    if (d.preview && d.preview.valid) {
-      const events = this.sim.placePiece(d.slot, d.preview.row, d.preview.col);
+    const m = this.metrics;
+    const margin = m.cellSize * 0.6;
+    const releasedNearBoard =
+      d.screenX >= m.boardX - margin &&
+      d.screenX <= m.boardX + m.boardSizePx + margin &&
+      d.screenY >= m.boardY - margin &&
+      d.screenY <= m.boardY + m.boardSizePx + margin;
+
+    if (releasedNearBoard && finalPreview && finalPreview.valid) {
+      const events = this.sim.placePiece(d.slot, finalPreview.row, finalPreview.col);
       this.emitVisualEvents(events);
       this.callbacks.onSimEvents(events);
-    } else if (d.movedEnough) {
+    } else {
       // Returned to tray cleanly without harsh invalid penalty unless released directly over board
-      const m = this.metrics;
       const overBoard =
         d.screenX >= m.boardX &&
         d.screenX <= m.boardX + m.boardSizePx &&
@@ -656,9 +702,6 @@ export class CalcadaoScene extends Phaser.Scene {
       if (overBoard) {
         this.callbacks.onSimEvents([{ type: 'invalid-place' }]);
       }
-      this.syncVisualsFromState(false);
-    } else {
-      // Quick tap on a tray slot simply selects it cleanly
       this.syncVisualsFromState(false);
     }
   }
@@ -679,7 +722,7 @@ export class CalcadaoScene extends Phaser.Scene {
   }
 
   private clearDragVisuals(): void {
-    this.dragShadowGfx.clear();
+    this.dragShadowGfx?.clear();
     for (const img of this.dragTilePool) {
       img.setVisible(false);
     }
@@ -726,7 +769,7 @@ export class CalcadaoScene extends Phaser.Scene {
       const pool = this.trayTilePools[s];
       const badge = this.traySlotLabels[s];
       const piece = this.sim.state.tray[s];
-      const hideForDrag = this.drag !== null && this.drag.slot === s;
+      const hideForDrag = this.drag !== null && this.drag.movedEnough && this.drag.slot === s;
       const center = m.traySlotCenters[s];
       if (badge) {
         badge.setPosition(center.x - m.traySlotW / 2 + 8, center.y - m.traySlotH / 2 + 6);
@@ -773,7 +816,7 @@ export class CalcadaoScene extends Phaser.Scene {
     let preview: PlacementPreview | null = null;
     let palette: TilePalette = 'gold';
 
-    if (this.drag) {
+    if (this.drag && this.drag.movedEnough) {
       preview = this.drag.preview;
       palette = this.drag.piece.palette;
     } else {
@@ -841,7 +884,10 @@ export class CalcadaoScene extends Phaser.Scene {
   }
 
   cancelDrag(): void {
-    if (this.cleanedUp) return;
+    if (!this.initialized || this.cleanedUp) {
+      this.drag = null;
+      return;
+    }
     this.drag = null;
     this.clearDragVisuals();
     this.renderTrayPieces();
@@ -849,7 +895,15 @@ export class CalcadaoScene extends Phaser.Scene {
   }
 
   resetTransientState(): void {
-    if (this.cleanedUp) return;
+    if (!this.initialized || this.cleanedUp) {
+      this.drag = null;
+      this.particles.length = 0;
+      this.waves.length = 0;
+      this.hitstopTimer = 0;
+      this.boardFlashTimer = 0;
+      this.fxDirty = false;
+      return;
+    }
     this.drag = null;
     this.particles.length = 0;
     this.waves.length = 0;
@@ -868,7 +922,7 @@ export class CalcadaoScene extends Phaser.Scene {
   }
 
   syncVisualsFromState(animateNew = false): void {
-    if (this.cleanedUp || !this.filledCells.length) return;
+    if (!this.initialized || this.cleanedUp || !this.filledCells.length) return;
     if (this.sim.state.phase !== 'playing' && this.drag) {
       this.drag = null;
       this.clearDragVisuals();
@@ -910,10 +964,16 @@ export class CalcadaoScene extends Phaser.Scene {
   }
 
   emitVisualEvents(events: SimEvent[]): void {
-    if (this.cleanedUp || !this.metrics) return;
+    if (!this.initialized || this.cleanedUp || !this.metrics) return;
     const m = this.metrics;
 
     for (const ev of events) {
+      if (ev.type === 'brisa' || ev.type === 'tray-refill' || ev.type === 'gameover') {
+        if (this.drag) {
+          this.drag = null;
+          this.clearDragVisuals();
+        }
+      }
       if (ev.type === 'place') {
         const colorNum = Phaser.Display.Color.HexStringToColor(getPaletteSpec(ev.palette).glowHex).color;
         for (const cell of ev.cells) {
@@ -1179,6 +1239,7 @@ export class CalcadaoScene extends Phaser.Scene {
   }
 
   update(_time: number, deltaMs: number): void {
+    if (!this.initialized || this.cleanedUp) return;
     const dt = Math.min(0.05, Math.max(0.001, (Number.isFinite(deltaMs) ? deltaMs : 16.6) / 1000));
 
     // Track measured FPS cleanly

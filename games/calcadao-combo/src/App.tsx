@@ -66,6 +66,18 @@ function makeSnapshot(sim: CalcadaoSim): HudSnapshot {
   };
 }
 
+function formatHudScore(value: number): string {
+  if (!Number.isFinite(value) || value < 0) return '0';
+  if (value < 100_000) return Math.floor(value).toLocaleString('pt-BR');
+  if (value < 1_000_000) {
+    return `${(Math.floor(value / 100) / 10).toFixed(1).replace('.', ',')}k`;
+  }
+  if (value < 100_000_000) {
+    return `${(Math.floor(value / 100_000) / 10).toFixed(1).replace('.', ',')}M`;
+  }
+  return `${Math.floor(value / 1_000_000)}M`;
+}
+
 export function App() {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const simRef = useRef<CalcadaoSim | null>(null);
@@ -158,6 +170,7 @@ export function App() {
   const triggerBrisa = useCallback(() => {
     const sim = getSim();
     void getAudio().unlockAndStartMusic();
+    sceneRef.current?.cancelDrag();
     const events = sim.useBrisaDoMar();
     if (events.length > 0) {
       handleSimEvents(events, true);
@@ -180,6 +193,7 @@ export function App() {
     if (sim.state.phase !== 'playing') {
       sceneRef.current?.cancelDrag();
     }
+    sceneRef.current?.syncVisualsFromState(false);
     syncHud();
   }, [getSim, syncHud]);
 
@@ -189,6 +203,7 @@ export function App() {
     if (sim.state.phase === 'playing') {
       sim.pause();
       sceneRef.current?.cancelDrag();
+      sceneRef.current?.syncVisualsFromState(false);
       syncHud();
     }
   }, [getAudio, getSim, syncHud]);
@@ -488,14 +503,12 @@ export function App() {
                   <span className="calcadao-label">
                     {hud.mode === 'daily' ? `Dia #${hud.dailyCode}` : 'Pontos'}
                   </span>
-                  <span className="calcadao-value">{hud.score.toLocaleString('pt-BR')}</span>
+                  <span className="calcadao-value">{formatHudScore(hud.score)}</span>
                 </div>
                 <div className="calcadao-divider" />
                 <div className="calcadao-stat">
                   <span className="calcadao-label">Recorde</span>
-                  <span className="calcadao-value calcadao-value-muted">
-                    {hud.bestScore.toLocaleString('pt-BR')}
-                  </span>
+                  <span className="calcadao-value calcadao-value-muted">{formatHudScore(hud.bestScore)}</span>
                 </div>
               </div>
 
