@@ -23,7 +23,7 @@
     "@galera/save": "workspace:*",
     "@galera/share": "workspace:*",
     "@galera/ui": "workspace:*",
-    "lucide-react": "^0.475.0",
+    "lucide-react": "^1.96.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "phaser": "^3.88.2"
