@@ -257,3 +257,41 @@ export function resolveShopGamepadAction(
   if (pad.justPressed[6]) return { kind: 'pause' };
   return null;
 }
+
+/**
+ * Computes blind progress bar percentage strictly reserving 100% for actual completion
+ * (`roundScore >= targetScore`) so near-miss scores like 17,488 / 17,505 never show 100%.
+ */
+export function computeTargetProgressPct(roundScore: number, targetScore: number): number {
+  if (!Number.isFinite(targetScore) || targetScore <= 0) return 100;
+  if (!Number.isFinite(roundScore) || roundScore <= 0) return 0;
+  if (roundScore >= targetScore) return 100;
+  return Math.min(99, Math.floor((roundScore / targetScore) * 100));
+}
+
+/** Ultra-compact formatter (<= 5 chars) for mobile HUD pills */
+export function formatCompactNumber(n: number): string {
+  if (!Number.isFinite(n) || n < 0) return '0';
+  if (n < 1_000) return String(Math.floor(n));
+  if (n < 10_000) return `${(Math.floor(n / 100) / 10).toFixed(1).replace('.', ',')}k`;
+  if (n < 1_000_000) return `${Math.floor(n / 1_000)}k`;
+  if (n < 10_000_000) return `${(Math.floor(n / 100_000) / 10).toFixed(1).replace('.', ',')}M`;
+  return `${Math.floor(n / 1_000_000)}M`;
+}
+
+/**
+ * Formats `roundScore/targetScore` compactly without ever disguising an unmet target as equal.
+ * Whenever `roundScore < targetScore` and compact strings collide (e.g. 17,488 vs 17,505 both "17k"),
+ * displays the exact remaining deficit (e.g. "-17") so the player always sees what is left to clear.
+ */
+export function formatTargetProgressLabel(roundScore: number, targetScore: number): string {
+  const safeScore = Math.max(0, Math.floor(Number.isFinite(roundScore) ? roundScore : 0));
+  const safeTarget = Math.max(1, Math.floor(Number.isFinite(targetScore) ? targetScore : 1));
+  const left = formatCompactNumber(safeScore);
+  const right = formatCompactNumber(safeTarget);
+  if (safeScore < safeTarget && left === right) {
+    const deficit = safeTarget - safeScore;
+    return `-${formatCompactNumber(deficit)}`;
+  }
+  return `${left}/${right}`;
+}

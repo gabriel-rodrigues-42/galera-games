@@ -4,6 +4,8 @@ import {
   computeGameSize,
   computeHandFanPositions,
   computeTableLayout,
+  computeTargetProgressPct,
+  formatTargetProgressLabel,
   resolveShopFocusTarget,
   resolveShopGamepadAction,
   wrapShopFocusIndex,
@@ -104,5 +106,17 @@ describe('truco-turbo layoutMath', () => {
     // Focused on owned slot 0 (index 3 with 3 offers & 4 owned jokers)
     const action = resolveShopGamepadAction({ justPressed }, 3, 3, 4);
     expect(action).toEqual({ kind: 'sell', index: 0 });
+  });
+
+  it('never reports 100% or equal compact values before target completion (17,488 / 17,505)', () => {
+    expect(computeTargetProgressPct(17_488, 17_505)).toBe(99);
+    expect(computeTargetProgressPct(17_470, 17_505)).toBe(99);
+    expect(computeTargetProgressPct(17_505, 17_505)).toBe(100);
+    expect(computeTargetProgressPct(18_000, 17_505)).toBe(100);
+
+    expect(formatTargetProgressLabel(17_488, 17_505)).toBe('-17');
+    expect(formatTargetProgressLabel(17_470, 17_505)).toBe('-35');
+    expect(formatTargetProgressLabel(17_505, 17_505)).toBe('17k/17k');
+    expect(formatTargetProgressLabel(4_500, 17_505)).toBe('4,5k/17k');
   });
 });

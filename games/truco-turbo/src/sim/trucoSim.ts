@@ -136,7 +136,7 @@ const PRESET_BLINDS: readonly Omit<BlindSpec, 'index'>[] = [
   {
     ante: 1,
     name: 'Chefe: Sem Ouros',
-    shortName: 'M1·Chefe',
+    shortName: 'M1·👑',
     targetScore: 360,
     baseReward: 7,
     bossModifier: 'sem-ouros',
@@ -163,7 +163,7 @@ const PRESET_BLINDS: readonly Omit<BlindSpec, 'index'>[] = [
   {
     ante: 2,
     name: 'Chefe: Mão Virada',
-    shortName: 'M2·Chefe',
+    shortName: 'M2·👑',
     targetScore: 1200,
     baseReward: 9,
     bossModifier: 'mao-virada',
@@ -190,7 +190,7 @@ const PRESET_BLINDS: readonly Omit<BlindSpec, 'index'>[] = [
   {
     ante: 3,
     name: 'Chefe: Rei do Boteco',
-    shortName: 'M3·Rei',
+    shortName: 'M3·👑',
     targetScore: 3600,
     baseReward: 12,
     bossModifier: 'rei-do-boteco',
@@ -221,7 +221,7 @@ export function getBlindSpec(blindIndex: number): BlindSpec {
     index: idx,
     ante,
     name: isBoss ? `Saideira Chefe ${ante}` : `Saideira ${idx}`,
-    shortName: isBoss ? `M${ante}·Chefe` : `M${ante}·S${idx}`,
+    shortName: isBoss ? `M${ante}·👑` : `M${ante}·S${idx}`,
     targetScore,
     baseReward: Math.min(18, 9 + ante),
     bossModifier,

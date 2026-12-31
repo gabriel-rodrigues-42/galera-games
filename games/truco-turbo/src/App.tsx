@@ -23,6 +23,9 @@ import { MANIFEST } from './manifest';
 import {
   applyOrientationResize,
   computeGameSize,
+  computeTargetProgressPct,
+  formatCompactNumber,
+  formatTargetProgressLabel,
   resolveShopFocusTarget,
   resolveShopGamepadAction,
   wrapShopFocusIndex,
@@ -110,16 +113,6 @@ function fmt(n: number): string {
   if (n < 100_000) return Math.floor(n).toLocaleString('pt-BR');
   if (n < 1_000_000) return `${(Math.floor(n / 100) / 10).toFixed(1).replace('.', ',')}k`;
   return `${(Math.floor(n / 100_000) / 10).toFixed(1).replace('.', ',')}M`;
-}
-
-/** Ultra-compact formatter (<= 5 chars) so mobile 390px HUD pills never overflow or collide on Saideira blinds */
-function fmtCompact(n: number): string {
-  if (!Number.isFinite(n) || n < 0) return '0';
-  if (n < 1_000) return String(Math.floor(n));
-  if (n < 10_000) return `${(Math.floor(n / 100) / 10).toFixed(1).replace('.', ',')}k`;
-  if (n < 1_000_000) return `${Math.floor(n / 1_000)}k`;
-  if (n < 10_000_000) return `${(Math.floor(n / 100_000) / 10).toFixed(1).replace('.', ',')}M`;
-  return `${Math.floor(n / 1_000_000)}M`;
 }
 
 export function App() {
@@ -686,7 +679,8 @@ export function App() {
     updateShopFocus,
   ]);
 
-  const progressPct = Math.min(100, Math.round((hud.roundScore / Math.max(1, hud.blind.targetScore)) * 100));
+  const progressPct = computeTargetProgressPct(hud.roundScore, hud.blind.targetScore);
+  const targetLabel = formatTargetProgressLabel(hud.roundScore, hud.blind.targetScore);
   const previewWinsBlind =
     hud.selectedCount > 0 &&
     !hud.previewHasHidden &&
@@ -712,9 +706,7 @@ export function App() {
                       {hud.trucoCalled ? '🔥 ' : ''}
                       {hud.blind.shortName}
                     </span>
-                    <span className="truco-target-nums">
-                      {fmtCompact(hud.roundScore)}/{fmtCompact(hud.blind.targetScore)}
-                    </span>
+                    <span className="truco-target-nums">{targetLabel}</span>
                   </div>
                   <div className="truco-progress-track">
                     <div className="truco-progress-fill" style={{ width: `${progressPct}%` }} />
@@ -724,7 +716,7 @@ export function App() {
                 <div className="truco-pill truco-stats-pill">
                   <div className="truco-stat">
                     <span className="truco-lbl">{hud.mode === 'daily' ? `#${hud.dailyCode}` : 'Pontos'}</span>
-                    <strong className="truco-val">{fmtCompact(hud.score)}</strong>
+                    <strong className="truco-val">{formatCompactNumber(hud.score)}</strong>
                   </div>
                   <div className="truco-div" />
                   <div className="truco-stat">
