@@ -357,6 +357,23 @@ function resolveDefaultLocalStorage(): StorageLike | null {
   return null;
 }
 
+function isSecurityError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const name = 'name' in err ? String((err as { name?: unknown }).name) : '';
+  const message = 'message' in err ? String((err as { message?: unknown }).message) : '';
+  return name === 'SecurityError' || message.includes('SecurityError');
+}
+
+function readLocalStorageStrict(
+  store: VersionedStore<QuermesseSaveData>,
+  explicitStorage?: StorageLike,
+): QuermesseSaveData | null {
+  const storage = explicitStorage ?? resolveDefaultLocalStorage();
+  if (!storage) return null;
+  const raw = storage.getItem(SAVE_KEY);
+  return raw === null ? null : store.parse(raw);
+}
+
 /**
  * Fallback atomic backend over `StorageLike` serialized by exclusive Web Locks (when present)
  * AND a per-storage in-process async mutex queue (preventing overlapping updates).
@@ -374,10 +391,7 @@ export function createLockedStorageBackend(
   return {
     isSeparateStore: false,
     async read() {
-      const storage = explicitStorage ?? resolveDefaultLocalStorage();
-      if (!storage) return null;
-      const raw = storage.getItem(SAVE_KEY);
-      return raw === null ? null : store.parse(raw);
+      return readLocalStorageStrict(store, explicitStorage);
     },
     transact(mutator) {
       const execute = () => {
@@ -400,7 +414,25 @@ export function createLockedStorageBackend(
       };
 
       if (resolvedLocks) {
-        return resolvedLocks.request(SAVE_KEY, { mode: 'exclusive' }, () => runSerialized(queueKey, execute));
+        let callbackRan = false;
+        try {
+          return resolvedLocks
+            .request(SAVE_KEY, { mode: 'exclusive' }, () => {
+              callbackRan = true;
+              return runSerialized(queueKey, execute);
+            })
+            .catch((err: unknown) => {
+              if (!callbackRan && isSecurityError(err)) {
+                return runSerialized(queueKey, execute);
+              }
+              throw err;
+            });
+        } catch (err: unknown) {
+          if (!callbackRan && isSecurityError(err)) {
+            return runSerialized(queueKey, execute);
+          }
+          return Promise.reject(err);
+        }
       }
       return runSerialized(queueKey, execute);
     },
@@ -475,21 +507,50 @@ export class QuermesseSaveCoordinator {
     return this.store.load();
   }
 
+  private readLiveLocalBaseline(): QuermesseSaveData {
+    try {
+      const storage = this.explicitStorage ?? resolveDefaultLocalStorage();
+      if (!storage) return this.initialLegacyBaseline;
+      const raw = storage.getItem(SAVE_KEY);
+      return raw === null ? createDefaultSaveData() : this.store.parse(raw);
+    } catch {
+      return this.initialLegacyBaseline;
+    }
+  }
+
   async hydrate(): Promise<QuermesseSaveData> {
-    const syncData = this.store.load();
+    let localData: QuermesseSaveData | null = null;
+    let localReadOk = false;
+    try {
+      localData = readLocalStorageStrict(this.store, this.explicitStorage);
+      localReadOk = true;
+    } catch {
+      /* transient localStorage.getItem failure: leave localReadOk=false so localStorage is never overwritten */
+    }
+
+    const syncBaseline = localReadOk ? (localData ?? createDefaultSaveData()) : this.initialLegacyBaseline;
+
     try {
       const durableData = await this.durable.read();
       if (!durableData) {
-        return syncData;
+        return syncBaseline;
       }
-      const merged = mergeSaveData(syncData, durableData);
-      if (this.durable.isSeparateStore) {
-        this.store.save(merged);
+      let merged = mergeSaveData(syncBaseline, durableData);
+      if (this.durable.isSeparateStore && localReadOk && !this.disposed) {
+        try {
+          merged = await this.fallbackBackend.transact((current) =>
+            mergeSaveData(current ?? createDefaultSaveData(), durableData),
+          );
+        } catch {
+          /* Transient mirror failure must never clobber localStorage or fail hydrate */
+        }
       }
-      this.onCommitted?.(merged);
+      if (!this.disposed) {
+        this.onCommitted?.(merged);
+      }
       return merged;
     } catch {
-      return syncData;
+      return syncBaseline;
     }
   }
 
@@ -565,48 +626,55 @@ export class QuermesseSaveCoordinator {
         try {
           const activeBackend = this.durableDegraded ? this.fallbackBackend : this.durable;
           const committed = await activeBackend.transact((current) => {
-            const base = current ?? this.initialLegacyBaseline;
+            const base = activeBackend.isSeparateStore
+              ? mergeSaveData(current ?? createDefaultSaveData(), this.readLiveLocalBaseline())
+              : (current ?? createDefaultSaveData());
             return applySaveDelta(base, deltaToCommit);
           });
+          if (this.disposed) break;
           if (activeBackend.isSeparateStore) {
-            const mirrored = mergeSaveData(this.store.load(), committed);
-            this.store.save(mirrored);
-            this.onCommitted?.(mirrored);
+            let mirrored = committed;
+            try {
+              mirrored = await this.fallbackBackend.transact((current) =>
+                mergeSaveData(current ?? createDefaultSaveData(), committed),
+              );
+            } catch {
+              /* Mirror error must never fail an already-committed IDB tx or clobber localStorage */
+            }
+            if (!this.disposed) {
+              this.onCommitted?.(mirrored);
+            }
           } else {
             this.onCommitted?.(committed);
           }
           this.retryCount = 0;
         } catch {
+          if (this.disposed) {
+            this.pendingDelta = null;
+            this.retryCount = 0;
+            break;
+          }
           this.pendingDelta = this.pendingDelta
             ? combineSaveDeltas(deltaToCommit, this.pendingDelta)
             : deltaToCommit;
 
-          if (this.retryCount < this.retryDelaysMs.length && !this.disposed) {
+          if (this.retryCount < this.retryDelaysMs.length) {
             const delay = this.retryDelaysMs[this.retryCount];
             this.retryCount += 1;
             this.retryTimer = setTimeout(() => {
               this.retryTimer = null;
               void this.drain();
             }, delay);
+            break;
+          } else if (this.durable.isSeparateStore && !this.durableDegraded) {
+            this.durableDegraded = true;
+            this.retryCount = 0;
+            continue;
           } else {
-            // Bounded retries exhausted: safely fall back to locked localStorage so additive increments survive.
-            const fallbackDelta = this.pendingDelta;
             this.pendingDelta = null;
             this.retryCount = 0;
-            if (this.durable.isSeparateStore && !this.durableDegraded && fallbackDelta && !this.disposed) {
-              this.durableDegraded = true;
-              try {
-                const committed = await this.fallbackBackend.transact((current) => {
-                  const base = current ?? createDefaultSaveData();
-                  return applySaveDelta(base, fallbackDelta);
-                });
-                this.onCommitted?.(committed);
-              } catch {
-                /* Both IndexedDB and localStorage unavailable; keep in-memory state safely without crashing */
-              }
-            }
+            break;
           }
-          break;
         }
       }
     } finally {

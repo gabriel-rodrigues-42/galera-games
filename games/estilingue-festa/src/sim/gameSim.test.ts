@@ -557,6 +557,256 @@ describe('Estilingue na Quermesse — Headless Simulation', () => {
     expect(finalSaved.dailyBest).toBe(1800);
   });
 
+  it('preserves all 3 runs across IDB outage, localStorage fallback, and subsequent IDB recovery', async () => {
+    const idbBox: { value: QuermesseSaveData | null } = { value: null };
+    let idbDown = false;
+    const toggleableIdb: AtomicDurableBackend = {
+      isSeparateStore: true,
+      async read() {
+        if (idbDown) throw new Error('IndexedDB unavailable');
+        return idbBox.value ? { ...idbBox.value } : null;
+      },
+      async transact(mutator) {
+        if (idbDown) throw new Error('IndexedDB unavailable');
+        idbBox.value = mutator(idbBox.value ? { ...idbBox.value } : null);
+        return { ...idbBox.value };
+      },
+    };
+
+    const local = createMemoryStorage();
+
+    // Run 1: IDB healthy — commits Run 1 to IDB and mirrors to localStorage
+    const session1 = new QuermesseSaveCoordinator({
+      storage: local,
+      durableBackend: toggleableIdb,
+      retryDelaysMs: [2],
+    });
+    session1.enqueueUpdate(session1.loadSync(), { bestScore: 400, deltaRuns: 1, deltaPinatas: 1 });
+    await session1.flush();
+    expect(idbBox.value?.totalRuns).toBe(1);
+    expect(createQuermesseSaveStore(local).load().totalRuns).toBe(1);
+
+    // Run 2: IDB outage — degrades cleanly to locked localStorage fallback
+    idbDown = true;
+    session1.enqueueUpdate(session1.loadSync(), { bestScore: 850, deltaRuns: 1, deltaPinatas: 1 });
+    await session1.flush();
+    expect(idbBox.value?.totalRuns).toBe(1); // IDB still stale from pre-outage
+    expect(createQuermesseSaveStore(local).load().totalRuns).toBe(2);
+    expect(createQuermesseSaveStore(local).load().bestScore).toBe(850);
+    session1.dispose();
+
+    // Run 3: IDB recovers in a fresh session — merges live localStorage baseline before applying Run 3 delta
+    idbDown = false;
+    const session2 = new QuermesseSaveCoordinator({
+      storage: local,
+      durableBackend: toggleableIdb,
+      retryDelaysMs: [2],
+    });
+    session2.enqueueUpdate(session2.loadSync(), { bestScore: 600, deltaRuns: 1, deltaPinatas: 2 });
+    await session2.flush();
+
+    expect(idbBox.value?.totalRuns).toBe(3);
+    expect(idbBox.value?.bestScore).toBe(850);
+    expect(idbBox.value?.pinatasPopped).toBe(4);
+
+    const finalLocal = createQuermesseSaveStore(local).load();
+    expect(finalLocal.totalRuns).toBe(3);
+    expect(finalLocal.bestScore).toBe(850);
+    expect(finalLocal.pinatasPopped).toBe(4);
+    session2.dispose();
+  });
+
+  it('never clobbers localStorage when getItem throws transiently during hydrate() or post-IDB drain() mirror', async () => {
+    const backing = createMemoryStorage();
+    createQuermesseSaveStore(backing).save({
+      bestScore: 900,
+      bestStars: 9,
+      bestStage: 3,
+      pinatasPopped: 2,
+      totalRuns: 3,
+      dailyDate: '2026-12-01',
+      dailyBest: 700,
+      dailyBestStars: 6,
+    });
+
+    const idbBox: { value: QuermesseSaveData } = {
+      value: {
+        bestScore: 200,
+        bestStars: 3,
+        bestStage: 1,
+        pinatasPopped: 0,
+        totalRuns: 1,
+        dailyDate: '2026-12-01',
+        dailyBest: 200,
+        dailyBestStars: 2,
+      },
+    };
+    const staleIdb: AtomicDurableBackend = {
+      isSeparateStore: true,
+      async read() {
+        return { ...idbBox.value };
+      },
+      async transact(mutator) {
+        idbBox.value = mutator({ ...idbBox.value });
+        return { ...idbBox.value };
+      },
+    };
+
+    let throwOnGetItem = false;
+    const flakyStorage = {
+      getItem(k: string) {
+        if (throwOnGetItem) {
+          throw new Error('TransientReadError');
+        }
+        return backing.getItem(k);
+      },
+      setItem(k: string, v: string) {
+        backing.setItem(k, v);
+      },
+      removeItem(k: string) {
+        backing.removeItem(k);
+      },
+    };
+
+    // Part A: transient localStorage.getItem throw during hydrate()
+    throwOnGetItem = true;
+    const coordA = new QuermesseSaveCoordinator({
+      storage: flakyStorage,
+      durableBackend: staleIdb,
+      retryDelaysMs: [2],
+    });
+    const hydrated = await coordA.hydrate();
+    expect(hydrated.bestScore).toBe(200);
+    throwOnGetItem = false;
+    const afterHydrate = createQuermesseSaveStore(backing).load();
+    expect(afterHydrate.bestScore).toBe(900);
+    expect(afterHydrate.totalRuns).toBe(3);
+
+    // Part B: transient localStorage.getItem throw during drain() post-IDB mirror
+    throwOnGetItem = true;
+    coordA.enqueueUpdate(coordA.loadSync(), { bestScore: 250, deltaRuns: 1 });
+    await coordA.flush();
+    throwOnGetItem = false;
+
+    const afterMirror = createQuermesseSaveStore(backing).load();
+    expect(afterMirror.bestScore).toBe(900);
+    expect(afterMirror.totalRuns).toBe(3);
+    expect(afterMirror.pinatasPopped).toBe(2);
+    coordA.dispose();
+  });
+
+  it('persists concurrent enqueueUpdate() arriving mid-fallback-transact and resolves flush() cleanly', async () => {
+    const alwaysFailIdb: AtomicDurableBackend = {
+      isSeparateStore: true,
+      async read() {
+        throw new Error('IndexedDB down');
+      },
+      async transact() {
+        throw new Error('IndexedDB down');
+      },
+    };
+
+    const local = createMemoryStorage();
+    let releaseFirstLock!: () => void;
+    let notifyFirstLockEntered!: () => void;
+    const firstLockEntered = new Promise<void>((resolve) => {
+      notifyFirstLockEntered = resolve;
+    });
+    const firstLockGate = new Promise<void>((resolve) => {
+      releaseFirstLock = resolve;
+    });
+
+    let lockCalls = 0;
+    const gatingLocks: WebLocksLike = {
+      async request(_name, _opts, cb) {
+        lockCalls += 1;
+        if (lockCalls === 1) {
+          notifyFirstLockEntered();
+          await firstLockGate;
+        }
+        return cb();
+      },
+    };
+
+    const coord = new QuermesseSaveCoordinator({
+      storage: local,
+      durableBackend: alwaysFailIdb,
+      locks: gatingLocks,
+      retryDelaysMs: [2],
+    });
+
+    coord.enqueueUpdate(coord.loadSync(), { bestScore: 500, deltaRuns: 1, deltaPinatas: 1 });
+    const flushPromise = coord.flush();
+
+    // Wait until drain() degrades to fallbackBackend and enters the first fallback transact
+    await firstLockEntered;
+    // Queue a second update right in the middle of the in-flight fallback transact
+    coord.enqueueUpdate(coord.loadSync(), { bestScore: 1100, deltaRuns: 1, deltaPinatas: 2 });
+    releaseFirstLock();
+
+    await flushPromise;
+    expect(lockCalls).toBe(2);
+    const persisted = createQuermesseSaveStore(local).load();
+    expect(persisted.bestScore).toBe(1100);
+    expect(persisted.totalRuns).toBe(2);
+    expect(persisted.pinatasPopped).toBe(3);
+    coord.dispose();
+  });
+
+  it('falls back to in-process serialization when Web Locks rejects with SecurityError before callback', async () => {
+    const local = createMemoryStorage();
+    const blockedLocks: WebLocksLike = {
+      request() {
+        const err = new Error('SecurityError: locks unavailable in opaque origin');
+        err.name = 'SecurityError';
+        return Promise.reject(err);
+      },
+    };
+
+    const coord = new QuermesseSaveCoordinator({
+      storage: local,
+      locks: blockedLocks,
+      retryDelaysMs: [2],
+    });
+    coord.enqueueUpdate(coord.loadSync(), { bestScore: 1337, deltaRuns: 1, deltaPinatas: 1 });
+    await coord.flush();
+
+    const persisted = createQuermesseSaveStore(local).load();
+    expect(persisted.bestScore).toBe(1337);
+    expect(persisted.totalRuns).toBe(1);
+    expect(persisted.pinatasPopped).toBe(1);
+    coord.dispose();
+
+    // Ensure a SecurityError thrown *inside* the lock callback (from storage) is NOT double-executed
+    let getItemCalls = 0;
+    const secErrStorage = {
+      getItem() {
+        getItemCalls += 1;
+        const err = new Error('SecurityError: storage denied');
+        err.name = 'SecurityError';
+        throw err;
+      },
+      setItem() {},
+      removeItem() {},
+    };
+    const passThroughLocks: WebLocksLike = {
+      request(_name, _opts, cb) {
+        return cb();
+      },
+    };
+    const coord2 = new QuermesseSaveCoordinator({
+      storage: secErrStorage,
+      locks: passThroughLocks,
+      retryDelaysMs: [],
+    });
+    const callsBefore = getItemCalls;
+    coord2.enqueueUpdate(coord2.loadSync(), { bestScore: 42, deltaRuns: 1 });
+    await coord2.flush();
+    // 1 call from loadSync() + 1 from enqueueUpdate's store.load() + 1 from single transact execution (no double run)
+    expect(getItemCalls - callsBefore).toBe(3);
+    coord2.dispose();
+  });
+
   it('guards disposed QuermesseAudio against StrictMode post-unmount unlock/groove/timer calls', async () => {
     const fakeCtx1 = createFakeAudioContext();
     const audio1 = new QuermesseAudio(new AudioEngine({ contextFactory: () => fakeCtx1, muted: false }));
