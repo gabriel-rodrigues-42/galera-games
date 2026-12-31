@@ -1,0 +1,41 @@
+{
+  "name": "@galera/truco-turbo",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "vitest run",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host",
+    "smoke": "node scripts/smoke.mjs"
+  },
+  "dependencies": {
+    "@galera/analytics": "workspace:*",
+    "@galera/audio": "workspace:*",
+    "@galera/game-kit": "workspace:*",
+    "@galera/input": "workspace:*",
+    "@galera/save": "workspace:*",
+    "@galera/share": "workspace:*",
+    "@galera/ui": "workspace:*",
+    "lucide-react": "^0.475.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "phaser": "^3.88.2"
+  },
+  "devDependencies": {
+    "@galera/config": "workspace:*",
+    "@galera/qa": "workspace:*",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "@vitejs/plugin-react": "^4.4.0",
+    "typescript": "~5.9.3",
+    "vite": "^6.4.0",
+    "vitest": "^5.1.2"
+  }
+}

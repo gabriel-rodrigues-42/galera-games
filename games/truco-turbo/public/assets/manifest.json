@@ -1,0 +1,22 @@
+{
+  "slug": "truco-turbo",
+  "generatedBy": "image-generator (Nano Banana)",
+  "audited": true,
+  "assets": [
+    { "key": "portal-card", "file": "portal-card.png", "width": 800, "height": 450 },
+    { "key": "icon-512", "file": "icon-512.png", "width": 384, "height": 384 },
+    { "key": "bg-table", "file": "bg-table.png", "width": 960, "height": 540 },
+    { "key": "card-back", "file": "card-back.png", "width": 200, "height": 280 },
+    { "key": "card-face", "file": "card-face.png", "width": 200, "height": 280 },
+    { "key": "joker-zap", "file": "joker-zap.png", "width": 160, "height": 160 },
+    { "key": "joker-cafe", "file": "joker-cafe.png", "width": 160, "height": 160 },
+    { "key": "joker-pao", "file": "joker-pao.png", "width": 160, "height": 160 },
+    { "key": "joker-caramelo", "file": "joker-caramelo.png", "width": 160, "height": 160 },
+    { "key": "joker-espetinho", "file": "joker-espetinho.png", "width": 160, "height": 160 },
+    { "key": "joker-copo", "file": "joker-copo.png", "width": 160, "height": 160 },
+    { "key": "joker-pandeiro", "file": "joker-pandeiro.png", "width": 160, "height": 160 },
+    { "key": "joker-chinelo", "file": "joker-chinelo.png", "width": 160, "height": 160 },
+    { "key": "joker-bolinho", "file": "joker-bolinho.png", "width": 160, "height": 160 },
+    { "key": "joker-cavaquinho", "file": "joker-cavaquinho.png", "width": 160, "height": 160 }
+  ]
+}

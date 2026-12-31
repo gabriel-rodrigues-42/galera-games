@@ -1,0 +1,108 @@
+{
+  "slug": "truco-turbo",
+  "artDirection": {
+    "style": "Warm sunlit Brazilian boteco illustration with bold risograph-inspired cel-shading, crisp espresso-brown outlines, tactile vintage card-craft textures, and joyful arcade readability.",
+    "perspective": "Top-down 2D table surface with crisp flat-front illustrated playing cards and framed medallion joker portraits.",
+    "palette": {
+      "primary": "#145a3d",
+      "secondary": "#4a2511",
+      "accent": "#f5b82e",
+      "danger": "#d93829",
+      "backdrop": "#0b3322",
+      "cream": "#fbf3e0",
+      "ink": "#1a120b"
+    }
+  },
+  "assets": [
+    {
+      "id": "portal-card",
+      "file": "portal-card.png",
+      "size": [1280, 720],
+      "purpose": "16:9 portal catalog & title screen key art"
+    },
+    {
+      "id": "icon-512",
+      "file": "icon-512.png",
+      "size": [512, 512],
+      "purpose": "1:1 PWA/portal icon readable at 48x48"
+    },
+    {
+      "id": "bg-table",
+      "file": "bg-table.png",
+      "size": [1440, 900],
+      "purpose": "Sunlit emerald baize & jacaranda wood boteco card table backdrop"
+    },
+    {
+      "id": "card-back",
+      "file": "card-back.png",
+      "size": [240, 340],
+      "purpose": "Ornate Brazilian geometric Truco playing card back"
+    },
+    {
+      "id": "card-face",
+      "file": "card-face.png",
+      "size": [240, 340],
+      "purpose": "Warm vintage cream linen playing card base plate with delicate corner filigree"
+    },
+    {
+      "id": "joker-zap",
+      "file": "joker-zap.png",
+      "size": [220, 220],
+      "purpose": "Carta de Boteco: Zap Dourado (glowing golden 4 of clubs lightning emblem)"
+    },
+    {
+      "id": "joker-cafe",
+      "file": "joker-cafe.png",
+      "size": [220, 220],
+      "purpose": "Carta de Boteco: Cafezinho Quente (steaming Brazilian glass espresso cup)"
+    },
+    {
+      "id": "joker-pao",
+      "file": "joker-pao.png",
+      "size": [220, 220],
+      "purpose": "Carta de Boteco: Pão de Queijo x2 (golden cheesy Brazilian bread rolls)"
+    },
+    {
+      "id": "joker-caramelo",
+      "file": "joker-caramelo.png",
+      "size": [220, 220],
+      "purpose": "Carta de Boteco: Cachorro Caramelo (charming caramel Brazilian street dog wearing gold bandana)"
+    },
+    {
+      "id": "joker-espetinho",
+      "file": "joker-espetinho.png",
+      "size": [220, 220],
+      "purpose": "Carta de Boteco: Espetinho Flamejante (sizzling barbecue skewer with bright flame sparks)"
+    },
+    {
+      "id": "joker-copo",
+      "file": "joker-copo.png",
+      "size": [220, 220],
+      "purpose": "Carta de Boteco: Copo Lagoinha (classic faceted Brazilian glass with sparkling golden beverage)"
+    },
+    {
+      "id": "joker-pandeiro",
+      "file": "joker-pandeiro.png",
+      "size": [220, 220],
+      "purpose": "Carta de Boteco: Pandeiro de Ouro (ornate wooden samba tambourine with golden jingles)"
+    },
+    {
+      "id": "joker-chinelo",
+      "file": "joker-chinelo.png",
+      "size": [220, 220],
+      "purpose": "Carta de Boteco: Chinelada Certeira (vibrant tropical flip-flop with impact stars)"
+    },
+    {
+      "id": "joker-bolinho",
+      "file": "joker-bolinho.png",
+      "size": [220, 220],
+      "purpose": "Carta de Boteco: Bolinho de Bacalhau (crispy golden Brazilian fritters with lime wedge)"
+    },
+    {
+      "id": "joker-cavaquinho",
+      "file": "joker-cavaquinho.png",
+      "size": [220, 220],
+      "purpose": "Carta de Boteco: Cavaquinho Veloz (sunburst Brazilian four-string guitar with musical sparks)"
+    }
+  ]
+}

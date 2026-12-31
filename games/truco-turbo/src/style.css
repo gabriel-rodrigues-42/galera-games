@@ -1,0 +1,912 @@
+:root {
+  --truco-bg: #0b3322;
+  --truco-wood: #2a1408;
+  --truco-surface: rgba(20, 12, 7, 0.88);
+  --truco-surface-strong: rgba(18, 10, 6, 0.95);
+  --truco-gold: #f5b82e;
+  --truco-gold-soft: #fde68a;
+  --truco-emerald: #22c55e;
+  --truco-mint: #6ee7b7;
+  --truco-crimson: #d93829;
+  --truco-cream: #fbf3e0;
+  --truco-muted: #c7bba6;
+  --truco-border: rgba(245, 184, 46, 0.36);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--truco-bg);
+  color: var(--truco-cream);
+  font-family:
+    'Inter',
+    system-ui,
+    -apple-system,
+    sans-serif;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+}
+
+.truco-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 42%, #165e40 0%, #0a2b1d 100%);
+}
+
+.truco-canvas-host {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+.truco-canvas-host canvas {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+}
+
+/* Top HUD Bar */
+.truco-hud-top {
+  position: absolute;
+  top: max(8px, env(safe-area-inset-top));
+  left: max(10px, env(safe-area-inset-left));
+  right: max(10px, env(safe-area-inset-right));
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  pointer-events: none;
+  z-index: 15;
+}
+
+.truco-pill {
+  pointer-events: auto;
+  background: var(--truco-surface);
+  border: 1.5px solid var(--truco-border);
+  border-radius: 14px;
+  padding: 6px 12px;
+  backdrop-filter: blur(8px);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+}
+
+.truco-target-pill {
+  min-width: 168px;
+  max-width: 280px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.truco-target-pill.truco-active {
+  border-color: var(--truco-crimson);
+  box-shadow: 0 0 18px rgba(217, 56, 41, 0.45);
+}
+
+.truco-target-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.truco-blind-name {
+  color: var(--truco-gold-soft);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.truco-target-nums {
+  color: var(--truco-cream);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.truco-progress-track {
+  width: 100%;
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(251, 243, 224, 0.14);
+  overflow: hidden;
+}
+
+.truco-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #22c55e, #f5b82e);
+  transition: width 220ms ease;
+}
+
+.truco-target-pill.truco-active .truco-progress-fill {
+  background: linear-gradient(90deg, #f5b82e, #ef4444);
+}
+
+.truco-boss-note {
+  font-size: 10px;
+  font-weight: 700;
+  color: #fca5a5;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.truco-stats-pill {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.truco-stat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.1;
+}
+
+.truco-lbl {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--truco-muted);
+}
+
+.truco-val {
+  font-size: 15px;
+  font-weight: 900;
+  color: var(--truco-cream);
+  font-variant-numeric: tabular-nums;
+}
+
+.truco-val-em {
+  color: var(--truco-mint);
+}
+
+.truco-val-amber {
+  color: var(--truco-gold);
+}
+
+.truco-div {
+  width: 1px;
+  height: 22px;
+  background: rgba(251, 243, 224, 0.16);
+}
+
+.truco-actions-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  pointer-events: auto;
+}
+
+.truco-coin-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 14px;
+  font-weight: 900;
+  color: var(--truco-gold);
+  padding: 6px 10px;
+}
+
+.truco-coin-icon {
+  color: var(--truco-gold);
+  flex-shrink: 0;
+}
+
+.truco-icon-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  border: 1.5px solid var(--truco-border);
+  background: var(--truco-surface);
+  color: var(--truco-cream);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.truco-icon-btn:hover {
+  border-color: var(--truco-gold);
+  background: rgba(42, 20, 8, 0.95);
+}
+
+/* Bottom Action Dock */
+.truco-dock-bottom {
+  position: absolute;
+  bottom: max(10px, env(safe-area-inset-bottom));
+  left: max(10px, env(safe-area-inset-left));
+  right: max(10px, env(safe-area-inset-right));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  pointer-events: none;
+  z-index: 15;
+}
+
+.truco-preview-pill {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 14px;
+  border-radius: 999px;
+  background: var(--truco-surface-strong);
+  border: 1.5px solid rgba(245, 184, 46, 0.55);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.42);
+  font-size: 12px;
+  font-weight: 800;
+  max-width: 100%;
+}
+
+.truco-preview-hand {
+  color: var(--truco-gold-soft);
+  white-space: nowrap;
+}
+
+.truco-preview-math {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.truco-chip-num {
+  color: #67e8f9;
+  font-weight: 900;
+}
+
+.truco-x {
+  color: var(--truco-muted);
+}
+
+.truco-mult-num {
+  color: #fb7185;
+  font-weight: 900;
+}
+
+.truco-eq {
+  color: var(--truco-gold);
+  font-weight: 900;
+}
+
+.truco-controls-row {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  max-width: 520px;
+}
+
+.truco-btn {
+  border: none;
+  border-radius: 13px;
+  padding: 10px 14px;
+  font-size: 13px;
+  font-weight: 900;
+  letter-spacing: 0.01em;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    transform 100ms ease,
+    opacity 120ms ease;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+}
+
+.truco-btn:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.truco-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.truco-btn-discard {
+  background: #273444;
+  color: #e2e8f0;
+  border: 1.5px solid rgba(148, 163, 184, 0.4);
+  flex: 1;
+}
+
+.truco-btn-play {
+  background: linear-gradient(180deg, #22c55e 0%, #15803d 100%);
+  color: #052e16;
+  border: 1.5px solid #86efac;
+  flex: 1.35;
+}
+
+.truco-btn-truco {
+  background: linear-gradient(180deg, #f59e0b 0%, #d93829 100%);
+  color: #fffbeb;
+  border: 1.5px solid #fde68a;
+  flex: 1;
+}
+
+.truco-btn-truco.called {
+  background: #5c1a13;
+  color: #fde68a;
+  border-color: #ef4444;
+}
+
+/* Overlays & Modals (Guaranteed Zero Scroll & Zero Overflow) */
+.truco-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(7, 24, 16, 0.62);
+  backdrop-filter: blur(5px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: max(10px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
+    max(10px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  z-index: 30;
+}
+
+.truco-card {
+  width: 100%;
+  background: linear-gradient(180deg, rgba(28, 16, 9, 0.96) 0%, rgba(16, 10, 6, 0.97) 100%);
+  border: 2px solid var(--truco-gold);
+  border-radius: 22px;
+  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.6);
+  color: var(--truco-cream);
+  overflow: hidden;
+  max-height: 100%;
+}
+
+.truco-title-card {
+  max-width: 520px;
+}
+
+.truco-hero-frame {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 8.5;
+  overflow: hidden;
+  background: #0d2b1d;
+}
+
+.truco-hero-art {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.truco-hero-badge {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(18, 10, 6, 0.86);
+  border: 1px solid rgba(245, 184, 46, 0.6);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  color: var(--truco-gold-soft);
+}
+
+.truco-title-body {
+  padding: 14px 16px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.truco-title-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.truco-emblem {
+  width: 52px;
+  height: 52px;
+  border-radius: 13px;
+  border: 2px solid var(--truco-gold);
+  flex-shrink: 0;
+}
+
+.truco-title {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 900;
+  line-height: 1.05;
+  color: var(--truco-gold-soft);
+}
+
+.truco-subtitle {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  line-height: 1.35;
+  color: #e7dcc7;
+}
+
+.truco-cta-row {
+  display: flex;
+  gap: 10px;
+  width: 100%;
+}
+
+.truco-cta {
+  flex: 1;
+  border: none;
+  border-radius: 13px;
+  padding: 11px 14px;
+  font-size: 14px;
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.truco-cta:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.truco-cta-primary {
+  background: linear-gradient(180deg, #f5b82e 0%, #d9820b 100%);
+  color: #1a120b;
+}
+
+.truco-cta-daily {
+  background: linear-gradient(180deg, #16a34a 0%, #15803d 100%);
+  color: #ecfdf5;
+}
+
+.truco-cta-secondary {
+  background: rgba(251, 243, 224, 0.12);
+  color: var(--truco-cream);
+  border: 1.5px solid rgba(251, 243, 224, 0.25);
+}
+
+.truco-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--truco-muted);
+}
+
+/* Boteco Shop Modal */
+.truco-shop-card {
+  max-width: 640px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.truco-shop-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.truco-badge {
+  display: inline-block;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: var(--truco-mint);
+  text-transform: uppercase;
+}
+
+.truco-shop-title {
+  margin: 2px 0 0;
+  font-size: 19px;
+  font-weight: 900;
+  color: var(--truco-gold-soft);
+}
+
+.truco-shop-wallet {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 12px;
+  background: rgba(245, 184, 46, 0.14);
+  border: 1px solid rgba(245, 184, 46, 0.45);
+  font-size: 14px;
+}
+
+.truco-slot-count {
+  font-size: 11px;
+  color: var(--truco-muted);
+  margin-left: 4px;
+}
+
+.truco-shop-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.truco-offer {
+  background: rgba(11, 51, 34, 0.55);
+  border: 1.5px solid rgba(245, 184, 46, 0.35);
+  border-radius: 14px;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  text-align: center;
+}
+
+.truco-offer.sold {
+  opacity: 0.55;
+}
+
+.truco-offer-art {
+  width: 72px;
+  height: 72px;
+  border-radius: 12px;
+  border: 1.5px solid var(--truco-gold);
+  object-fit: cover;
+}
+
+.truco-offer-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.truco-offer-name {
+  font-size: 12px;
+  font-weight: 900;
+  color: var(--truco-cream);
+  line-height: 1.15;
+}
+
+.truco-offer-rule {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--truco-gold-soft);
+}
+
+.truco-offer-btn {
+  width: 100%;
+  border: none;
+  border-radius: 9px;
+  padding: 6px 8px;
+  font-size: 11.5px;
+  font-weight: 900;
+  background: var(--truco-gold);
+  color: #1a120b;
+  cursor: pointer;
+}
+
+.truco-offer-btn:disabled {
+  background: rgba(251, 243, 224, 0.14);
+  color: var(--truco-muted);
+  cursor: not-allowed;
+}
+
+.truco-owned-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 6px 8px;
+  border-radius: 11px;
+  background: rgba(0, 0, 0, 0.25);
+}
+
+.truco-owned-lbl {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--truco-muted);
+}
+
+.truco-owned-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.truco-owned-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 7px 3px 3px;
+  border-radius: 999px;
+  border: 1px solid rgba(245, 184, 46, 0.4);
+  background: rgba(20, 12, 7, 0.85);
+  color: var(--truco-cream);
+  font-size: 10.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.truco-owned-chip img {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+}
+
+.truco-owned-chip em {
+  font-style: normal;
+  color: var(--truco-gold);
+  font-weight: 900;
+}
+
+/* Pause & Game Over Modal */
+.truco-modal-card {
+  max-width: 430px;
+  padding: 18px 20px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.truco-modal-title {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 900;
+  color: var(--truco-gold-soft);
+}
+
+.truco-modal-stat {
+  margin: 0;
+  font-size: 13px;
+  color: #e7dcc7;
+}
+
+.truco-gameover-score {
+  margin: 0;
+  font-size: 52px;
+  line-height: 1;
+  font-weight: 900;
+  color: var(--truco-gold);
+  font-variant-numeric: tabular-nums;
+}
+
+.truco-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.truco-stat-box {
+  background: rgba(251, 243, 224, 0.08);
+  border: 1px solid rgba(245, 184, 46, 0.25);
+  border-radius: 12px;
+  padding: 8px 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.truco-stat-box strong {
+  font-size: 16px;
+  font-weight: 900;
+  color: var(--truco-cream);
+}
+
+.truco-share-note {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--truco-mint);
+}
+
+/* Mobile Portrait (390x660) compact tuning */
+@media (max-width: 540px) {
+  .truco-hud-top {
+    gap: 5px;
+  }
+
+  .truco-pill {
+    padding: 5px 8px;
+    border-radius: 11px;
+  }
+
+  .truco-target-pill {
+    min-width: 126px;
+    max-width: 152px;
+  }
+
+  .truco-stats-pill {
+    gap: 6px;
+  }
+
+  .truco-val {
+    font-size: 13px;
+  }
+
+  .truco-btn {
+    padding: 9px 8px;
+    font-size: 12px;
+    gap: 4px;
+  }
+
+  .truco-title-card {
+    max-width: 366px;
+  }
+
+  .truco-hero-frame {
+    aspect-ratio: 16 / 7.8;
+  }
+
+  .truco-title-body {
+    padding: 12px;
+    gap: 9px;
+  }
+
+  .truco-title {
+    font-size: 20px;
+  }
+
+  .truco-subtitle {
+    font-size: 11.5px;
+  }
+
+  .truco-cta {
+    padding: 10px 10px;
+    font-size: 12.5px;
+  }
+
+  .truco-shop-card {
+    padding: 11px 12px;
+    gap: 8px;
+  }
+
+  .truco-offer {
+    padding: 6px 5px;
+  }
+
+  .truco-offer-art {
+    width: 58px;
+    height: 58px;
+  }
+
+  .truco-offer-name {
+    font-size: 11px;
+  }
+
+  .truco-offer-rule {
+    font-size: 9.5px;
+  }
+
+  .truco-stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Mobile Landscape (844x390) ultra-crisp zero-scroll layout */
+@media (max-height: 460px) and (orientation: landscape) {
+  .truco-hud-top {
+    top: 6px;
+  }
+
+  .truco-pill {
+    padding: 4px 9px;
+  }
+
+  .truco-dock-bottom {
+    bottom: 6px;
+    gap: 4px;
+  }
+
+  .truco-btn {
+    padding: 7px 12px;
+    font-size: 12px;
+  }
+
+  .truco-title-card {
+    max-width: 680px;
+    display: grid;
+    grid-template-columns: 44% 56%;
+    align-items: stretch;
+  }
+
+  .truco-hero-frame {
+    aspect-ratio: auto;
+    height: 100%;
+    min-height: 220px;
+  }
+
+  .truco-title-body {
+    padding: 12px 14px;
+    justify-content: center;
+    gap: 8px;
+  }
+
+  .truco-emblem {
+    width: 40px;
+    height: 40px;
+  }
+
+  .truco-title {
+    font-size: 20px;
+  }
+
+  .truco-subtitle {
+    font-size: 11.5px;
+  }
+
+  .truco-shop-card {
+    max-width: 720px;
+    padding: 10px 14px;
+    gap: 7px;
+  }
+
+  .truco-shop-title {
+    font-size: 16px;
+  }
+
+  .truco-offer {
+    flex-direction: row;
+    text-align: left;
+    padding: 6px 8px;
+  }
+
+  .truco-offer-art {
+    width: 48px;
+    height: 48px;
+    flex-shrink: 0;
+  }
+
+  .truco-offer-btn {
+    width: auto;
+    padding: 5px 8px;
+    white-space: nowrap;
+  }
+
+  .truco-modal-card {
+    padding: 12px 16px;
+    gap: 8px;
+  }
+
+  .truco-gameover-score {
+    font-size: 38px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .truco-progress-fill,
+  .truco-btn {
+    transition: none;
+  }
+}
