@@ -265,6 +265,7 @@ export class CalcadaoSim {
   private rng: () => number;
   private nextPieceId = 1;
   private trayIndex = 0;
+  private brisaDealIndex = 0;
   private readonly persistSaves: boolean;
 
   constructor(options?: { persistSaves?: boolean; initialSeed?: number }) {
@@ -351,6 +352,7 @@ export class CalcadaoSim {
     this.rng = createMulberry32(seed);
     this.nextPieceId = 1;
     this.trayIndex = 0;
+    this.brisaDealIndex = 0;
 
     const saved = this.loadPersisted();
     this.state = {
@@ -617,14 +619,15 @@ export class CalcadaoSim {
 
   private dealTray(options?: { isBrisa?: boolean }): SimEvent[] {
     const isBrisa = Boolean(options?.isBrisa);
-    const trayIdx = this.trayIndex++;
+    const isDaily = this.state.mode === 'daily' && !isBrisa;
+    // Keep daily trayIndex strictly synchronized across players (Brisa uses its own counter)
+    const trayIdx = isBrisa ? this.brisaDealIndex++ : this.trayIndex++;
     const nextTray: (TrayPiece | null)[] = [null, null, null];
     const grantOnda = this.state.pendingOndaReward;
     this.state.pendingOndaReward = false;
 
     // Daily mode derives an isolated per-tray PRNG stream so every player sharing a daily seed
-    // receives the identical base 3-piece tray sequence regardless of divergent board layouts or rewards.
-    const isDaily = this.state.mode === 'daily' && !isBrisa;
+    // receives the 100% identical base 3-piece tray sequence regardless of board layout or rewards.
     const baseRng = isDaily
       ? createMulberry32((this.state.seed ^ Math.imul(trayIdx + 1, 0x9e3779b1)) >>> 0)
       : this.rng;
@@ -645,12 +648,15 @@ export class CalcadaoSim {
       }
       crowded = occupied >= Math.floor(BOARD_SIZE * BOARD_SIZE * 0.38);
     }
+    // In daily mode, apply a deterministic board-independent early cap on Tier-3 pieces so trays
+    // stay fair while remaining 100% identical across all players sharing the daily seed.
+    const capTier3 = isDaily ? trayIdx < 10 : crowded;
     let tier3Count = 0;
 
     // Generate complete base 3-piece tray purely from baseRng before overlaying rewards
     for (let i = 0; i < TRAY_SIZE; i++) {
       let tpl = this.pickWeightedTemplate(baseRng, difficulty);
-      if (crowded && tpl.tier === 3 && tier3Count >= 1) {
+      if (capTier3 && tpl.tier === 3 && tier3Count >= 1) {
         const lighter = PIECE_TEMPLATES.filter((t) => t.tier <= 2);
         tpl = lighter[Math.floor(baseRng() * lighter.length)];
       }
@@ -675,66 +681,71 @@ export class CalcadaoSim {
       nextTray.filter((p): p is TrayPiece => p !== null).map((p) => p.template);
 
     // Guaranteed-solvability anti-brick check:
-    // Early/mid-game trays AND every Brisa do Mar refresh must admit a complete 3-piece placement sequence.
-    const requireFullSequence = isBrisa || this.state.score < 2500 || trayIdx < 10;
-    const fittingTemplates = PIECE_TEMPLATES.filter((t) => this.hasAnyLegalPlacementForTemplate(t));
+    // Normal early/mid-game trays AND every Brisa do Mar refresh (in either mode) must admit a
+    // complete 3-piece placement sequence. Normal daily deals stay strictly board-independent so
+    // every player worldwide plays the exact same daily tray sequence.
+    if (!isDaily) {
+      const requireFullSequence = isBrisa || this.state.score < 2500 || trayIdx < 10;
+      const fittingTemplates = PIECE_TEMPLATES.filter((t) => this.hasAnyLegalPlacementForTemplate(t));
 
-    if (
-      requireFullSequence &&
-      fittingTemplates.length > 0 &&
-      !hasSolvableTraySequence(this.state.board, currentTemplates())
-    ) {
-      const sortedSmallToLarge = [...fittingTemplates].sort((a, b) => a.cells.length - b.cells.length);
-      // Rank slots hardest-first (unfit pieces first, then largest cell count)
-      const slotOrder = [0, 1, 2].sort((a, b) => {
-        const pa = nextTray[a]!;
-        const pb = nextTray[b]!;
-        const fa = this.hasAnyLegalPlacementForTemplate(pa.template) ? 1 : 0;
-        const fb = this.hasAnyLegalPlacementForTemplate(pb.template) ? 1 : 0;
-        if (fa !== fb) return fa - fb;
-        return pb.template.cells.length - pa.template.cells.length;
-      });
+      if (
+        requireFullSequence &&
+        fittingTemplates.length > 0 &&
+        !hasSolvableTraySequence(this.state.board, currentTemplates())
+      ) {
+        const sortedSmallToLarge = [...fittingTemplates].sort((a, b) => a.cells.length - b.cells.length);
+        // Rank slots hardest-first (unfit pieces first, then largest cell count)
+        const slotOrder = [0, 1, 2].sort((a, b) => {
+          const pa = nextTray[a]!;
+          const pb = nextTray[b]!;
+          const fa = this.hasAnyLegalPlacementForTemplate(pa.template) ? 1 : 0;
+          const fb = this.hasAnyLegalPlacementForTemplate(pb.template) ? 1 : 0;
+          if (fa !== fb) return fa - fb;
+          return pb.template.cells.length - pa.template.cells.length;
+        });
 
-      // Step 1: Try swapping a single hardest piece to achieve full 3-piece solvability
-      let solved = false;
-      for (const slot of slotOrder) {
-        const cur = nextTray[slot]!;
-        const candidates = [...fittingTemplates].sort(
-          (a, b) => a.cells.length - b.cells.length || (rescueRng() < 0.5 ? -1 : 1),
-        );
-        // Try medium-small playable pieces before falling back to dot-1
-        const preferred = candidates.filter((t) => t.cells.length >= 2 && t.cells.length <= 4);
-        const fallback = candidates.filter((t) => t.cells.length === 1);
-        for (const cand of [...preferred, ...fallback]) {
-          const trial = currentTemplates();
-          trial[slot] = cand;
-          if (hasSolvableTraySequence(this.state.board, trial)) {
-            nextTray[slot] = this.createTrayPiece(cand, rescueRng, cur.isOnda);
-            solved = true;
-            break;
-          }
-        }
-        if (solved) break;
-      }
-
-      // Step 2: Progressively downsize remaining slots until the 3-piece sequence is mathematically solvable
-      if (!solved) {
-        const smallest = sortedSmallToLarge[0];
+        // Step 1: Try swapping a single hardest piece to achieve full 3-piece solvability
+        let solved = false;
         for (const slot of slotOrder) {
           const cur = nextTray[slot]!;
-          nextTray[slot] = this.createTrayPiece(smallest, rescueRng, cur.isOnda);
-          if (hasSolvableTraySequence(this.state.board, currentTemplates())) {
-            break;
+          const candidates = [...fittingTemplates].sort(
+            (a, b) => a.cells.length - b.cells.length || (rescueRng() < 0.5 ? -1 : 1),
+          );
+          const preferred = candidates.filter((t) => t.cells.length >= 2 && t.cells.length <= 4);
+          const fallback = candidates.filter((t) => t.cells.length === 1);
+          for (const cand of [...preferred, ...fallback]) {
+            const trial = currentTemplates();
+            trial[slot] = cand;
+            if (hasSolvableTraySequence(this.state.board, trial)) {
+              nextTray[slot] = this.createTrayPiece(cand, rescueRng, cur.isOnda);
+              solved = true;
+              break;
+            }
+          }
+          if (solved) break;
+        }
+
+        // Step 2: Progressively downsize remaining slots until the 3-piece sequence is mathematically solvable
+        if (!solved) {
+          const smallest = sortedSmallToLarge[0];
+          for (const slot of slotOrder) {
+            const cur = nextTray[slot]!;
+            nextTray[slot] = this.createTrayPiece(smallest, rescueRng, cur.isOnda);
+            if (hasSolvableTraySequence(this.state.board, currentTemplates())) {
+              break;
+            }
           }
         }
-      }
-    } else if (!requireFullSequence && fittingTemplates.length > 0) {
-      // Late-game normal trays still guarantee at least 1 fitting piece
-      const hasAnyFit = nextTray.some((p) => p !== null && this.hasAnyLegalPlacementForTemplate(p.template));
-      if (!hasAnyFit) {
-        const pick = fittingTemplates[Math.floor(rescueRng() * fittingTemplates.length)];
-        const cur = nextTray[0]!;
-        nextTray[0] = this.createTrayPiece(pick, rescueRng, cur.isOnda);
+      } else if (!requireFullSequence && fittingTemplates.length > 0) {
+        // Late-game normal trays still guarantee at least 1 fitting piece
+        const hasAnyFit = nextTray.some(
+          (p) => p !== null && this.hasAnyLegalPlacementForTemplate(p.template),
+        );
+        if (!hasAnyFit) {
+          const pick = fittingTemplates[Math.floor(rescueRng() * fittingTemplates.length)];
+          const cur = nextTray[0]!;
+          nextTray[0] = this.createTrayPiece(pick, rescueRng, cur.isOnda);
+        }
       }
     }
 

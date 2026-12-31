@@ -17,6 +17,7 @@ import {
 import { CalcadaoAudio } from './audio/calcadaoAudio';
 import { MANIFEST } from './manifest';
 import { CalcadaoScene } from './phaser/CalcadaoScene';
+import { applyOrientationResize, computeGameSize } from './phaser/layoutMath';
 import { renderCalcadaoShareCard, shareCalcadaoScore } from './share/calcadaoShare';
 import {
   BRISA_LINES_PER_CHARGE,
@@ -239,14 +240,9 @@ export function App() {
     const audio = getAudio();
     if (!host) return;
 
-    const computeGameSize = () => {
-      const cw = Math.max(320, host.clientWidth || window.innerWidth);
-      const ch = Math.max(240, host.clientHeight || window.innerHeight);
-      const maxEdge = Math.max(cw, ch);
-      const scale = maxEdge > 780 ? 780 / maxEdge : 1;
-      return { width: Math.round(cw * scale), height: Math.round(ch * scale) };
-    };
-    const initialSize = computeGameSize();
+    const getCurrentGameSize = () =>
+      computeGameSize(host.clientWidth || window.innerWidth, host.clientHeight || window.innerHeight);
+    let currentGameSize = getCurrentGameSize();
 
     const scene = new CalcadaoScene(sim, {
       onSimEvents: (evs) => {
@@ -267,8 +263,8 @@ export function App() {
     const game = new Phaser.Game({
       type: Phaser.CANVAS,
       parent: host,
-      width: initialSize.width,
-      height: initialSize.height,
+      width: currentGameSize.width,
+      height: currentGameSize.height,
       backgroundColor: '#0c2330',
       scale: {
         mode: Phaser.Scale.FIT,
@@ -282,10 +278,13 @@ export function App() {
     });
 
     const handleWindowResize = () => {
-      const next = computeGameSize();
-      game.scale.resize(next.width, next.height);
+      currentGameSize = applyOrientationResize(game.scale, currentGameSize, getCurrentGameSize());
     };
     window.addEventListener('resize', handleWindowResize);
+    window.addEventListener('orientationchange', handleWindowResize);
+    const resizeObserver =
+      typeof ResizeObserver !== 'undefined' ? new ResizeObserver(handleWindowResize) : null;
+    resizeObserver?.observe(host);
 
     const placeAtCursorOrNearest = () => {
       const slot = sim.state.selectedSlot;
@@ -482,6 +481,8 @@ export function App() {
 
     return () => {
       window.removeEventListener('resize', handleWindowResize);
+      window.removeEventListener('orientationchange', handleWindowResize);
+      resizeObserver?.disconnect();
       cancelAnimationFrame(rafId);
       detachKb();
       unregisterQA();

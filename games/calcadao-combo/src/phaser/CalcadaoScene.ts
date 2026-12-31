@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { computeAdaptiveTouchDragY } from './layoutMath';
 import { roundRectPath } from '@galera/share';
 import {
   BOARD_SIZE,
@@ -283,9 +284,10 @@ export class CalcadaoScene extends Phaser.Scene {
   }
 
   private handleResize(gameSize: Phaser.Structs.Size): void {
-    if (this.cleanedUp) return;
-    const w = Math.max(320, gameSize.width);
-    const h = Math.max(320, gameSize.height);
+    if (!this.initialized || this.cleanedUp) return;
+    const w = Math.max(320, Math.round(gameSize.width));
+    const h = Math.max(240, Math.round(gameSize.height));
+    this.cameras?.main?.setViewport(0, 0, w, h);
     this.metrics = this.computeLayout(w, h);
     this.applyLayout();
     this.syncVisualsFromState(false);
@@ -627,7 +629,20 @@ export class CalcadaoScene extends Phaser.Scene {
 
   private isPointerInTray(x: number, y: number): boolean {
     const tb = this.metrics.trayBox;
-    return x >= tb.x - 10 && x <= tb.x + tb.w + 10 && y >= tb.y - 10 && y <= tb.y + tb.h + 10;
+    return x >= tb.x - 4 && x <= tb.x + tb.w + 4 && y >= tb.y - 4 && y <= tb.y + tb.h + 4;
+  }
+
+  private computeTouchDragY(pointerY: number): number {
+    const m = this.metrics;
+    return computeAdaptiveTouchDragY({
+      pointerY,
+      boardY: m.boardY,
+      boardSizePx: m.boardSizePx,
+      trayTopY: m.trayBox.y,
+      viewportHeight: this.scale.height,
+      isLandscape: m.isLandscape,
+      maxLiftPx: TOUCH_DRAG_LIFT_PX,
+    });
   }
 
   private handlePointerCancel(pointer: Phaser.Input.Pointer): void {
@@ -667,7 +682,7 @@ export class CalcadaoScene extends Phaser.Scene {
       this.drag.movedEnough = true;
     }
     this.drag.screenX = pointer.x;
-    this.drag.screenY = this.drag.isTouch ? pointer.y - TOUCH_DRAG_LIFT_PX : pointer.y;
+    this.drag.screenY = this.drag.isTouch ? this.computeTouchDragY(pointer.y) : pointer.y;
     if (this.isPointerInTray(pointer.x, pointer.y)) {
       this.drag.preview = null;
     } else {
@@ -749,7 +764,7 @@ export class CalcadaoScene extends Phaser.Scene {
 
     // Re-validate final release coordinates against the board before committing
     d.screenX = pointer.x;
-    d.screenY = d.isTouch ? pointer.y - TOUCH_DRAG_LIFT_PX : pointer.y;
+    d.screenY = d.isTouch ? this.computeTouchDragY(pointer.y) : pointer.y;
     this.updateDragPreview();
     const finalPreview = d.preview;
 
