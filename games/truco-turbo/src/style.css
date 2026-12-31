@@ -881,6 +881,9 @@ body,
   }
 
   .truco-boss-ribbon {
+    align-self: flex-start;
+    max-width: 295px;
+    text-align: left;
     font-size: 10px;
     padding: 2px 10px;
   }

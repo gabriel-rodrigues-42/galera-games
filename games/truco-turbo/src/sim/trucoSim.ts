@@ -629,7 +629,10 @@ export class TrucoSim {
     if (this.state.roundScore >= this.state.blind.targetScore) {
       const baseCoins = this.state.blind.baseReward + this.state.handsLeft;
       const coinsEarned = this.state.trucoCalled ? Math.round(baseCoins * 2.5) : baseCoins;
-      const trucoBonusScore = this.state.trucoCalled ? Math.round(this.state.roundScore * 0.5) : 0;
+      // DESIGN.md §2: TRUCO! grants a 1.5x cumulative Run Score bonus (+50% of current cumulative score)
+      const trucoBonusScore = this.state.trucoCalled
+        ? Math.min(MAX_SAFE_SCORE - this.state.score, Math.round(this.state.score * 0.5))
+        : 0;
 
       this.state.coins = Math.min(999, this.state.coins + coinsEarned);
       this.state.score = Math.min(MAX_SAFE_SCORE, this.state.score + trucoBonusScore);

@@ -9,6 +9,7 @@ export interface TrucoSceneCallbacks {
   onCenterPlayTap: () => void;
   onScoreStepAudio: (stepIndex: number, isMult: boolean) => void;
   onFpsSample: (fps: number) => void;
+  onResolutionComplete: () => void;
 }
 
 interface FloatingParticle {
@@ -65,6 +66,7 @@ export class TrucoScene extends Phaser.Scene {
   private trucoFlashRect: Phaser.GameObjects.Rectangle | null = null;
   private assetsReady = false;
   private cleanedUp = false;
+  private resolvingPresentation = false;
   private elapsedTime = 0;
   private fpsAccum = 0;
   private fpsFrames = 0;
@@ -399,12 +401,18 @@ export class TrucoScene extends Phaser.Scene {
     }
   }
 
+  private isTableVisible(): boolean {
+    return (
+      this.sim.state.phase === 'playing' || this.sim.state.phase === 'paused' || this.resolvingPresentation
+    );
+  }
+
   private drawTableMat(): void {
     if (!this.playMatGraphics || !this.tableVignette || !this.trucoRimGlow) return;
     const w = this.scale.width;
     const h = this.scale.height;
     const l = this.layout;
-    const isPlaying = this.sim.state.phase === 'playing' || this.sim.state.phase === 'paused';
+    const isPlaying = this.isTableVisible();
 
     this.tableVignette.clear();
     this.tableVignette.fillStyle(0x061911, 0.22);
@@ -611,7 +619,7 @@ export class TrucoScene extends Phaser.Scene {
     this.viraContainer.removeAll(true);
 
     const l = this.layout;
-    const isPlaying = this.sim.state.phase === 'playing' || this.sim.state.phase === 'paused';
+    const isPlaying = this.isTableVisible();
     this.deckContainer.setVisible(isPlaying);
     this.viraContainer.setVisible(isPlaying);
     if (!isPlaying) return;
@@ -672,7 +680,7 @@ export class TrucoScene extends Phaser.Scene {
     }
     this.jokerSlotContainers = [];
 
-    const isPlaying = this.sim.state.phase === 'playing' || this.sim.state.phase === 'paused';
+    const isPlaying = this.isTableVisible();
     if (!isPlaying) return;
 
     const l = this.layout;
@@ -755,7 +763,7 @@ export class TrucoScene extends Phaser.Scene {
     if (!this.handContainer) return;
     this.handContainer.removeAll(true);
 
-    const isPlaying = this.sim.state.phase === 'playing' || this.sim.state.phase === 'paused';
+    const isPlaying = this.isTableVisible();
     this.handContainer.setVisible(isPlaying);
     if (!isPlaying) return;
 
@@ -813,7 +821,7 @@ export class TrucoScene extends Phaser.Scene {
     if (!this.playedContainer) return;
     this.playedContainer.removeAll(true);
 
-    const isPlaying = this.sim.state.phase === 'playing' || this.sim.state.phase === 'paused';
+    const isPlaying = this.isTableVisible();
     this.playedContainer.setVisible(isPlaying);
     if (!isPlaying) return;
 
@@ -855,7 +863,15 @@ export class TrucoScene extends Phaser.Scene {
     this.activePops = [];
   }
 
+  flushResolution(): void {
+    if (!this.resolvingPresentation) return;
+    this.resolvingPresentation = false;
+    this.clearTimersAndPops();
+    this.syncVisualsFromState(false);
+  }
+
   resetTransientState(): void {
+    this.resolvingPresentation = false;
     this.clearTimersAndPops();
     this.tweens?.killAll();
     this.zeroParticles();
@@ -881,12 +897,22 @@ export class TrucoScene extends Phaser.Scene {
     this.renderHandCards(animateDeal);
   }
 
-  emitVisualEvents(events: TrucoSimEvent[]): void {
-    if (!this.assetsReady) return;
+  emitVisualEvents(events: TrucoSimEvent[], holdForResolution = false): boolean {
+    if (!this.assetsReady) return false;
+
+    const hasHandPlayed = events.some((e) => e.type === 'hand-played');
+    const clearEvent = events.find((e) => e.type === 'blind-cleared');
+    const hasGameOver = events.some((e) => e.type === 'gameover');
+    const shouldHold = holdForResolution && hasHandPlayed && Boolean(clearEvent || hasGameOver);
+
+    this.resolvingPresentation = shouldHold;
     this.drawTableMat();
+
+    let cascadeEndMs = 0;
 
     for (const ev of events) {
       if (ev.type === 'blind-start') {
+        this.resolvingPresentation = false;
         this.clearTimersAndPops();
         this.syncVisualsFromState(true);
         const title = ev.blind.bossModifier !== 'none' ? `👑 ${ev.blind.name}` : ev.blind.name.toUpperCase();
@@ -896,7 +922,8 @@ export class TrucoScene extends Phaser.Scene {
         this.renderLastPlayedCards();
         this.renderHandCards(false);
         this.renderDeckAndVira();
-        this.animateScoreBreakdown(ev.breakdown);
+        this.renderJokerShelf();
+        cascadeEndMs = this.animateScoreBreakdown(ev.breakdown);
       } else if (ev.type === 'discard') {
         this.syncVisualsFromState(true);
         this.spawnBurst(this.layout.centerX, this.layout.handCenterY, 0x6ee7b7, 10);
@@ -916,13 +943,38 @@ export class TrucoScene extends Phaser.Scene {
           0xd93829,
         );
       } else if (ev.type === 'blind-cleared') {
-        this.clearTimersAndPops();
-        if (!this.reducedMotion) {
-          this.spawnBurst(this.layout.centerX, this.layout.playZoneY, 0xf5b82e, 22);
+        if (shouldHold) {
+          const bannerTimer = this.time.delayedCall(cascadeEndMs, () => {
+            if (!this.reducedMotion) {
+              this.spawnBurst(this.layout.centerX, this.layout.playZoneY, 0xf5b82e, 22);
+            }
+            this.setUnifiedBanner('✨ MESA VENCIDA!', '', `+${ev.coinsEarned} FICHAS`, 0x22c55e);
+          });
+          const doneTimer = this.time.delayedCall(cascadeEndMs + (this.reducedMotion ? 180 : 340), () => {
+            this.resolvingPresentation = false;
+            this.syncVisualsFromState(false);
+            this.callbacks.onResolutionComplete();
+          });
+          this.activeTimers.push(bannerTimer, doneTimer);
+        } else {
+          if (!hasHandPlayed) this.clearTimersAndPops();
+          if (!this.reducedMotion) {
+            this.spawnBurst(this.layout.centerX, this.layout.playZoneY, 0xf5b82e, 22);
+          }
+          this.setUnifiedBanner('✨ MESA VENCIDA!', '', `+${ev.coinsEarned} FICHAS`, 0x22c55e);
         }
-        this.setUnifiedBanner('✨ MESA VENCIDA!', '', `+${ev.coinsEarned} FICHAS`, 0x22c55e);
       } else if (ev.type === 'gameover') {
-        this.clearTimersAndPops();
+        if (shouldHold) {
+          const doneTimer = this.time.delayedCall(cascadeEndMs + (this.reducedMotion ? 140 : 240), () => {
+            this.resolvingPresentation = false;
+            this.syncVisualsFromState(false);
+            this.callbacks.onResolutionComplete();
+          });
+          this.activeTimers.push(doneTimer);
+        } else {
+          this.resolvingPresentation = false;
+          this.clearTimersAndPops();
+        }
       } else if (ev.type === 'joker-bought' || ev.type === 'joker-sold') {
         this.renderJokerShelf();
       } else if (ev.type === 'invalid-action') {
@@ -931,9 +983,11 @@ export class TrucoScene extends Phaser.Scene {
         }
       }
     }
+
+    return shouldHold;
   }
 
-  private animateScoreBreakdown(breakdown: NonNullable<TrucoSim['state']['lastBreakdown']>): void {
+  private animateScoreBreakdown(breakdown: NonNullable<TrucoSim['state']['lastBreakdown']>): number {
     this.setUnifiedBanner(
       breakdown.handInfo.name.toUpperCase(),
       `${breakdown.handInfo.baseChips} × ${breakdown.handInfo.baseMult}`,
@@ -941,8 +995,12 @@ export class TrucoScene extends Phaser.Scene {
       this.sim.state.trucoCalled ? 0xf59e0b : 0xf5b82e,
     );
 
+    const stepGap = this.reducedMotion ? 45 : 90;
+    const stepBase = this.reducedMotion ? 40 : 75;
+    const stepCount = Math.max(0, breakdown.steps.length - 1);
+
     breakdown.steps.slice(1).forEach((step, idx) => {
-      const timer = this.time.delayedCall(75 + idx * 90, () => {
+      const timer = this.time.delayedCall(stepBase + idx * stepGap, () => {
         if (!this.scoreBannerMath || !this.scoreBannerContainer) return;
         this.scoreBannerMath.setText(`${step.chipsAfter} × ${step.multAfter}`);
         this.callbacks.onScoreStepAudio(idx, step.deltaMult > 0 || step.multFactor > 1);
@@ -1008,6 +1066,8 @@ export class TrucoScene extends Phaser.Scene {
       this.cameras.main.shake(130, 0.007);
       this.spawnBurst(this.layout.centerX, this.layout.playZoneY, 0xf5b82e, 14);
     }
+
+    return stepBase + stepCount * stepGap + (this.reducedMotion ? 80 : 180);
   }
 
   private removePop(label: Phaser.GameObjects.Text): void {

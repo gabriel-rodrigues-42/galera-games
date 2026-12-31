@@ -4,6 +4,8 @@ import {
   computeGameSize,
   computeHandFanPositions,
   computeTableLayout,
+  resolveShopFocusTarget,
+  wrapShopFocusIndex,
 } from './layoutMath';
 
 describe('truco-turbo layoutMath', () => {
@@ -74,5 +76,23 @@ describe('truco-turbo layoutMath', () => {
     const handBottom = l.handCenterY + l.handCardH / 2;
     const dockApproxTop = sz.height - 62;
     expect(handBottom).toBeLessThan(dockApproxTop);
+
+    // Boss ribbon sits left-aligned (x <= 305px, y <= 70px) strictly left of the 4-joker shelf & above deck
+    const totalJokerW = 4 * l.jokerSize + 3 * l.jokerGap;
+    const jokerLeftX = l.centerX - totalJokerW / 2 - 3;
+    const deckTopY = l.deckY - l.viraH / 2;
+    expect(jokerLeftX).toBeGreaterThan(335);
+    expect(deckTopY).toBeGreaterThan(130);
+  });
+
+  it('navigates all shop offers, every individual owned joker slot, reroll, and next blind cleanly', () => {
+    expect(resolveShopFocusTarget(0, 3, 2)).toEqual({ kind: 'offer', index: 0 });
+    expect(resolveShopFocusTarget(2, 3, 2)).toEqual({ kind: 'offer', index: 2 });
+    expect(resolveShopFocusTarget(3, 3, 2)).toEqual({ kind: 'owned', index: 0 });
+    expect(resolveShopFocusTarget(4, 3, 2)).toEqual({ kind: 'owned', index: 1 });
+    expect(resolveShopFocusTarget(5, 3, 2)).toEqual({ kind: 'reroll' });
+    expect(resolveShopFocusTarget(6, 3, 2)).toEqual({ kind: 'next' });
+    expect(wrapShopFocusIndex(-1, 3, 2)).toBe(6);
+    expect(wrapShopFocusIndex(7, 3, 2)).toBe(0);
   });
 });

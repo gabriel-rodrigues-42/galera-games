@@ -101,6 +101,35 @@ describe('TrucoSim full run, TRUCO! double-down, shop, daily determinism & save 
     expect(sim.callTruco()[0]?.type).toBe('invalid-action');
   });
 
+  it('awards exact 1.5x cumulative run score bonus across multi-blind TRUCO! clear (seed 42)', () => {
+    const sim = new TrucoSim({ storage: createMemoryStorage(), seed: 42 });
+    sim.start('normal', 42);
+    // Clear blind 1
+    sim.playSelectedHand();
+    expect(sim.state.phase).toBe('shop');
+    const scoreAfterBlind1 = sim.state.score;
+    expect(scoreAfterBlind1).toBeGreaterThan(0);
+
+    // Buy offer 0 and advance to blind 2
+    sim.buyShopOffer(0);
+    sim.proceedToNextBlind();
+    expect(sim.state.phase).toBe('playing');
+
+    // Call TRUCO! and clear blind 2
+    sim.callTruco();
+    const evs = sim.playSelectedHand();
+    const handEv = evs.find((e) => e.type === 'hand-played');
+    const clearEv = evs.find((e) => e.type === 'blind-cleared');
+    expect(handEv).toBeDefined();
+    expect(clearEv).toBeDefined();
+    if (handEv?.type === 'hand-played' && clearEv?.type === 'blind-cleared') {
+      const preBonusCumulative = scoreAfterBlind1 + handEv.breakdown.totalScore;
+      const expectedBonus = Math.round(preBonusCumulative * 0.5);
+      expect(clearEv.trucoBonusScore).toBe(expectedBonus);
+      expect(sim.state.score).toBe(preBonusCumulative + expectedBonus);
+    }
+  });
+
   it('progresses cleanly via stepInput through blinds, shop joker drafting, and gameover/restart', () => {
     const storage = createMemoryStorage();
     const sim = new TrucoSim({ storage, seed: 777 });

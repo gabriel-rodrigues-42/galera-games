@@ -12,6 +12,13 @@ export interface TrucoShareData {
   jokers: readonly OwnedJoker[];
 }
 
+export function formatJokerSummaryLines(jokers: readonly OwnedJoker[]): string[] {
+  if (jokers.length === 0) return ['Raiz Pura (Sem Coringas)'];
+  const names = jokers.map((j) => getJokerDef(j.id).name);
+  if (names.length <= 2) return [names.join('  ·  ')];
+  return [names.slice(0, 2).join('  ·  '), names.slice(2).join('  ·  ')];
+}
+
 export function renderTrucoShareCard(data: TrucoShareData): HTMLCanvasElement | null {
   if (typeof document === 'undefined') return null;
   const width = 1080;
@@ -107,22 +114,23 @@ export function renderTrucoShareCard(data: TrucoShareData): HTMLCanvasElement | 
     ctx.fillText(st.value, x + pillW / 2, 742);
   });
 
-  // Active Cartas de Boteco line
+  // Active Cartas de Boteco line(s) — cleanly wrapped into up to 2 bounded lines inside the brass frame
   ctx.fillStyle = '#a7f3d0';
   ctx.font = '700 22px system-ui, sans-serif';
-  ctx.fillText('CARTAS DE BOTECO NA MESA', width / 2, 826);
+  ctx.fillText('CARTAS DE BOTECO NA MESA', width / 2, 820);
 
-  const jokerNames =
-    data.jokers.length > 0
-      ? data.jokers.map((j) => getJokerDef(j.id).name).join('  ·  ')
-      : 'Raiz Pura (Sem Coringas)';
+  const jokerLines = formatJokerSummaryLines(data.jokers);
   ctx.fillStyle = '#fbf3e0';
-  ctx.font = '700 26px system-ui, sans-serif';
-  ctx.fillText(jokerNames, width / 2, 872);
+  ctx.font = '700 25px system-ui, sans-serif';
+  const maxTextWidth = width - 196;
+  jokerLines.forEach((line, idx) => {
+    const y = jokerLines.length === 1 ? 868 : 856 + idx * 34;
+    ctx.fillText(line, width / 2, y, maxTextWidth);
+  });
 
   ctx.fillStyle = '#f5b82e';
   ctx.font = '700 26px system-ui, sans-serif';
-  ctx.fillText('Grite TRUCO! e supere essa mesa no Galera Games!', width / 2, 956);
+  ctx.fillText('Grite TRUCO! e supere essa mesa no Galera Games!', width / 2, 956, maxTextWidth);
 
   return canvas;
 }

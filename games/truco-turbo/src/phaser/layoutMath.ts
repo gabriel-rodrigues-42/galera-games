@@ -191,3 +191,27 @@ export function computeHandFanPositions(count: number, layout: TableLayoutMetric
   }
   return res;
 }
+
+export type ShopFocusTarget =
+  { kind: 'offer'; index: number } | { kind: 'owned'; index: number } | { kind: 'reroll' } | { kind: 'next' };
+
+export function getShopFocusCount(offerCount: number, ownedCount: number): number {
+  return offerCount + ownedCount + 2;
+}
+
+export function wrapShopFocusIndex(index: number, offerCount: number, ownedCount: number): number {
+  const total = Math.max(1, getShopFocusCount(offerCount, ownedCount));
+  return ((index % total) + total) % total;
+}
+
+export function resolveShopFocusTarget(
+  index: number,
+  offerCount: number,
+  ownedCount: number,
+): ShopFocusTarget {
+  const safe = wrapShopFocusIndex(index, offerCount, ownedCount);
+  if (safe < offerCount) return { kind: 'offer', index: safe };
+  if (safe < offerCount + ownedCount) return { kind: 'owned', index: safe - offerCount };
+  if (safe === offerCount + ownedCount) return { kind: 'reroll' };
+  return { kind: 'next' };
+}

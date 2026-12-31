@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
-import { buildTrucoShareText, shareTrucoScore, type TrucoShareData } from './trucoShare';
+import {
+  buildTrucoShareText,
+  formatJokerSummaryLines,
+  shareTrucoScore,
+  type TrucoShareData,
+} from './trucoShare';
 
 const SAMPLE: TrucoShareData = {
   score: 1450,
@@ -51,5 +56,18 @@ describe('trucoShare fallback & cancel handling', () => {
     expect(res.method).toBe('whatsapp');
     expect(openUrl).toHaveBeenCalledTimes(1);
     expect(openUrl.mock.calls[0]?.[0]).toContain('https://wa.me/');
+  });
+
+  it('wraps 4 long joker names onto 2 balanced lines so share card text never overflows', () => {
+    const lines = formatJokerSummaryLines([
+      { id: 'caramelo', bonusMult: 4 },
+      { id: 'chinelo', bonusMult: 0 },
+      { id: 'pao', bonusMult: 0 },
+      { id: 'cavaquinho', bonusMult: 0 },
+    ]);
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toContain('Cachorro Caramelo');
+    expect(lines[1]).toContain('Cavaquinho Veloz');
+    expect(Math.max(...lines.map((l) => l.length))).toBeLessThan(45);
   });
 });

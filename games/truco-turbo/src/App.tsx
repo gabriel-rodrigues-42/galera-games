@@ -20,13 +20,19 @@ import {
 } from 'lucide-react';
 import { TrucoAudio } from './audio/trucoAudio';
 import { MANIFEST } from './manifest';
-import { applyOrientationResize, computeGameSize } from './phaser/layoutMath';
+import {
+  applyOrientationResize,
+  computeGameSize,
+  resolveShopFocusTarget,
+  wrapShopFocusIndex,
+} from './phaser/layoutMath';
 import { TrucoScene } from './phaser/TrucoScene';
 import { renderTrucoShareCard, shareTrucoScore } from './share/trucoShare';
 import { getJokerDef, type OwnedJoker } from './sim/jokers';
 import {
   MAX_JOKERS,
   REROLL_COST,
+  SHOP_OFFER_COUNT,
   TrucoSim,
   type BlindSpec,
   type GameMode,
@@ -62,13 +68,14 @@ interface HudSnapshot {
   jokers: OwnedJoker[];
   shopOffers: ShopOffer[];
   rerollCost: number;
+  resolving: boolean;
 }
 
-function makeSnapshot(sim: TrucoSim): HudSnapshot {
+function makeSnapshot(sim: TrucoSim, resolving = false): HudSnapshot {
   const s = sim.state;
   const preview = sim.previewSelectedHand();
   return {
-    phase: s.phase,
+    phase: resolving ? 'playing' : s.phase,
     mode: s.mode,
     score: s.score,
     bestScore: s.bestScore,
@@ -93,6 +100,7 @@ function makeSnapshot(sim: TrucoSim): HudSnapshot {
     jokers: [...s.jokers],
     shopOffers: [...s.shopOffers],
     rerollCost: REROLL_COST + s.rerollCount,
+    resolving,
   };
 }
 
@@ -111,6 +119,7 @@ export function App() {
   const sceneRef = useRef<TrucoScene | null>(null);
   const fpsRef = useRef<number>(60);
   const elapsedRef = useRef<number>(0);
+  const resolvingRef = useRef<boolean>(false);
 
   const getSim = useCallback(() => {
     if (simRef.current == null) simRef.current = new TrucoSim();
@@ -141,26 +150,40 @@ export function App() {
     setMenuFocus(clamped);
   }, []);
 
-  const updateShopFocus = useCallback((idx: number) => {
-    // 0, 1, 2 = shop offers; 3 = reroll; 4 = next blind
-    const clamped = ((idx % 5) + 5) % 5;
-    shopFocusRef.current = clamped;
-    setShopFocus(clamped);
-  }, []);
+  const updateShopFocus = useCallback(
+    (idx: number) => {
+      const sim = getSim();
+      const offerCount = sim.state.shopOffers.length || SHOP_OFFER_COUNT;
+      const ownedCount = sim.state.jokers.length;
+      const wrapped = wrapShopFocusIndex(idx, offerCount, ownedCount);
+      shopFocusRef.current = wrapped;
+      setShopFocus(wrapped);
+    },
+    [getSim],
+  );
 
   const syncHud = useCallback(() => {
-    setHud(makeSnapshot(getSim()));
+    setHud(makeSnapshot(getSim(), resolvingRef.current));
   }, [getSim]);
 
+  const flushResolution = useCallback(() => {
+    if (!resolvingRef.current) return;
+    resolvingRef.current = false;
+    sceneRef.current?.flushResolution();
+    syncHud();
+  }, [syncHud]);
+
   const handleSimEvents = useCallback(
-    (events: TrucoSimEvent[], forwardVisual = true) => {
+    (events: TrucoSimEvent[], forwardVisual = true, holdForResolution = false) => {
       const audio = getAudio();
       const haptics = getHaptics();
       const sim = getSim();
 
+      let held = false;
       if (forwardVisual) {
-        sceneRef.current?.emitVisualEvents(events);
+        held = Boolean(sceneRef.current?.emitVisualEvents(events, holdForResolution));
       }
+      resolvingRef.current = held;
 
       for (const ev of events) {
         if (ev.type === 'hand-played') {
@@ -179,6 +202,7 @@ export function App() {
         } else if (ev.type === 'joker-bought' || ev.type === 'joker-sold' || ev.type === 'shop-reroll') {
           audio.playCoinBuy();
           haptics.pulse('light');
+          updateShopFocus(shopFocusRef.current);
         } else if (ev.type === 'invalid-action') {
           audio.playInvalid();
           haptics.pulse('light');
@@ -202,12 +226,13 @@ export function App() {
     (mode: GameMode = 'normal') => {
       const sim = getSim();
       const audio = getAudio();
+      resolvingRef.current = false;
       void audio.unlockAndStartMusic();
       const events = sim.start(mode);
       elapsedRef.current = 0;
       sceneRef.current?.resetTransientState();
       sceneRef.current?.syncVisualsFromState(true);
-      handleSimEvents(events, true);
+      handleSimEvents(events, true, false);
       getHaptics().pulse('light');
       setShareNote('');
       updateMenuFocus(0);
@@ -217,51 +242,58 @@ export function App() {
   );
 
   const playHandAction = useCallback(() => {
+    if (resolvingRef.current) return;
     void getAudio().unlockAndStartMusic();
     const events = getSim().playSelectedHand();
-    handleSimEvents(events, true);
+    handleSimEvents(events, true, true);
   }, [getAudio, getSim, handleSimEvents]);
 
   const discardAction = useCallback(() => {
+    if (resolvingRef.current) return;
     void getAudio().unlockAndStartMusic();
     const events = getSim().discardSelected();
-    handleSimEvents(events, true);
+    handleSimEvents(events, true, false);
   }, [getAudio, getSim, handleSimEvents]);
 
   const callTrucoAction = useCallback(() => {
+    if (resolvingRef.current) return;
     void getAudio().unlockAndStartMusic();
     const events = getSim().callTruco();
-    handleSimEvents(events, true);
+    handleSimEvents(events, true, false);
   }, [getAudio, getSim, handleSimEvents]);
 
   const buyOfferAction = useCallback(
     (idx: number) => {
+      if (resolvingRef.current) return;
       void getAudio().unlockAndStartMusic();
       const events = getSim().buyShopOffer(idx);
-      handleSimEvents(events, true);
+      handleSimEvents(events, true, false);
     },
     [getAudio, getSim, handleSimEvents],
   );
 
   const sellJokerAction = useCallback(
     (idx: number) => {
+      if (resolvingRef.current) return;
       void getAudio().unlockAndStartMusic();
       const events = getSim().sellJoker(idx);
-      handleSimEvents(events, true);
+      handleSimEvents(events, true, false);
     },
     [getAudio, getSim, handleSimEvents],
   );
 
   const rerollAction = useCallback(() => {
+    if (resolvingRef.current) return;
     void getAudio().unlockAndStartMusic();
     const events = getSim().rerollShop();
-    handleSimEvents(events, true);
+    handleSimEvents(events, true, false);
   }, [getAudio, getSim, handleSimEvents]);
 
   const nextBlindAction = useCallback(() => {
+    if (resolvingRef.current) return;
     void getAudio().unlockAndStartMusic();
     const events = getSim().proceedToNextBlind();
-    handleSimEvents(events, true);
+    handleSimEvents(events, true, false);
   }, [getAudio, getSim, handleSimEvents]);
 
   const toggleMute = useCallback(() => {
@@ -273,14 +305,16 @@ export function App() {
   }, [getAudio]);
 
   const togglePause = useCallback(() => {
+    flushResolution();
     const sim = getSim();
     sim.togglePause();
     updateMenuFocus(0);
     sceneRef.current?.syncVisualsFromState(false);
     syncHud();
-  }, [getSim, syncHud, updateMenuFocus]);
+  }, [flushResolution, getSim, syncHud, updateMenuFocus]);
 
   const pauseOnHidden = useCallback(() => {
+    flushResolution();
     const sim = getSim();
     getAudio().pauseMusic();
     if (sim.state.phase === 'playing' || sim.state.phase === 'shop') {
@@ -288,7 +322,7 @@ export function App() {
       sceneRef.current?.syncVisualsFromState(false);
       syncHud();
     }
-  }, [getAudio, getSim, syncHud]);
+  }, [flushResolution, getAudio, getSim, syncHud]);
 
   const handleShare = useCallback(async () => {
     const s = getSim().state;
@@ -327,6 +361,7 @@ export function App() {
 
     const scene = new TrucoScene(sim, {
       onCardToggle: (cardId) => {
+        if (resolvingRef.current) return;
         void audio.unlockAndStartMusic();
         const wasSelected = sim.state.selectedIds.includes(cardId);
         if (sim.toggleCardById(cardId)) {
@@ -344,6 +379,10 @@ export function App() {
       },
       onFpsSample: (fps) => {
         fpsRef.current = fps;
+      },
+      onResolutionComplete: () => {
+        resolvingRef.current = false;
+        syncHud();
       },
     });
     sceneRef.current = scene;
@@ -388,6 +427,8 @@ export function App() {
           togglePause();
           return;
         }
+        if (resolvingRef.current) return;
+
         if (sim.state.phase === 'playing') {
           if (code >= 'Digit1' && code <= 'Digit7') {
             const idx = Number(code.slice(5)) - 1;
@@ -460,6 +501,7 @@ export function App() {
       start: (mode = 'normal') => startRun(mode),
       restart: () => startRun(sim.state.mode),
       stepInput: (input) => {
+        flushResolution();
         const prevPhase = sim.state.phase;
         const events = sim.stepInput(input);
         const startedNewRun =
@@ -469,11 +511,12 @@ export function App() {
           sceneRef.current?.resetTransientState();
           sceneRef.current?.syncVisualsFromState(true);
         }
-        handleSimEvents(events, true);
+        handleSimEvents(events, true, false);
       },
       triggerGameOver: () => {
+        flushResolution();
         const events = sim.triggerGameOver();
-        handleSimEvents(events, true);
+        handleSimEvents(events, true, false);
       },
       fps: () => fpsRef.current,
       seed: () => sim.state.seed,
@@ -508,7 +551,7 @@ export function App() {
       if (padCooldown > 0) padCooldown -= dt;
 
       const pad = gamepad.poll();
-      if (pad.connected) {
+      if (pad.connected && !resolvingRef.current) {
         const navDx =
           Math.abs(pad.axes[0]) > 0.45
             ? Math.sign(pad.axes[0])
@@ -545,20 +588,28 @@ export function App() {
           if (pad.justPressed[1]) callTrucoAction();
           if (pad.justPressed[6]) togglePause();
         } else if (sim.state.phase === 'shop') {
+          const offerCount = sim.state.shopOffers.length || SHOP_OFFER_COUNT;
+          const ownedCount = sim.state.jokers.length;
           if (padCooldown <= 0 && navDx !== 0) {
             updateShopFocus(shopFocusRef.current + navDx);
             padCooldown = 0.18;
           }
           if (pad.justPressed[4]) updateShopFocus(shopFocusRef.current - 1);
           if (pad.justPressed[5]) updateShopFocus(shopFocusRef.current + 1);
+          const target = resolveShopFocusTarget(shopFocusRef.current, offerCount, ownedCount);
           if (pad.justPressed[0]) {
-            const f = shopFocusRef.current;
-            if (f <= 2) buyOfferAction(f);
-            else if (f === 3) rerollAction();
+            if (target.kind === 'offer') buyOfferAction(target.index);
+            else if (target.kind === 'owned') sellJokerAction(target.index);
+            else if (target.kind === 'reroll') rerollAction();
             else nextBlindAction();
           }
-          if (pad.justPressed[2] && sim.state.jokers.length > 0) {
-            sellJokerAction(sim.state.jokers.length - 1);
+          if (pad.justPressed[2]) {
+            if (target.kind === 'owned') {
+              sellJokerAction(target.index);
+            } else if (ownedCount > 0) {
+              // Jump focus to first owned joker so player explicitly chooses which slot to sell
+              updateShopFocus(offerCount);
+            }
           }
           if (pad.justPressed[3]) rerollAction();
           if (pad.justPressed[1]) nextBlindAction();
@@ -612,6 +663,7 @@ export function App() {
     buyOfferAction,
     callTrucoAction,
     discardAction,
+    flushResolution,
     getAudio,
     getHaptics,
     getSim,
@@ -634,6 +686,11 @@ export function App() {
     hud.selectedCount > 0 &&
     !hud.previewHasHidden &&
     hud.roundScore + hud.previewTotal >= hud.blind.targetScore;
+  const shopTarget = resolveShopFocusTarget(
+    shopFocus,
+    hud.shopOffers.length || SHOP_OFFER_COUNT,
+    hud.jokers.length,
+  );
 
   return (
     <GameShell manifest={MANIFEST} onVisibilityHidden={pauseOnHidden}>
@@ -728,7 +785,7 @@ export function App() {
                   type="button"
                   className="truco-btn truco-btn-discard"
                   onClick={discardAction}
-                  disabled={hud.discardsLeft <= 0 || hud.selectedCount === 0}
+                  disabled={hud.resolving || hud.discardsLeft <= 0 || hud.selectedCount === 0}
                 >
                   <Trash2 size={15} />
                   <span>Descartar ({hud.discardsLeft})</span>
@@ -738,7 +795,7 @@ export function App() {
                   type="button"
                   className="truco-btn truco-btn-play"
                   onClick={playHandAction}
-                  disabled={hud.handsLeft <= 0}
+                  disabled={hud.resolving || hud.handsLeft <= 0}
                 >
                   <Play size={16} />
                   <span>Jogar Mão</span>
@@ -748,8 +805,8 @@ export function App() {
                   type="button"
                   className={`truco-btn truco-btn-truco ${hud.trucoCalled ? 'called' : ''}`}
                   onClick={callTrucoAction}
-                  disabled={hud.trucoCalled}
-                  title="Sobe a meta em 1.5× para ganhar 2.5× Fichas e +50% bônus de pontos!"
+                  disabled={hud.resolving || hud.trucoCalled}
+                  title="Sobe a meta em 1.5× para ganhar 2.5× Fichas e 1.5× pontuação acumulada!"
                 >
                   <Flame size={16} />
                   <span>{hud.trucoCalled ? 'TRUCADO!' : 'TRUCO!'}</span>
@@ -782,10 +839,11 @@ export function App() {
                   const owned = hud.jokers.some((j) => j.id === offer.jokerId);
                   const canBuy =
                     !offer.sold && !owned && hud.jokers.length < MAX_JOKERS && hud.coins >= offer.cost;
+                  const isFocused = shopTarget.kind === 'offer' && shopTarget.index === idx;
                   return (
                     <div
                       key={offer.offerId}
-                      className={`truco-offer ${offer.sold ? 'sold' : ''} ${shopFocus === idx ? 'pad-focused' : ''}`}
+                      className={`truco-offer ${offer.sold ? 'sold' : ''} ${isFocused ? 'pad-focused' : ''}`}
                     >
                       <img src={`assets/${def.assetKey}.png`} alt={def.name} className="truco-offer-art" />
                       <div className="truco-offer-info">
@@ -807,15 +865,16 @@ export function App() {
 
               {hud.jokers.length > 0 && (
                 <div className="truco-owned-strip">
-                  <span className="truco-owned-lbl">Na mesa (toque p/ vender):</span>
+                  <span className="truco-owned-lbl">Na mesa (toque ou A/X p/ vender):</span>
                   <div className="truco-owned-chips">
                     {hud.jokers.map((j, idx) => {
                       const def = getJokerDef(j.id);
+                      const isFocused = shopTarget.kind === 'owned' && shopTarget.index === idx;
                       return (
                         <button
                           key={j.id}
                           type="button"
-                          className="truco-owned-chip"
+                          className={`truco-owned-chip ${isFocused ? 'pad-focused' : ''}`}
                           onClick={() => sellJokerAction(idx)}
                           title={`Vender ${def.name} por +${def.sellValue} Fichas`}
                         >
@@ -832,7 +891,7 @@ export function App() {
               <div className="truco-cta-row">
                 <button
                   type="button"
-                  className={`truco-cta truco-cta-secondary ${shopFocus === 3 ? 'pad-focused' : ''}`}
+                  className={`truco-cta truco-cta-secondary ${shopTarget.kind === 'reroll' ? 'pad-focused' : ''}`}
                   disabled={hud.coins < hud.rerollCost}
                   onClick={rerollAction}
                 >
@@ -840,7 +899,7 @@ export function App() {
                 </button>
                 <button
                   type="button"
-                  className={`truco-cta truco-cta-primary ${shopFocus === 4 ? 'pad-focused' : ''}`}
+                  className={`truco-cta truco-cta-primary ${shopTarget.kind === 'next' ? 'pad-focused' : ''}`}
                   onClick={nextBlindAction}
                 >
                   Próxima Mesa <ArrowRight size={17} />
