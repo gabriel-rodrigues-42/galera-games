@@ -1,3 +1,4 @@
+import { isQueryMuted } from '@galera/audio';
 import { GameShell, registerGaleraQA } from '@galera/game-kit';
 import { cycleMenuFocus, GamepadPoller, HapticsEngine } from '@galera/input';
 import {
@@ -88,9 +89,17 @@ function readSnapshot(sim: QuermesseSim): HudSnapshot {
 
 export function App() {
   const sim = useMemo(() => new QuermesseSim(), []);
-  const audio = useMemo(() => new QuermesseAudio(), []);
+  const audioRef = useRef<QuermesseAudio | null>(null);
+  const mountedRef = useRef(true);
   const haptics = useMemo(() => new HapticsEngine(), []);
   const gamepad = useMemo(() => new GamepadPoller(), []);
+
+  const getAudio = useCallback((): QuermesseAudio => {
+    if (!audioRef.current || audioRef.current.isDisposed) {
+      audioRef.current = new QuermesseAudio();
+    }
+    return audioRef.current;
+  }, []);
 
   const fxRef = useRef<StageFxState>(createStageFxState());
   const pendingEventsRef = useRef<SimEvent[]>([]);
@@ -112,12 +121,14 @@ export function App() {
   });
 
   const [hud, setHud] = useState<HudSnapshot>(() => readSnapshot(sim));
-  const [muted, setMuted] = useState(() => audio.isMuted);
+  const [muted, setMuted] = useState(() => isQueryMuted());
   const [shareStatus, setShareStatus] = useState<string>('');
   const [bannerText, setBannerText] = useState<string>('');
   const bannerTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const hudPhaseRef = useRef<GamePhase>(sim.state.phase);
 
   const syncHud = useCallback(() => {
+    hudPhaseRef.current = sim.state.phase;
     setHud(readSnapshot(sim));
   }, [sim]);
 
@@ -141,6 +152,7 @@ export function App() {
   const handleSimEvents = useCallback(
     (events: SimEvent[]) => {
       if (events.length === 0) return;
+      const audio = getAudio();
       for (let i = 0; i < events.length; i++) {
         const ev = events[i];
         if (ev.type === 'launch') {
@@ -181,7 +193,7 @@ export function App() {
       }
       syncHud();
     },
-    [audio, flashBanner, haptics, sim, syncHud],
+    [flashBanner, getAudio, haptics, sim, syncHud],
   );
 
   const emitEvents = useCallback(
@@ -194,17 +206,19 @@ export function App() {
   );
 
   const ensureAudioReady = useCallback(() => {
+    const audio = getAudio();
     void audio.unlock().then((ok) => {
-      if (ok && sim.state.phase === 'playing') {
+      if (ok && mountedRef.current && !audio.isDisposed && sim.state.phase === 'playing') {
         audio.startForroGroove(1);
       }
     });
-  }, [audio, sim]);
+  }, [getAudio, sim]);
 
   const resetUiRefs = useCallback(() => {
     dragRef.current.pointerId = null;
     dragRef.current.moved = false;
     pendingEventsRef.current.length = 0;
+    fxRef.current = createStageFxState();
     clearBanner();
     setShareStatus('');
   }, [clearBanner]);
@@ -214,11 +228,14 @@ export function App() {
       resetUiRefs();
       sim.start(mode);
       syncHud();
+      const audio = getAudio();
       void audio.unlock().then((ok) => {
-        if (ok) audio.startForroGroove(1);
+        if (ok && mountedRef.current && !audio.isDisposed) {
+          audio.startForroGroove(1);
+        }
       });
     },
-    [audio, resetUiRefs, sim, syncHud],
+    [getAudio, resetUiRefs, sim, syncHud],
   );
 
   const restartGame = useCallback(() => {
@@ -229,6 +246,7 @@ export function App() {
   }, [ensureAudioReady, resetUiRefs, sim, syncHud]);
 
   const toggleMute = useCallback(() => {
+    const audio = getAudio();
     const next = !audio.isMuted;
     audio.setMuted(next);
     setMuted(next);
@@ -237,7 +255,7 @@ export function App() {
     } else {
       audio.stopGroove();
     }
-  }, [audio, ensureAudioReady]);
+  }, [ensureAudioReady, getAudio]);
 
   const togglePause = useCallback(() => {
     dragRef.current.pointerId = null;
@@ -268,18 +286,29 @@ export function App() {
     }
   }, [sim]);
 
-  // Light periodic HUD sync while playing (does NOT re-render memoized QuermesseStage)
+  // Light periodic HUD sync (also catches any phase drift cleanly)
   useEffect(() => {
     const timer = setInterval(() => {
-      if (sim.state.phase === 'playing' || sim.state.phase === 'stage_clear') {
+      if (
+        sim.state.phase === 'playing' ||
+        sim.state.phase === 'stage_clear' ||
+        sim.state.phase !== hudPhaseRef.current
+      ) {
         syncHud();
       }
     }, 160);
     return () => clearInterval(timer);
   }, [sim, syncHud]);
 
-  // Clean unmount disposal + cross-tab storage synchronization
+  // StrictMode-safe audio lifecycle, durable save hydration, and cross-tab storage synchronization
   useEffect(() => {
+    mountedRef.current = true;
+    const currentAudio = getAudio();
+    setMuted(currentAudio.isMuted);
+    void sim.hydrateDurableSave().then(() => {
+      if (mountedRef.current) syncHud();
+    });
+
     const onStorage = (e: StorageEvent) => {
       if (e.key === null || e.key === SAVE_KEY) {
         sim.syncFromStorage();
@@ -288,11 +317,13 @@ export function App() {
     };
     window.addEventListener('storage', onStorage);
     return () => {
+      mountedRef.current = false;
       window.removeEventListener('storage', onStorage);
       if (bannerTimerRef.current) clearTimeout(bannerTimerRef.current);
-      audio.dispose();
+      audioRef.current?.dispose();
+      audioRef.current = null;
     };
-  }, [audio, sim, syncHud]);
+  }, [getAudio, sim, syncHud]);
 
   // Deterministic window.__galeraQA contract
   useEffect(() => {
@@ -328,7 +359,7 @@ export function App() {
       },
       fps: () => Number(fpsRef.current.toFixed(1)),
       seed: () => sim.state.seed,
-      audioState: () => audio.state,
+      audioState: () => getAudio().state,
       shareCard: async () => {
         const canvas = renderQuermesseShareCanvas({
           score: sim.state.score,
@@ -345,7 +376,7 @@ export function App() {
         return Boolean(blob && blob.size > 1000);
       },
     });
-  }, [audio, emitEvents, restartGame, sim, startGame, syncHud]);
+  }, [emitEvents, getAudio, restartGame, sim, startGame, syncHud]);
 
   // Keyboard & Full Gamepad Parity (Menu navigation + D-pad/Stick Aim + Power + Instant Replay)
   useEffect(() => {
@@ -368,7 +399,8 @@ export function App() {
       }
 
       if (sim.state.phase === 'title') {
-        if (e.code === 'Space' || e.code === 'Enter') {
+        const isButtonFocused = document.activeElement?.tagName === 'BUTTON';
+        if (!isButtonFocused && (e.code === 'Space' || e.code === 'Enter')) {
           e.preventDefault();
           startGame('normal');
         }
@@ -376,7 +408,8 @@ export function App() {
       }
 
       if (sim.state.phase === 'gameover') {
-        if (e.code === 'Space' || e.code === 'Enter') {
+        const isButtonFocused = document.activeElement?.tagName === 'BUTTON';
+        if (!isButtonFocused && (e.code === 'Space' || e.code === 'Enter')) {
           e.preventDefault();
           restartGame();
         }
@@ -439,7 +472,7 @@ export function App() {
 
       if (phase === 'stage_clear') {
         if (snap.justPressed[0]) {
-          sim.advanceFromStageClear();
+          emitEvents(sim.advanceFromStageClear());
           syncHud();
         }
         return;
@@ -473,7 +506,7 @@ export function App() {
     (e: React.PointerEvent<HTMLDivElement>) => {
       ensureAudioReady();
       if (sim.state.phase === 'stage_clear') {
-        sim.advanceFromStageClear();
+        emitEvents(sim.advanceFromStageClear());
         syncHud();
         return;
       }
@@ -519,9 +552,9 @@ export function App() {
       const pitch = Math.max(0.05, Math.min(0.66, d.basePitch + dy * 0.0032));
       const power = Math.max(0.45, Math.min(1, 0.55 + Math.hypot(dx, dy) / 180));
       sim.setAim({ yaw, pitch, power }, true);
-      audio.playStretch(power);
+      getAudio().playStretch(power);
     },
-    [audio, sim],
+    [getAudio, sim],
   );
 
   const onStagePointerUp = useCallback(
@@ -809,8 +842,10 @@ export function App() {
                   <strong>{hud.pinatasPoppedRun}</strong>
                 </div>
                 <div className="stat-box">
-                  <span>Recorde</span>
-                  <strong>{hud.bestScore.toLocaleString('pt-BR')}</strong>
+                  <span>{hud.mode === 'daily' ? 'Rec. Dia' : 'Recorde'}</span>
+                  <strong>
+                    {(hud.mode === 'daily' ? hud.dailyBest : hud.bestScore).toLocaleString('pt-BR')}
+                  </strong>
                 </div>
               </div>
 

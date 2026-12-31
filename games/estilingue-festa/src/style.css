@@ -411,7 +411,7 @@ body,
 .title-card,
 .modal-card {
   width: min(430px, 100%);
-  max-height: calc(100dvh - 24px);
+  max-height: 100%;
   overflow: hidden;
   background: var(--surface-strong);
   border: 2px solid var(--border-gold);

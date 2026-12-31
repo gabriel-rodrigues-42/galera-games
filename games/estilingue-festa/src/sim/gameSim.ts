@@ -18,11 +18,12 @@ import {
   type Vec3,
 } from './physics';
 import {
-  createQuermesseSaveStore,
   MAX_SAFE_SCORE,
   mergeSaveData,
-  persistSaveUpdate,
+  QuermesseSaveCoordinator,
+  type AtomicDurableBackend,
   type QuermesseSaveData,
+  type WebLocksLike,
 } from './save';
 import { createStagePlan, DAILY_STAGE_COUNT, type AmmoKind, type StageBlueprint } from './stages';
 
@@ -96,11 +97,15 @@ export type SimEvent =
 
 export interface QuermesseSimOptions {
   storage?: StorageLike;
+  durableBackend?: AtomicDurableBackend | null;
+  locks?: WebLocksLike | null;
+  retryDelaysMs?: readonly number[];
   now?: () => Date;
   seed?: number;
 }
 
 export class QuermesseSim {
+  readonly coordinator: QuermesseSaveCoordinator;
   readonly store: VersionedStore<QuermesseSaveData>;
   private readonly now: () => Date;
   private saveData: QuermesseSaveData;
@@ -110,9 +115,18 @@ export class QuermesseSim {
   state: QuermesseState;
 
   constructor(options: QuermesseSimOptions = {}) {
-    this.store = createQuermesseSaveStore(options.storage);
+    this.coordinator = new QuermesseSaveCoordinator({
+      storage: options.storage,
+      durableBackend: options.durableBackend,
+      locks: options.locks,
+      retryDelaysMs: options.retryDelaysMs,
+      onCommitted: (committed) => {
+        this.applyCommittedSave(committed);
+      },
+    });
+    this.store = this.coordinator.store;
     this.now = options.now ?? (() => new Date());
-    this.saveData = this.store.load();
+    this.saveData = this.coordinator.loadSync();
 
     const daily = getDailySeed('galera-estilingue-festa', this.now());
     const initSeed = options.seed ?? daily.seed;
@@ -170,12 +184,9 @@ export class QuermesseSim {
     return { ...this.saveData };
   }
 
-  /**
-   * Synchronizes high-water marks from storage (e.g., on cross-tab `storage` events).
-   */
-  syncFromStorage(): void {
-    const fresh = this.store.load();
-    this.saveData = mergeSaveData(this.saveData, fresh);
+  private applyCommittedSave(committed: QuermesseSaveData): void {
+    this.saveData = mergeSaveData(this.saveData, committed);
+    if (!this.state) return;
     this.state.bestScore = Math.max(this.state.bestScore, this.saveData.bestScore);
     if (this.saveData.dailyDate === this.state.dailyDate) {
       this.state.dailyBest = Math.max(this.state.dailyBest, this.saveData.dailyBest);
@@ -183,9 +194,31 @@ export class QuermesseSim {
     }
   }
 
+  /**
+   * Synchronizes high-water marks from storage (e.g., on cross-tab `storage` events).
+   */
+  syncFromStorage(): void {
+    const fresh = this.store.load();
+    this.applyCommittedSave(fresh);
+  }
+
+  async hydrateDurableSave(): Promise<QuermesseSaveData> {
+    const merged = await this.coordinator.hydrate();
+    this.applyCommittedSave(merged);
+    return merged;
+  }
+
+  flushSaves(): Promise<void> {
+    return this.coordinator.flush();
+  }
+
+  dispose(): void {
+    this.coordinator.dispose();
+  }
+
   start(mode: GameMode = 'normal', explicitSeed?: number): void {
     const daily = getDailySeed('galera-estilingue-festa', this.now());
-    this.saveData = persistSaveUpdate(this.store, this.saveData, { deltaRuns: 1 });
+    this.saveData = this.coordinator.enqueueUpdate(this.saveData, { deltaRuns: 1 });
     const seed =
       explicitSeed ??
       (mode === 'daily'
@@ -413,8 +446,7 @@ export class QuermesseSim {
 
   fireOrSpecial(): SimEvent[] {
     if (this.state.phase === 'stage_clear') {
-      this.advanceFromStageClear();
-      return [];
+      return this.advanceFromStageClear();
     }
     if (this.hasActiveSpecialCandidate()) {
       return this.triggerSpecial();
@@ -422,15 +454,15 @@ export class QuermesseSim {
     return this.launch();
   }
 
-  advanceFromStageClear(): void {
-    if (this.state.phase !== 'stage_clear') return;
+  advanceFromStageClear(): SimEvent[] {
+    if (this.state.phase !== 'stage_clear') return [];
     if (this.state.mode === 'daily' && this.state.stage.index >= DAILY_STAGE_COUNT) {
-      this.finishRun('cleared_daily');
-      return;
+      return this.finishRun('cleared_daily');
     }
     this.state.phase = 'playing';
     this.state.lastBanner = '';
     this.loadStage(this.state.stage.index + 1);
+    return [];
   }
 
   triggerGameOver(): SimEvent[] {
@@ -455,25 +487,39 @@ export class QuermesseSim {
 
   private persistScores(deltaPinatas = 0): SimEvent[] {
     const events: SimEvent[] = [];
-    const prevBest = this.saveData.bestScore;
     const isDaily = this.state.mode === 'daily';
+    const prevRecord = isDaily
+      ? this.saveData.dailyDate === this.state.dailyDate
+        ? this.saveData.dailyBest
+        : 0
+      : this.saveData.bestScore;
 
-    this.saveData = persistSaveUpdate(this.store, this.saveData, {
-      bestScore: this.state.score,
-      bestStars: this.state.totalStars,
-      bestStage: this.state.stagesCleared,
-      deltaPinatas,
-      dailyDate: isDaily ? this.state.dailyDate : undefined,
-      dailyBest: isDaily ? this.state.score : undefined,
-      dailyBestStars: isDaily ? Math.min(15, this.state.totalStars) : undefined,
-    });
+    // Strictly isolate normal records (bestScore/bestStars/bestStage) from daily records (dailyDate/dailyBest/dailyBestStars).
+    // Shared lifetime counters (deltaPinatas, totalRuns) apply across both modes.
+    this.saveData = this.coordinator.enqueueUpdate(
+      this.saveData,
+      isDaily
+        ? {
+            deltaPinatas,
+            dailyDate: this.state.dailyDate,
+            dailyBest: this.state.score,
+            dailyBestStars: Math.min(15, this.state.totalStars),
+          }
+        : {
+            bestScore: this.state.score,
+            bestStars: this.state.totalStars,
+            bestStage: this.state.stagesCleared,
+            deltaPinatas,
+          },
+    );
     this.state.bestScore = this.saveData.bestScore;
     if (this.saveData.dailyDate === this.state.dailyDate) {
       this.state.dailyBest = this.saveData.dailyBest;
       this.state.dailyBestStars = this.saveData.dailyBestStars;
     }
-    if (this.saveData.bestScore > prevBest) {
-      events.push({ type: 'new-best', score: this.saveData.bestScore });
+    const nextRecord = isDaily ? this.state.dailyBest : this.state.bestScore;
+    if (nextRecord > prevRecord) {
+      events.push({ type: 'new-best', score: nextRecord });
     }
     return events;
   }
@@ -509,8 +555,7 @@ export class QuermesseSim {
    */
   stepInput(input: { dx?: number; dy?: number; action?: string } = {}): SimEvent[] {
     if (this.state.phase === 'stage_clear') {
-      this.advanceFromStageClear();
-      return [];
+      return this.advanceFromStageClear();
     }
     if (this.state.phase !== 'playing') return [];
 
@@ -563,7 +608,7 @@ export class QuermesseSim {
       this.state.stageClearTimerSec += dt;
       updatePinataPose(this.state.pinata, this.state.elapsedSec);
       if (this.state.stageClearTimerSec >= 1.55) {
-        this.advanceFromStageClear();
+        return this.advanceFromStageClear();
       }
       return [];
     }

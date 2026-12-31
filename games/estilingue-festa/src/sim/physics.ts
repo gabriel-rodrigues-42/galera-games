@@ -707,6 +707,19 @@ export function stepPhysicsWorld(
         if (b.kind === 'lantern' && b.hp <= 0) {
           b.knocked = true;
           b.destroyed = true;
+          if (!b.scored) {
+            b.scored = true;
+            events.push({
+              type: 'knockdown',
+              kind: 'lantern',
+              x: b.x,
+              y: b.y,
+              z: b.z,
+              points: getBlockPoints('lantern'),
+              blockId: b.id,
+            });
+          }
+          continue;
         }
       }
     }
@@ -747,6 +760,7 @@ export function stepPhysicsWorld(
               });
             }
             applyRadialExplosion(other.x, other.y, other.z, 3.25, 11.5, blocks, pinata, events, 'barrel');
+            if (b.destroyed) break;
           }
         }
       }

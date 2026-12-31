@@ -1012,7 +1012,7 @@ function QuermesseWorld({
         if (barrelFuseMeshRef.current) {
           const sparkScale = reducedMotion ? 1 : 0.9 + Math.sin(simTimeRef.current * 14 + b.id) * 0.3;
           SCRATCH_OBJ.position.set(b.x, b.y + 0.52, b.z);
-          SCRATCH_OBJ.rotation.set(0, simTimeRef.current * 5, 0);
+          SCRATCH_OBJ.rotation.set(0, reducedMotion ? 0 : simTimeRef.current * 5, 0);
           SCRATCH_OBJ.scale.setScalar(sparkScale);
           SCRATCH_OBJ.updateMatrix();
           barrelFuseMeshRef.current.setMatrixAt(barrelIdx, SCRATCH_OBJ.matrix);

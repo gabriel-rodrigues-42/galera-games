@@ -7,6 +7,8 @@ import {
 } from '@galera/save';
 
 export const SAVE_KEY = 'galera:estilingue-festa:save:v1';
+export const IDB_DB_NAME = 'galera-estilingue-festa-db';
+export const IDB_STORE_NAME = 'saves';
 export const MAX_SAFE_SCORE = 99_999_999;
 
 export interface QuermesseSaveData {
@@ -29,6 +31,18 @@ export interface SaveDeltaUpdate {
   dailyBestStars?: number;
   deltaRuns?: number;
   deltaPinatas?: number;
+}
+
+export interface AtomicDurableBackend {
+  /** True when the backend has its own storage separate from the synchronous localStorage mirror. */
+  readonly isSeparateStore: boolean;
+  read(): Promise<QuermesseSaveData | null>;
+  transact(mutator: (current: QuermesseSaveData | null) => QuermesseSaveData): Promise<QuermesseSaveData>;
+  close?(): void;
+}
+
+export interface WebLocksLike {
+  request<T>(name: string, options: { mode: 'exclusive' }, callback: () => Promise<T>): Promise<T>;
 }
 
 export function createDefaultSaveData(): QuermesseSaveData {
@@ -101,29 +115,12 @@ export function mergeSaveData(persisted: QuermesseSaveData, incoming: QuermesseS
   };
 }
 
-export function createQuermesseSaveStore(storage?: StorageLike): VersionedStore<QuermesseSaveData> {
-  return createVersionedStore<QuermesseSaveData>({
-    key: SAVE_KEY,
-    version: 1,
-    storage,
-    defaultState: createDefaultSaveData,
-    sanitize: (raw) => sanitizeSaveData(raw),
-  });
-}
-
 /**
- * Reloads fresh storage state before applying monotonic high-water marks AND additive deltas
- * (deltaRuns, deltaPinatas), so concurrent browser tabs never drop each other's increments.
- * Falls back safely to `fallbackInMemory` if storage throws on read/write.
+ * Pure delta applicator: applies monotonic high-water marks AND additive deltas
+ * (`deltaRuns`, `deltaPinatas`) onto an authoritative base record.
  */
-export function persistSaveUpdate(
-  store: VersionedStore<QuermesseSaveData>,
-  fallbackInMemory: QuermesseSaveData,
-  update: SaveDeltaUpdate,
-): QuermesseSaveData {
-  const fromStorage = store.load();
-  const base = mergeSaveData(fallbackInMemory, fromStorage);
-
+export function applySaveDelta(baseRaw: QuermesseSaveData, update: SaveDeltaUpdate): QuermesseSaveData {
+  const base = sanitizeSaveData(baseRaw as unknown as Record<string, unknown>);
   const deltaRuns = clampInt(update.deltaRuns ?? 0, 0, 1000, 0);
   const deltaPinatas = clampInt(update.deltaPinatas ?? 0, 0, 1000, 0);
 
@@ -142,7 +139,423 @@ export function persistSaveUpdate(
       : base.dailyBestStars,
   };
 
-  const merged = mergeSaveData(base, incoming);
-  store.save(merged);
-  return merged;
+  return mergeSaveData(base, incoming);
+}
+
+/**
+ * Combines two unacknowledged deltas safely when queueing retries after transient I/O errors.
+ */
+export function combineSaveDeltas(a: SaveDeltaUpdate, b: SaveDeltaUpdate): SaveDeltaUpdate {
+  let dailyDate = a.dailyDate;
+  let dailyBest = a.dailyBest;
+  let dailyBestStars = a.dailyBestStars;
+
+  const aDate = isIsoDateKey(a.dailyDate) ? a.dailyDate : '';
+  const bDate = isIsoDateKey(b.dailyDate) ? b.dailyDate : '';
+  if (bDate && (!aDate || bDate > aDate)) {
+    dailyDate = bDate;
+    dailyBest = b.dailyBest;
+    dailyBestStars = b.dailyBestStars;
+  } else if (aDate && bDate && bDate === aDate) {
+    dailyDate = aDate;
+    dailyBest = Math.max(a.dailyBest ?? 0, b.dailyBest ?? 0);
+    dailyBestStars = Math.max(a.dailyBestStars ?? 0, b.dailyBestStars ?? 0);
+  }
+
+  return {
+    bestScore:
+      a.bestScore !== undefined || b.bestScore !== undefined
+        ? Math.max(a.bestScore ?? 0, b.bestScore ?? 0)
+        : undefined,
+    bestStars:
+      a.bestStars !== undefined || b.bestStars !== undefined
+        ? Math.max(a.bestStars ?? 0, b.bestStars ?? 0)
+        : undefined,
+    bestStage:
+      a.bestStage !== undefined || b.bestStage !== undefined
+        ? Math.max(a.bestStage ?? 0, b.bestStage ?? 0)
+        : undefined,
+    dailyDate,
+    dailyBest,
+    dailyBestStars,
+    deltaRuns: Math.min(1000, (a.deltaRuns ?? 0) + (b.deltaRuns ?? 0)),
+    deltaPinatas: Math.min(1000, (a.deltaPinatas ?? 0) + (b.deltaPinatas ?? 0)),
+  };
+}
+
+export function createQuermesseSaveStore(storage?: StorageLike): VersionedStore<QuermesseSaveData> {
+  return createVersionedStore<QuermesseSaveData>({
+    key: SAVE_KEY,
+    version: 1,
+    storage,
+    defaultState: createDefaultSaveData,
+    sanitize: (raw) => sanitizeSaveData(raw),
+  });
+}
+
+/**
+ * Native browser IndexedDB backend using single atomic `readwrite` transactions.
+ * IndexedDB strictly serializes overlapping `readwrite` transactions across all tabs
+ * without relying on non-atomic localStorage spinlocks.
+ */
+export function createIndexedDbBackend(
+  dbName = IDB_DB_NAME,
+  storeName = IDB_STORE_NAME,
+  key = SAVE_KEY,
+): AtomicDurableBackend | null {
+  if (typeof indexedDB === 'undefined') return null;
+
+  let dbPromise: Promise<IDBDatabase> | null = null;
+  const openDb = (): Promise<IDBDatabase> => {
+    if (dbPromise) return dbPromise;
+    dbPromise = new Promise<IDBDatabase>((resolve, reject) => {
+      try {
+        const req = indexedDB.open(dbName, 1);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains(storeName)) {
+            db.createObjectStore(storeName);
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => {
+          dbPromise = null;
+          reject(req.error ?? new Error('IndexedDB open failed'));
+        };
+      } catch (err) {
+        dbPromise = null;
+        reject(err);
+      }
+    });
+    return dbPromise;
+  };
+
+  return {
+    isSeparateStore: true,
+    async read() {
+      const db = await openDb();
+      return new Promise<QuermesseSaveData | null>((resolve, reject) => {
+        const tx = db.transaction(storeName, 'readonly');
+        const store = tx.objectStore(storeName);
+        const req = store.get(key);
+        req.onsuccess = () => {
+          const val = req.result;
+          if (val && typeof val === 'object' && !Array.isArray(val)) {
+            resolve(sanitizeSaveData(val as Record<string, unknown>));
+          } else {
+            resolve(null);
+          }
+        };
+        req.onerror = () => reject(req.error ?? new Error('IndexedDB read failed'));
+      });
+    },
+    async transact(mutator) {
+      const db = await openDb();
+      return new Promise<QuermesseSaveData>((resolve, reject) => {
+        const tx = db.transaction(storeName, 'readwrite');
+        const store = tx.objectStore(storeName);
+        let committed: QuermesseSaveData = createDefaultSaveData();
+
+        const getReq = store.get(key);
+        getReq.onsuccess = () => {
+          const raw = getReq.result;
+          const current =
+            raw && typeof raw === 'object' && !Array.isArray(raw)
+              ? sanitizeSaveData(raw as Record<string, unknown>)
+              : null;
+          committed = sanitizeSaveData(mutator(current) as unknown as Record<string, unknown>);
+          store.put(committed, key);
+        };
+        getReq.onerror = () => reject(getReq.error ?? new Error('IndexedDB get failed'));
+        tx.oncomplete = () => resolve(committed);
+        tx.onerror = () => reject(tx.error ?? new Error('IndexedDB tx failed'));
+        tx.onabort = () => reject(tx.error ?? new Error('IndexedDB tx aborted'));
+      });
+    },
+    close() {
+      if (dbPromise) {
+        void dbPromise
+          .then((db) => db.close())
+          .catch(() => {
+            /* ignore close errors */
+          });
+        dbPromise = null;
+      }
+    },
+  };
+}
+
+// Per-storage in-process serialization queue so overlapping async writers sharing a StorageLike never interleave
+const storageQueues = new WeakMap<object, Promise<void>>();
+
+function runSerialized<T>(queueKey: object, fn: () => Promise<T>): Promise<T> {
+  const prev = storageQueues.get(queueKey);
+  if (!prev) {
+    let result: Promise<T>;
+    try {
+      result = fn();
+    } catch (err) {
+      return Promise.reject(err);
+    }
+    const tail = result.then(
+      () => {
+        if (storageQueues.get(queueKey) === tail) storageQueues.delete(queueKey);
+      },
+      () => {
+        if (storageQueues.get(queueKey) === tail) storageQueues.delete(queueKey);
+      },
+    );
+    storageQueues.set(queueKey, tail);
+    return result;
+  }
+
+  const next = prev.catch(() => undefined).then(fn);
+  const tail = next.then(
+    () => {
+      if (storageQueues.get(queueKey) === tail) storageQueues.delete(queueKey);
+    },
+    () => {
+      if (storageQueues.get(queueKey) === tail) storageQueues.delete(queueKey);
+    },
+  );
+  storageQueues.set(queueKey, tail);
+  return next;
+}
+
+function getDefaultLocks(): WebLocksLike | null {
+  try {
+    if (
+      typeof navigator !== 'undefined' &&
+      'locks' in navigator &&
+      navigator.locks &&
+      typeof navigator.locks.request === 'function'
+    ) {
+      return navigator.locks as unknown as WebLocksLike;
+    }
+  } catch {
+    /* Web Locks unavailable */
+  }
+  return null;
+}
+
+/**
+ * Fallback atomic backend over `StorageLike` serialized by exclusive Web Locks (when present)
+ * AND a per-storage in-process async mutex queue (preventing overlapping updates).
+ */
+export function createLockedStorageBackend(
+  store: VersionedStore<QuermesseSaveData>,
+  queueKey: object,
+  locks?: WebLocksLike | null,
+): AtomicDurableBackend {
+  const resolvedLocks = locks === undefined ? getDefaultLocks() : locks;
+
+  return {
+    isSeparateStore: false,
+    async read() {
+      return store.load();
+    },
+    transact(mutator) {
+      const execute = () => {
+        const current = store.load();
+        const next = sanitizeSaveData(mutator(current) as unknown as Record<string, unknown>);
+        if (!store.save(next)) {
+          return Promise.reject(new Error('Storage write failed'));
+        }
+        return Promise.resolve(next);
+      };
+
+      if (resolvedLocks) {
+        return resolvedLocks.request(SAVE_KEY, { mode: 'exclusive' }, () => runSerialized(queueKey, execute));
+      }
+      return runSerialized(queueKey, execute);
+    },
+  };
+}
+
+export interface SaveCoordinatorOptions {
+  storage?: StorageLike;
+  durableBackend?: AtomicDurableBackend | null;
+  locks?: WebLocksLike | null;
+  retryDelaysMs?: readonly number[];
+  onCommitted?: (data: QuermesseSaveData) => void;
+}
+
+const DEFAULT_RETRY_DELAYS_MS = [120, 350, 800] as const;
+
+/**
+ * Coordinates instant synchronous `localStorage` bootstrap/mirroring with strictly serialized
+ * atomic durable transactions (IndexedDB `readwrite` transaction in browsers, or Web Lock +
+ * serialized queue fallback) and bounded automatic retries on transient failures.
+ */
+export class QuermesseSaveCoordinator {
+  readonly store: VersionedStore<QuermesseSaveData>;
+  private readonly durable: AtomicDurableBackend;
+  private readonly ownsDurable: boolean;
+  private readonly retryDelaysMs: readonly number[];
+  private readonly onCommitted?: (data: QuermesseSaveData) => void;
+  private readonly initialLegacyBaseline: QuermesseSaveData;
+
+  private pendingDelta: SaveDeltaUpdate | null = null;
+  private flushing = false;
+  private retryCount = 0;
+  private retryTimer: ReturnType<typeof setTimeout> | null = null;
+  private disposed = false;
+  private flushWaiters: Array<() => void> = [];
+
+  constructor(options: SaveCoordinatorOptions = {}) {
+    this.store = createQuermesseSaveStore(options.storage);
+    this.initialLegacyBaseline = this.store.load();
+    this.retryDelaysMs = options.retryDelaysMs ?? DEFAULT_RETRY_DELAYS_MS;
+    this.onCommitted = options.onCommitted;
+
+    if (options.durableBackend) {
+      this.durable = options.durableBackend;
+      this.ownsDurable = false;
+    } else if (!options.storage) {
+      const idb = createIndexedDbBackend();
+      if (idb) {
+        this.durable = idb;
+        this.ownsDurable = true;
+      } else {
+        this.durable = createLockedStorageBackend(this.store, this.store, options.locks);
+        this.ownsDurable = false;
+      }
+    } else {
+      this.durable = createLockedStorageBackend(this.store, options.storage, options.locks);
+      this.ownsDurable = false;
+    }
+  }
+
+  loadSync(): QuermesseSaveData {
+    return this.store.load();
+  }
+
+  async hydrate(): Promise<QuermesseSaveData> {
+    const syncData = this.store.load();
+    try {
+      const durableData = await this.durable.read();
+      if (!durableData) {
+        return syncData;
+      }
+      const merged = mergeSaveData(syncData, durableData);
+      if (this.durable.isSeparateStore) {
+        this.store.save(merged);
+      }
+      this.onCommitted?.(merged);
+      return merged;
+    } catch {
+      return syncData;
+    }
+  }
+
+  /**
+   * Queues an exact delta for atomic durable commit.
+   * When backed by a separate transactional store (IndexedDB), also mirrors optimistically
+   * to `localStorage` for zero-lag synchronous reload persistence while IndexedDB commits
+   * the exact delta ONCE without double-counting.
+   */
+  enqueueUpdate(fallbackInMemory: QuermesseSaveData, update: SaveDeltaUpdate): QuermesseSaveData {
+    const syncBase = mergeSaveData(fallbackInMemory, this.store.load());
+    const optimistic = applySaveDelta(syncBase, update);
+    if (this.durable.isSeparateStore) {
+      // Optimistically mirror idempotent high-water marks for instant reload safety;
+      // additive counters (totalRuns/pinatasPopped) mirror once the atomic IDB transaction commits.
+      const idempotentMirror = applySaveDelta(this.store.load(), {
+        bestScore: update.bestScore,
+        bestStars: update.bestStars,
+        bestStage: update.bestStage,
+        dailyDate: update.dailyDate,
+        dailyBest: update.dailyBest,
+        dailyBestStars: update.dailyBestStars,
+      });
+      this.store.save(idempotentMirror);
+    }
+
+    this.pendingDelta = this.pendingDelta ? combineSaveDeltas(this.pendingDelta, update) : { ...update };
+    this.retryCount = 0;
+    if (this.retryTimer) {
+      clearTimeout(this.retryTimer);
+      this.retryTimer = null;
+    }
+    void this.drain();
+    return optimistic;
+  }
+
+  flush(): Promise<void> {
+    if (!this.flushing && !this.pendingDelta && !this.retryTimer) {
+      return Promise.resolve();
+    }
+    return new Promise<void>((resolve) => {
+      this.flushWaiters.push(resolve);
+      if (!this.flushing && this.pendingDelta && !this.retryTimer) {
+        void this.drain();
+      }
+    });
+  }
+
+  private resolveWaiters(): void {
+    if (this.flushing || this.pendingDelta || this.retryTimer) return;
+    const waiters = this.flushWaiters.splice(0, this.flushWaiters.length);
+    for (const w of waiters) w();
+  }
+
+  private async drain(): Promise<void> {
+    if (this.disposed || this.flushing) return;
+    this.flushing = true;
+
+    try {
+      while (!this.disposed && this.pendingDelta) {
+        const deltaToCommit = this.pendingDelta;
+        this.pendingDelta = null;
+
+        try {
+          const committed = await this.durable.transact((current) => {
+            const base = current ?? this.initialLegacyBaseline;
+            return applySaveDelta(base, deltaToCommit);
+          });
+          if (this.durable.isSeparateStore) {
+            const mirrored = mergeSaveData(this.store.load(), committed);
+            this.store.save(mirrored);
+            this.onCommitted?.(mirrored);
+          } else {
+            this.onCommitted?.(committed);
+          }
+          this.retryCount = 0;
+        } catch {
+          this.pendingDelta = this.pendingDelta
+            ? combineSaveDeltas(deltaToCommit, this.pendingDelta)
+            : deltaToCommit;
+
+          if (this.retryCount < this.retryDelaysMs.length && !this.disposed) {
+            const delay = this.retryDelaysMs[this.retryCount];
+            this.retryCount += 1;
+            this.retryTimer = setTimeout(() => {
+              this.retryTimer = null;
+              void this.drain();
+            }, delay);
+          } else {
+            this.pendingDelta = null;
+          }
+          break;
+        }
+      }
+    } finally {
+      this.flushing = false;
+      this.resolveWaiters();
+    }
+  }
+
+  dispose(): void {
+    this.disposed = true;
+    if (this.retryTimer) {
+      clearTimeout(this.retryTimer);
+      this.retryTimer = null;
+    }
+    this.pendingDelta = null;
+    const waiters = this.flushWaiters.splice(0, this.flushWaiters.length);
+    for (const w of waiters) w();
+    if (this.ownsDurable) {
+      this.durable.close?.();
+    }
+  }
 }

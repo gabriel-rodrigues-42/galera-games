@@ -1,10 +1,25 @@
+import { AudioEngine, createFakeAudioContext } from '@galera/audio';
 import { createMemoryStorage } from '@galera/save';
 import { describe, expect, it } from 'vitest';
-import { QuermesseSim } from './gameSim';
-import { computeTrajectoryPreview } from './physics';
-import { createQuermesseSaveStore, mergeSaveData, sanitizeSaveData } from './save';
+import { QuermesseAudio } from '../audio/quermesseAudio';
+import { QuermesseSim, type SimEvent } from './gameSim';
+import {
+  computeTrajectoryPreview,
+  createBlockEntities,
+  createPinataEntity,
+  isPrimaryTarget,
+  stepPhysicsWorld,
+} from './physics';
+import {
+  createQuermesseSaveStore,
+  mergeSaveData,
+  QuermesseSaveCoordinator,
+  sanitizeSaveData,
+  type AtomicDurableBackend,
+  type QuermesseSaveData,
+  type WebLocksLike,
+} from './save';
 import { createStagePlan } from './stages';
-import { createBlockEntities, createPinataEntity, stepPhysicsWorld } from './physics';
 
 describe('Estilingue na Quermesse — Headless Simulation', () => {
   it('keeps all 5 authored booth towers 100% stable when untouched', () => {
@@ -200,13 +215,14 @@ describe('Estilingue na Quermesse — Headless Simulation', () => {
     expect(storage.getItem('galera:estilingue-festa:save:v1')).toBeNull();
   });
 
-  it('preserves concurrent cross-tab totalRuns & pinatasPopped deltas and syncs via syncFromStorage()', () => {
+  it('preserves concurrent cross-tab totalRuns & pinatasPopped deltas and syncs via syncFromStorage()', async () => {
     const sharedStorage = createMemoryStorage();
     const tabA = new QuermesseSim({ storage: sharedStorage, now: () => new Date('2026-06-24T12:00:00Z') });
     const tabB = new QuermesseSim({ storage: sharedStorage, now: () => new Date('2026-06-24T12:00:00Z') });
 
     tabA.start('daily');
     tabB.start('daily');
+    await Promise.all([tabA.flushSaves(), tabB.flushSaves()]);
     expect(tabB.getSaveSnapshot().totalRuns).toBe(2);
 
     // Tab A pops a piñata while Tab B has stale in-memory state, then Tab B also pops a piñata
@@ -217,6 +233,8 @@ describe('Estilingue na Quermesse — Headless Simulation', () => {
     tabB.aimAtWorldPoint(tabB.state.pinata.x, tabB.state.pinata.y, tabB.state.pinata.z, 0.98);
     tabB.launch();
     for (let i = 0; i < 35; i++) tabB.step(1 / 60);
+
+    await Promise.all([tabA.flushSaves(), tabB.flushSaves()]);
 
     const stored = createQuermesseSaveStore(sharedStorage).load();
     expect(stored.totalRuns).toBe(2);
@@ -246,5 +264,190 @@ describe('Estilingue na Quermesse — Headless Simulation', () => {
     expect(sim.state.score).toBeGreaterThanOrEqual(250);
     const over = sim.triggerGameOver();
     expect(over.some((e) => e.type === 'gameover')).toBe(true);
+  });
+
+  it('auto-advances Daily Stage 5 into victory gameover and emits terminal gameover event', () => {
+    const storage = createMemoryStorage();
+    const sim = new QuermesseSim({ storage, now: () => new Date('2026-12-01T12:00:00Z') });
+    sim.start('daily');
+
+    let terminalEvent: SimEvent | undefined;
+    for (let stage = 1; stage <= 5; stage++) {
+      expect(sim.state.stage.index).toBe(stage);
+      // Knock down all primary targets in this stage
+      for (const b of sim.state.blocks) {
+        if (isPrimaryTarget(b.kind)) {
+          b.knocked = true;
+          b.destroyed = true;
+          b.scored = true;
+        }
+      }
+      sim.state.score += 1000;
+      const clearEvs = sim.step(1 / 60);
+      expect(clearEvs.some((e) => e.type === 'stage-clear')).toBe(true);
+      expect(sim.state.phase).toBe('stage_clear');
+
+      // Advance via step() timer to trigger automatic stage transition / daily victory
+      for (let t = 0; t < 110; t++) {
+        const evs = sim.step(1 / 60);
+        const go = evs.find((e) => e.type === 'gameover');
+        if (go) terminalEvent = go;
+        if (sim.state.phase !== 'stage_clear') break;
+      }
+    }
+
+    expect(sim.state.phase).toBe('gameover');
+    expect(sim.state.runOutcome).toBe('cleared_daily');
+    expect(sim.state.stagesCleared).toBe(5);
+    expect(terminalEvent).toBeDefined();
+    expect(terminalEvent?.type === 'gameover' && terminalEvent.victory).toBe(true);
+  });
+
+  it('strictly isolates normal records from daily records in both directions while keeping shared lifetime counters', async () => {
+    const storage = createMemoryStorage();
+    const sim = new QuermesseSim({ storage, now: () => new Date('2026-12-01T12:00:00Z') });
+
+    // 1. Daily-only run MUST NOT populate normal bestScore / bestStars / bestStage
+    sim.start('daily');
+    sim.launch();
+    for (let i = 0; i < 20; i++) sim.step(1 / 60);
+    expect(sim.state.score).toBeGreaterThan(0);
+    await sim.flushSaves();
+
+    const afterDaily = createQuermesseSaveStore(storage).load();
+    expect(afterDaily.dailyDate).toBe('2026-12-01');
+    expect(afterDaily.dailyBest).toBe(sim.state.score);
+    expect(afterDaily.bestScore).toBe(0);
+    expect(afterDaily.bestStars).toBe(0);
+    expect(afterDaily.bestStage).toBe(0);
+    expect(afterDaily.totalRuns).toBe(1);
+
+    // 2. Normal-only run MUST NOT overwrite dailyDate / dailyBest / dailyBestStars
+    const savedDailyBest = afterDaily.dailyBest;
+    sim.start('normal', 777);
+    sim.launch();
+    for (let i = 0; i < 20; i++) sim.step(1 / 60);
+    await sim.flushSaves();
+
+    const afterNormal = createQuermesseSaveStore(storage).load();
+    expect(afterNormal.bestScore).toBe(sim.state.score);
+    expect(afterNormal.dailyDate).toBe('2026-12-01');
+    expect(afterNormal.dailyBest).toBe(savedDailyBest);
+    expect(afterNormal.totalRuns).toBe(2);
+  });
+
+  it('serializes overlapping two-writer saves via atomic transactional backend and Web Locks without losing records or increments', async () => {
+    // (A) Separate transactional backend (models IndexedDB readwrite serialization across tabs)
+    const idbBox: { value: QuermesseSaveData | null } = { value: null };
+    let txTail = Promise.resolve();
+    const fakeIdb: AtomicDurableBackend = {
+      isSeparateStore: true,
+      async read() {
+        return idbBox.value ? { ...idbBox.value } : null;
+      },
+      transact(mutator) {
+        const run = txTail.then(async () => {
+          const snapshot = idbBox.value ? { ...idbBox.value } : null;
+          await new Promise((r) => setTimeout(r, 10));
+          idbBox.value = mutator(snapshot);
+          return { ...idbBox.value };
+        });
+        txTail = run.then(
+          () => undefined,
+          () => undefined,
+        );
+        return run;
+      },
+    };
+
+    const sharedLocal = createMemoryStorage();
+    const writerA = new QuermesseSaveCoordinator({ storage: sharedLocal, durableBackend: fakeIdb });
+    const writerB = new QuermesseSaveCoordinator({ storage: sharedLocal, durableBackend: fakeIdb });
+
+    writerA.enqueueUpdate(writerA.loadSync(), { bestScore: 900, deltaRuns: 1 });
+    writerB.enqueueUpdate(writerB.loadSync(), { bestScore: 100, deltaRuns: 1 });
+    await Promise.all([writerA.flush(), writerB.flush()]);
+
+    expect(idbBox.value?.bestScore).toBe(900);
+    expect(idbBox.value?.totalRuns).toBe(2);
+    expect(createQuermesseSaveStore(sharedLocal).load().bestScore).toBe(900);
+    expect(createQuermesseSaveStore(sharedLocal).load().totalRuns).toBe(2);
+
+    // (B) Exclusive Web Locks backend with overlapping async delays
+    let lockTail = Promise.resolve();
+    const fakeLocks: WebLocksLike = {
+      request(_name, _opts, cb) {
+        const run = lockTail.then(async () => {
+          await new Promise((r) => setTimeout(r, 8));
+          return cb();
+        });
+        lockTail = run.then(
+          () => undefined,
+          () => undefined,
+        );
+        return run;
+      },
+    };
+
+    const lockedStorage = createMemoryStorage();
+    const lockA = new QuermesseSaveCoordinator({ storage: lockedStorage, locks: fakeLocks });
+    const lockB = new QuermesseSaveCoordinator({ storage: lockedStorage, locks: fakeLocks });
+
+    lockA.enqueueUpdate(lockA.loadSync(), { bestScore: 900, deltaRuns: 1 });
+    lockB.enqueueUpdate(lockB.loadSync(), { bestScore: 100, deltaRuns: 1 });
+    await Promise.all([lockA.flush(), lockB.flush()]);
+
+    const finalLocked = createQuermesseSaveStore(lockedStorage).load();
+    expect(finalLocked.bestScore).toBe(900);
+    expect(finalLocked.totalRuns).toBe(2);
+  });
+
+  it('automatically retries transient durable write failures with bounded backoff without dropping deltas', async () => {
+    let attempts = 0;
+    const storedBox: { value: QuermesseSaveData | null } = { value: null };
+    const flakyBackend: AtomicDurableBackend = {
+      isSeparateStore: true,
+      async read() {
+        return storedBox.value;
+      },
+      async transact(mutator) {
+        attempts += 1;
+        if (attempts === 1) throw new Error('TransientTransactionError');
+        storedBox.value = mutator(storedBox.value);
+        return storedBox.value;
+      },
+    };
+
+    const coord = new QuermesseSaveCoordinator({
+      storage: createMemoryStorage(),
+      durableBackend: flakyBackend,
+      retryDelaysMs: [10, 20],
+    });
+    coord.enqueueUpdate(coord.loadSync(), { bestScore: 1450, deltaRuns: 1, deltaPinatas: 1 });
+    await coord.flush();
+
+    expect(attempts).toBe(2);
+    expect(storedBox.value?.bestScore).toBe(1450);
+    expect(storedBox.value?.totalRuns).toBe(1);
+    expect(storedBox.value?.pinatasPopped).toBe(1);
+  });
+
+  it('guards disposed QuermesseAudio against StrictMode post-unmount unlock/groove/timer calls', async () => {
+    const fakeCtx1 = createFakeAudioContext();
+    const audio1 = new QuermesseAudio(new AudioEngine({ contextFactory: () => fakeCtx1, muted: false }));
+    audio1.dispose();
+    expect(audio1.isDisposed).toBe(true);
+    expect(await audio1.unlock()).toBe(false);
+    audio1.startForroGroove(1);
+    audio1.playPinataPop();
+    expect(fakeCtx1.oscillatorsStarted).toBe(0);
+
+    // Fresh instance recreated on remount operates cleanly
+    const fakeCtx2 = createFakeAudioContext();
+    const audio2 = new QuermesseAudio(new AudioEngine({ contextFactory: () => fakeCtx2, muted: false }));
+    expect(await audio2.unlock()).toBe(true);
+    audio2.playLaunch('espiga');
+    expect(fakeCtx2.oscillatorsStarted).toBeGreaterThan(0);
+    audio2.dispose();
   });
 });
