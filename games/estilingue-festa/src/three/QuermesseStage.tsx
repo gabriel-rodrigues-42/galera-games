@@ -1137,7 +1137,7 @@ function QuermesseWorld({
   return (
     <>
       <color attach="background" args={['#141838']} />
-      <fog attach="fog" args={['#1c1d42', 20, 42]} />
+      {!softGL && <fog attach="fog" args={['#1c1d42', 20, 42]} />}
 
       {/* Warm bonfire key + cool starry sky hemisphere (extra point lights hardware-only for 60fps SwiftShader) */}
       <hemisphereLight args={['#a9c6ff', '#8f471d', softGL ? 1.25 : 1.0]} />
@@ -1433,7 +1433,7 @@ export const QuermesseStage = memo(function QuermesseStage({
   const softDpr = useMemo(() => {
     if (!softGL || typeof window === 'undefined') return 1;
     const area = Math.max(1, window.innerWidth * window.innerHeight);
-    return Number(Math.max(0.45, Math.min(0.95, Math.sqrt(240_000 / area))).toFixed(2));
+    return Number(Math.max(0.38, Math.min(0.95, Math.sqrt(180_000 / area))).toFixed(2));
   }, [softGL]);
 
   const glConfig = useMemo(
