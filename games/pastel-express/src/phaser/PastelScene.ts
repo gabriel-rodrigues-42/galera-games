@@ -293,8 +293,8 @@ export class PastelScene extends Phaser.Scene {
           fontSize: '11px',
           fontStyle: 'bold',
           color: '#fff8ea',
-          stroke: '#2b1911',
-          strokeThickness: 3,
+          backgroundColor: 'rgba(34, 18, 10, 0.88)',
+          padding: { x: 6, y: 2 },
         })
         .setOrigin(0.5);
       const hitZone = this.add.zone(0, 0, 100, 120).setOrigin(0.5).setInteractive({ useHandCursor: true });

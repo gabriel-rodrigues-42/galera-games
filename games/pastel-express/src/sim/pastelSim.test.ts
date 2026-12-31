@@ -1,7 +1,37 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createMemoryStorage } from '@galera/save';
-import { GOLDEN_MIN, MAX_HEARTS, PastelSim, createPastelSaveStore, mergePastelSaveData } from './pastelSim';
+import {
+  GOLDEN_MIN,
+  MAX_HEARTS,
+  PastelSim,
+  SAVE_STORAGE_KEY,
+  createPastelSaveStore,
+  mergePastelSaveData,
+  type EnumerableStorageLike,
+  type LockManagerLike,
+} from './pastelSim';
 import { computeShiftGrade, getWaveSpec } from './recipes';
+
+function createEnumerableMemoryStorage(initial: Record<string, string> = {}): EnumerableStorageLike {
+  const map = new Map<string, string>(Object.entries(initial));
+  return {
+    get length() {
+      return map.size;
+    },
+    key(index: number) {
+      return Array.from(map.keys())[index] ?? null;
+    },
+    getItem(key: string) {
+      return map.has(key) ? map.get(key)! : null;
+    },
+    setItem(key: string, value: string) {
+      map.set(key, String(value));
+    },
+    removeItem(key: string) {
+      map.delete(key);
+    },
+  };
+}
 
 describe('Pastel Express! headless simulation', () => {
   it('starts with an opening golden pastel & waiting customer so first Express action scores genuinely', () => {
@@ -255,5 +285,172 @@ describe('Pastel Express! headless simulation', () => {
     const evs = sim.smartExpressAction();
     expect(evs.some((e) => e.type === 'new-best')).toBe(false);
     expect(sim.state.bestScore).toBe(5000);
+    sim.dispose();
+  });
+
+  it('defers writes on transient read failure (never clobbering a newer UTC daily record) and retries cleanly', () => {
+    vi.useFakeTimers();
+    try {
+      const backing = createEnumerableMemoryStorage({
+        [SAVE_STORAGE_KEY]: JSON.stringify({
+          _v: 1,
+          data: {
+            bestScore: 803,
+            dailyDate: '2026-12-31',
+            dailyBest: 803,
+            dailyBests: { '2026-12-31': 803 },
+          },
+        }),
+      });
+
+      let failReads = true;
+      let writesWhileFailing = 0;
+      const flaky: EnumerableStorageLike = {
+        get length() {
+          return backing.length;
+        },
+        key: (i) => backing.key!(i),
+        getItem(k) {
+          if (failReads) throw new Error('transient read error');
+          return backing.getItem(k);
+        },
+        setItem(k, v) {
+          if (failReads) writesWhileFailing++;
+          backing.setItem(k, v);
+        },
+        removeItem: (k) => backing.removeItem(k),
+      };
+
+      // Older UTC session scores ~218 while reads transiently throw
+      const olderSim = new PastelSim({
+        storage: flaky,
+        locks: null,
+        writerId: 'older-tab',
+        now: () => new Date('2026-12-30T23:00:00.000Z'),
+        seed: 7,
+      });
+      olderSim.start('daily');
+      olderSim.smartExpressAction();
+
+      // Zero writes occurred while read failed; newer 803 record on disk is 100% intact
+      expect(writesWhileFailing).toBe(0);
+      expect(olderSim.hasPendingPersist()).toBe(true);
+      const rawWhileFailing = createPastelSaveStore(backing).load();
+      expect(rawWhileFailing.bestScore).toBe(803);
+      expect(rawWhileFailing.dailyDate).toBe('2026-12-31');
+      expect(rawWhileFailing.dailyBest).toBe(803);
+
+      // Transient error clears -> bounded automatic retry merges without overwriting 803 / 2026-12-31
+      failReads = false;
+      vi.advanceTimersByTime(200);
+
+      expect(olderSim.hasPendingPersist()).toBe(false);
+      const afterRetry = createPastelSaveStore(backing).load();
+      expect(afterRetry.bestScore).toBe(803);
+      expect(afterRetry.dailyDate).toBe('2026-12-31');
+      expect(afterRetry.dailyBest).toBe(803);
+      expect(afterRetry.dailyBests['2026-12-30']).toBe(olderSim.state.score);
+      olderSim.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('preserves higher concurrent score under interleaved read-merge-write without Web Locks', () => {
+    const backing = createEnumerableMemoryStorage();
+
+    const simB = new PastelSim({
+      storage: backing,
+      locks: null,
+      writerId: 'tab-b',
+      seed: 202,
+    });
+    simB.start('normal');
+
+    let injectedInterleave = false;
+    const interleavedStorageForA: EnumerableStorageLike = {
+      get length() {
+        return backing.length;
+      },
+      key: (i) => backing.key!(i),
+      getItem: (k) => backing.getItem(k),
+      removeItem: (k) => backing.removeItem(k),
+      setItem(k, v) {
+        // Inject Tab B completing a 1,186 write RIGHT BEFORE Tab A writes canonical (803)
+        if (!injectedInterleave && k === SAVE_STORAGE_KEY) {
+          injectedInterleave = true;
+          const highRecord = {
+            bestScore: 1186,
+            bestCombo: 5,
+            bestServed: 6,
+            bestGolden: 4,
+            bestGradeRank: 3,
+            dailyDate: '2026-12-31',
+            dailyBest: 1186,
+            dailyBests: { '2026-12-31': 1186 },
+          };
+          const storeB = createPastelSaveStore(backing);
+          storeB.writeSlot('tab-b', highRecord);
+          storeB.writeCanonical(highRecord);
+        }
+        backing.setItem(k, v);
+      },
+    };
+
+    const simA = new PastelSim({
+      storage: interleavedStorageForA,
+      locks: null,
+      writerId: 'tab-a',
+      seed: 101,
+    });
+    simA.start('normal');
+    simA.smartExpressAction(); // triggers persistProgress on Tab A with ~218 (< 1186)
+
+    expect(injectedInterleave).toBe(true);
+    // Post-write reconciliation MUST restore canonical AND joined view to 1186!
+    const canonicalOnly = JSON.parse(backing.getItem(SAVE_STORAGE_KEY)!).data;
+    expect(canonicalOnly.bestScore).toBe(1186);
+    expect(createPastelSaveStore(backing).load().bestScore).toBe(1186);
+    expect(simA.state.bestScore).toBe(1186);
+
+    simA.dispose();
+    simB.dispose();
+  });
+
+  it('serializes concurrent cross-tab writes cleanly when Web Locks is available', async () => {
+    const backing = createEnumerableMemoryStorage();
+    let chain = Promise.resolve();
+    const lockQueue: LockManagerLike = {
+      request<T>(_name: string, cb: () => Promise<T> | T): Promise<T> {
+        const next = chain.then(() => cb());
+        chain = next.then(
+          () => undefined,
+          () => undefined,
+        );
+        return next;
+      },
+    };
+
+    const simA = new PastelSim({ storage: backing, locks: lockQueue, writerId: 'lock-a', seed: 11 });
+    const simB = new PastelSim({ storage: backing, locks: lockQueue, writerId: 'lock-b', seed: 22 });
+
+    simA.start('normal');
+    simB.start('normal');
+    simA.smartExpressAction();
+    // Advance simB to score higher than simA
+    simB.smartExpressAction();
+    for (let i = 0; i < 160; i++) {
+      simB.step(0.05);
+      if (i % 6 === 0) simB.smartExpressAction();
+    }
+    const peakScore = Math.max(simA.state.score, simB.state.score);
+    expect(peakScore).toBeGreaterThan(simA.state.score);
+
+    await Promise.all([simA.whenPersistSettled(), simB.whenPersistSettled()]);
+    const persisted = createPastelSaveStore(backing).load();
+    expect(persisted.bestScore).toBe(peakScore);
+
+    simA.dispose();
+    simB.dispose();
   });
 });

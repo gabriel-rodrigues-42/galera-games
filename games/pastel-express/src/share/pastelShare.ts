@@ -136,7 +136,7 @@ export async function sharePastelScore(
 ): Promise<ShareOutcome> {
   const canvas = renderPastelShareCard(payload);
   const baseUrl =
-    typeof window !== 'undefined' && window.location?.origin
+    typeof window !== 'undefined' && window.location?.origin && window.location.origin !== 'null'
       ? `${window.location.origin}${window.location.pathname}`
       : 'https://galera.games/pastel-express/';
   const challengeUrl = buildChallengeUrl(baseUrl, {

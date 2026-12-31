@@ -478,13 +478,23 @@ export function App() {
       },
     });
 
+    const onStorage = () => {
+      if (sim.syncFromStorage()) {
+        syncHud();
+      }
+    };
+    window.addEventListener('storage', onStorage);
+
     return () => {
       window.removeEventListener('resize', onResize);
+      window.removeEventListener('storage', onStorage);
       cancelAnimationFrame(padRaf);
       detachKb();
       unregisterQA();
       sceneRef.current = null;
       game.destroy(true);
+      if (simRef.current === sim) simRef.current = null;
+      sim.dispose();
       if (audioRef.current === audio) audioRef.current = null;
       audio.dispose();
     };

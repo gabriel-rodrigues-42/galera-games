@@ -223,9 +223,110 @@ export function mergePastelSaveData(a: PastelSaveData, b: PastelSaveData): Paste
   };
 }
 
-export function createPastelSaveStore(storage?: StorageLike): VersionedStore<PastelSaveData> {
-  return createVersionedStore<PastelSaveData>({
-    key: 'galera.pastel-express.v1',
+export const SAVE_STORAGE_KEY = 'galera.pastel-express.v1';
+const WRITER_KEY_PREFIX = `${SAVE_STORAGE_KEY}:tab:`;
+const LOCK_NAME = `${SAVE_STORAGE_KEY}:lock`;
+const MAX_RETRY_ATTEMPTS = 5;
+const BASE_RETRY_MS = 150;
+
+export interface EnumerableStorageLike extends StorageLike {
+  readonly length?: number;
+  key?(index: number): string | null;
+}
+
+export interface LockManagerLike {
+  request<T>(name: string, callback: () => Promise<T> | T): Promise<T>;
+}
+
+const memoryWriterKeyIndex = new WeakMap<StorageLike, Set<string>>();
+let writerCounter = 0;
+
+function createWriterId(): string {
+  writerCounter += 1;
+  try {
+    if (typeof globalThis !== 'undefined' && 'sessionStorage' in globalThis && globalThis.sessionStorage) {
+      const existing = globalThis.sessionStorage.getItem('galera.pastel-express.writerId');
+      if (existing && /^[a-z0-9_-]{4,48}$/i.test(existing)) {
+        return existing;
+      }
+      const generated = `t${Date.now().toString(36)}_${writerCounter}_${Math.floor(Math.random() * 1e9).toString(36)}`;
+      globalThis.sessionStorage.setItem('galera.pastel-express.writerId', generated);
+      return generated;
+    }
+  } catch {
+    /* sessionStorage unavailable in node or sandboxed iframe */
+  }
+  return `w${Date.now().toString(36)}_${writerCounter}_${Math.floor(Math.random() * 1e9).toString(36)}`;
+}
+
+function getDefaultStorageSafe(): EnumerableStorageLike | null {
+  try {
+    if (typeof globalThis !== 'undefined' && 'localStorage' in globalThis && globalThis.localStorage) {
+      return globalThis.localStorage as unknown as EnumerableStorageLike;
+    }
+  } catch {
+    /* blocked in private mode / sandbox */
+  }
+  return null;
+}
+
+function getDefaultLocksSafe(): LockManagerLike | null {
+  try {
+    if (
+      typeof navigator !== 'undefined' &&
+      navigator.locks &&
+      typeof navigator.locks.request === 'function'
+    ) {
+      return navigator.locks as unknown as LockManagerLike;
+    }
+  } catch {
+    /* Web Locks API unavailable */
+  }
+  return null;
+}
+
+function recordWriterKey(storage: StorageLike, key: string) {
+  let set = memoryWriterKeyIndex.get(storage);
+  if (!set) {
+    set = new Set<string>();
+    memoryWriterKeyIndex.set(storage, set);
+  }
+  set.add(key);
+}
+
+function listWriterKeys(storage: EnumerableStorageLike): { ok: true; keys: string[] } | { ok: false } {
+  const keys = new Set<string>();
+  const indexed = memoryWriterKeyIndex.get(storage);
+  if (indexed) {
+    for (const k of indexed) keys.add(k);
+  }
+  try {
+    if (typeof storage.length === 'number' && typeof storage.key === 'function') {
+      const len = storage.length;
+      for (let i = 0; i < len; i++) {
+        const k = storage.key(i);
+        if (typeof k === 'string' && k.startsWith(WRITER_KEY_PREFIX)) {
+          keys.add(k);
+        }
+      }
+    }
+    return { ok: true, keys: Array.from(keys) };
+  } catch {
+    return { ok: false };
+  }
+}
+
+export interface PastelSaveStore extends VersionedStore<PastelSaveData> {
+  readJoined(): { ok: true; data: PastelSaveData } | { ok: false };
+  writeSlot(writerId: string, state: PastelSaveData): boolean;
+  writeCanonical(state: PastelSaveData): boolean;
+}
+
+export function createPastelSaveStore(storage?: EnumerableStorageLike): PastelSaveStore {
+  const resolveStorage = (): EnumerableStorageLike | null => storage ?? getDefaultStorageSafe();
+
+  const base = createVersionedStore<PastelSaveData>({
+    key: SAVE_STORAGE_KEY,
     version: 1,
     storage,
     defaultState: () => ({
@@ -252,10 +353,82 @@ export function createPastelSaveStore(storage?: StorageLike): VersionedStore<Pas
       };
     },
   });
+
+  const readJoined = (): { ok: true; data: PastelSaveData } | { ok: false } => {
+    const target = resolveStorage();
+    if (!target) return { ok: false };
+    try {
+      const canonicalRaw = target.getItem(SAVE_STORAGE_KEY);
+      let joined = base.parse(canonicalRaw);
+
+      const writerList = listWriterKeys(target);
+      if (!writerList.ok) return { ok: false };
+
+      for (const wk of writerList.keys) {
+        const wRaw = target.getItem(wk);
+        if (wRaw !== null) {
+          joined = mergePastelSaveData(joined, base.parse(wRaw));
+        }
+      }
+      return { ok: true, data: joined };
+    } catch {
+      return { ok: false };
+    }
+  };
+
+  const writeSlot = (writerId: string, state: PastelSaveData): boolean => {
+    const target = resolveStorage();
+    if (!target) return false;
+    const slotKey = `${WRITER_KEY_PREFIX}${writerId}`;
+    try {
+      target.setItem(slotKey, JSON.stringify({ _v: 1, data: state }));
+      recordWriterKey(target, slotKey);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  const writeCanonical = (state: PastelSaveData): boolean => {
+    return base.save(state);
+  };
+
+  return {
+    parse: base.parse,
+    readJoined,
+    writeSlot,
+    writeCanonical,
+    load() {
+      const res = readJoined();
+      return res.ok ? res.data : base.parse(null);
+    },
+    save(state: PastelSaveData) {
+      return writeCanonical(state);
+    },
+    reset() {
+      const target = resolveStorage();
+      if (target) {
+        const listed = listWriterKeys(target);
+        if (listed.ok) {
+          for (const wk of listed.keys) {
+            try {
+              target.removeItem(wk);
+            } catch {
+              /* ignore cleanup errors */
+            }
+          }
+        }
+        memoryWriterKeyIndex.delete(target);
+      }
+      return base.reset();
+    },
+  };
 }
 
 export interface PastelSimOptions {
-  storage?: StorageLike;
+  storage?: EnumerableStorageLike;
+  locks?: LockManagerLike | null;
+  writerId?: string;
   now?: () => Date;
   seed?: number;
 }
@@ -276,21 +449,31 @@ function computeComboMultiplier(combo: number): number {
 }
 
 export class PastelSim {
-  private readonly store: VersionedStore<PastelSaveData>;
+  private readonly store: PastelSaveStore;
+  private readonly locks: LockManagerLike | null;
+  private readonly writerId: string;
   private readonly nowFn: () => Date;
   private readonly fixedSeed?: number;
   private rng: () => number;
   private saveData: PastelSaveData;
   private nextEntityId = 1;
   private announcedNewBest = false;
+  private pendingPersist = false;
+  private retryAttempts = 0;
+  private retryTimer: ReturnType<typeof setTimeout> | null = null;
+  private lockWriteChain: Promise<void> = Promise.resolve();
+  private disposed = false;
 
   state: PastelState;
 
   constructor(options: PastelSimOptions = {}) {
     this.store = createPastelSaveStore(options.storage);
+    this.locks = options.locks === undefined ? getDefaultLocksSafe() : options.locks;
+    this.writerId = options.writerId ?? createWriterId();
     this.nowFn = options.now ?? (() => new Date());
     this.fixedSeed = options.seed;
-    this.saveData = this.store.load();
+    const initialRead = this.store.readJoined();
+    this.saveData = initialRead.ok ? initialRead.data : this.store.parse(null);
 
     const daily = getDailySeed('pastel-express', this.nowFn());
     const initSeed = this.fixedSeed ?? daily.seed;
@@ -347,7 +530,192 @@ export class PastelSim {
     };
   }
 
+  hasPendingPersist(): boolean {
+    return this.pendingPersist;
+  }
+
+  dispose() {
+    this.disposed = true;
+    this.clearRetryTimer();
+  }
+
+  private clearRetryTimer() {
+    if (this.retryTimer !== null) {
+      clearTimeout(this.retryTimer);
+      this.retryTimer = null;
+    }
+  }
+
+  private scheduleRetryPersist() {
+    if (this.disposed || this.retryTimer !== null || this.retryAttempts >= MAX_RETRY_ATTEMPTS) {
+      return;
+    }
+    const delayMs = BASE_RETRY_MS * 2 ** this.retryAttempts;
+    this.retryAttempts += 1;
+    this.retryTimer = setTimeout(() => {
+      this.retryTimer = null;
+      if (this.disposed || !this.pendingPersist) return;
+      this.flushPendingSave();
+    }, delayMs);
+  }
+
+  private isEqualSave(a: PastelSaveData, b: PastelSaveData): boolean {
+    if (
+      a.bestScore !== b.bestScore ||
+      a.bestCombo !== b.bestCombo ||
+      a.bestServed !== b.bestServed ||
+      a.bestGolden !== b.bestGolden ||
+      a.bestGradeRank !== b.bestGradeRank ||
+      a.dailyDate !== b.dailyDate ||
+      a.dailyBest !== b.dailyBest
+    ) {
+      return false;
+    }
+    const keysA = Object.keys(a.dailyBests);
+    const keysB = Object.keys(b.dailyBests);
+    if (keysA.length !== keysB.length) return false;
+    for (const k of keysA) {
+      if (a.dailyBests[k] !== b.dailyBests[k]) return false;
+    }
+    return true;
+  }
+
+  /**
+   * Executes a single read-merge-write pass with zero blind overwrites:
+   * 1. Fails closed on any read error (never writes over unreadable storage).
+   * 2. Writes our monotonic per-writer CRDT slot first (cannot clobber other tabs).
+   * 3. Re-reads all slots + canonical immediately before writing canonical, then
+   *    re-verifies post-write and reconciles if an interleaved write raised any field.
+   */
+  private commitJoinedSync(): { committed: boolean; priorDiskBest: number } {
+    const read1 = this.store.readJoined();
+    if (!read1.ok) {
+      return { committed: false, priorDiskBest: this.saveData.bestScore };
+    }
+
+    const priorDiskBest = read1.data.bestScore;
+    let merged = mergePastelSaveData(read1.data, this.saveData);
+    this.saveData = merged;
+
+    // 1. Persist our non-colliding per-writer CRDT slot first
+    this.store.writeSlot(this.writerId, merged);
+
+    // 2. Bounded read-merge-write + post-write reconciliation loop for canonical key
+    let canonicalOk = false;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const preRead = this.store.readJoined();
+      if (!preRead.ok) {
+        return { committed: false, priorDiskBest };
+      }
+      merged = mergePastelSaveData(preRead.data, this.saveData);
+      this.saveData = merged;
+
+      if (!this.store.writeCanonical(merged)) {
+        return { committed: false, priorDiskBest };
+      }
+      // Keep writer slot synchronized with the merged join
+      this.store.writeSlot(this.writerId, merged);
+
+      const postRead = this.store.readJoined();
+      if (!postRead.ok) {
+        return { committed: false, priorDiskBest };
+      }
+      const reconciled = mergePastelSaveData(postRead.data, merged);
+      this.saveData = reconciled;
+      if (this.isEqualSave(reconciled, merged)) {
+        canonicalOk = true;
+        break;
+      }
+    }
+
+    this.state.bestScore = this.saveData.bestScore;
+    this.state.dailyBest = this.saveData.dailyBests[this.state.dailyDate] ?? 0;
+    return { committed: canonicalOk, priorDiskBest };
+  }
+
+  /**
+   * Synchronizes with external storage changes (e.g. another tab's `storage` event)
+   * and flushes any deferred save once transient errors recover.
+   */
+  flushPendingSave(): boolean {
+    if (this.disposed) return false;
+    if (this.locks) {
+      const quickRead = this.store.readJoined();
+      if (!quickRead.ok) {
+        this.pendingPersist = true;
+        this.scheduleRetryPersist();
+        return false;
+      }
+      this.saveData = mergePastelSaveData(quickRead.data, this.saveData);
+      this.state.bestScore = this.saveData.bestScore;
+      this.state.dailyBest = this.saveData.dailyBests[this.state.dailyDate] ?? 0;
+      this.store.writeSlot(this.writerId, this.saveData);
+      this.enqueueLockedReconcile();
+      return true;
+    }
+    const res = this.commitJoinedSync();
+    if (res.committed) {
+      this.pendingPersist = false;
+      this.retryAttempts = 0;
+      this.clearRetryTimer();
+      return true;
+    }
+    this.pendingPersist = true;
+    this.scheduleRetryPersist();
+    return false;
+  }
+
+  syncFromStorage(): boolean {
+    const read = this.store.readJoined();
+    if (!read.ok) return false;
+    this.saveData = mergePastelSaveData(this.saveData, read.data);
+    this.state.bestScore = this.saveData.bestScore;
+    this.state.dailyBest = this.saveData.dailyBests[this.state.dailyDate] ?? 0;
+    if (this.pendingPersist) {
+      this.flushPendingSave();
+    }
+    return true;
+  }
+
+  private enqueueLockedReconcile() {
+    if (!this.locks || this.disposed) return;
+    const locks = this.locks;
+    this.lockWriteChain = this.lockWriteChain
+      .then(() =>
+        locks.request(LOCK_NAME, () => {
+          if (this.disposed) return;
+          const res = this.commitJoinedSync();
+          if (res.committed) {
+            this.pendingPersist = false;
+            this.retryAttempts = 0;
+            this.clearRetryTimer();
+          } else {
+            this.pendingPersist = true;
+            this.scheduleRetryPersist();
+          }
+        }),
+      )
+      .catch(() => {
+        if (this.disposed) return;
+        const res = this.commitJoinedSync();
+        if (res.committed) {
+          this.pendingPersist = false;
+          this.retryAttempts = 0;
+          this.clearRetryTimer();
+        } else {
+          this.pendingPersist = true;
+          this.scheduleRetryPersist();
+        }
+      });
+  }
+
+  whenPersistSettled(): Promise<void> {
+    return this.lockWriteChain;
+  }
+
   private persistProgress(isFinal = false): number {
+    const priorMemoryBest = this.saveData.bestScore;
+
     const candidateDailyBests: Record<string, number> = { ...this.saveData.dailyBests };
     if (this.state.mode === 'daily' && this.state.score > 0 && isIsoDateKey(this.state.dailyDate)) {
       candidateDailyBests[this.state.dailyDate] = Math.max(
@@ -370,13 +738,41 @@ export class PastelSim {
       dailyBests: normalized.dailyBests,
     };
 
-    const latestOnDisk = this.store.load();
-    const priorKnownBest = Math.max(this.saveData.bestScore, latestOnDisk.bestScore);
-    this.saveData = mergePastelSaveData(latestOnDisk, candidate);
-    this.store.save(this.saveData);
-
+    // Update in-memory monotonic state immediately so HUD reflects progress cleanly
+    this.saveData = mergePastelSaveData(this.saveData, candidate);
     this.state.bestScore = this.saveData.bestScore;
     this.state.dailyBest = this.saveData.dailyBests[this.state.dailyDate] ?? 0;
+
+    if (this.locks) {
+      // With Web Locks available: read once cleanly before writing our own non-colliding
+      // writer slot synchronously (survives immediate page reload), and serialize the
+      // canonical read-merge-write strictly inside the Web Lock.
+      const quickRead = this.store.readJoined();
+      if (!quickRead.ok) {
+        this.pendingPersist = true;
+        this.scheduleRetryPersist();
+        return priorMemoryBest;
+      }
+      const priorKnownBest = Math.max(priorMemoryBest, quickRead.data.bestScore);
+      this.saveData = mergePastelSaveData(quickRead.data, this.saveData);
+      this.state.bestScore = this.saveData.bestScore;
+      this.state.dailyBest = this.saveData.dailyBests[this.state.dailyDate] ?? 0;
+      this.store.writeSlot(this.writerId, this.saveData);
+      this.enqueueLockedReconcile();
+      return priorKnownBest;
+    }
+
+    // Without Web Locks: synchronous fail-closed read + per-writer slot + reconciled canonical write
+    const res = this.commitJoinedSync();
+    const priorKnownBest = Math.max(priorMemoryBest, res.priorDiskBest);
+    if (res.committed) {
+      this.pendingPersist = false;
+      this.retryAttempts = 0;
+      this.clearRetryTimer();
+    } else {
+      this.pendingPersist = true;
+      this.scheduleRetryPersist();
+    }
     return priorKnownBest;
   }
 
@@ -392,7 +788,7 @@ export class PastelSim {
     this.rng = createMulberry32(seed);
     this.nextEntityId = 1;
     this.announcedNewBest = false;
-    this.saveData = mergePastelSaveData(this.saveData, this.store.load());
+    this.syncFromStorage();
 
     const duration = mode === 'daily' ? DAILY_SHIFT_SEC : NORMAL_SHIFT_SEC;
     const wave0 = getWaveSpec(0);
