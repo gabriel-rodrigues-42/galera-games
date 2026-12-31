@@ -1,6 +1,6 @@
 {
   "slug": "pastel-express",
-  "totalBytes": 1564037,
+  "totalBytes": 1707026,
   "assets": [
     {
       "id": "portal-card",
@@ -113,6 +113,20 @@
       "width": 160,
       "height": 160,
       "bytes": 37536
+    },
+    {
+      "id": "bandeja-pastel",
+      "file": "assets/bandeja-pastel.png",
+      "width": 384,
+      "height": 180,
+      "bytes": 79368
+    },
+    {
+      "id": "moenda-cana",
+      "file": "assets/moenda-cana.png",
+      "width": 320,
+      "height": 180,
+      "bytes": 63621
     }
   ]
 }

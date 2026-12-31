@@ -214,4 +214,46 @@ describe('Pastel Express! headless simulation', () => {
     expect(computeShiftGrade(700, 4, 1, 1)).toBe('B');
     expect(computeShiftGrade(200, 1, 0, 3)).toBe('C');
   });
+
+  it('preserves in-memory high scores across transient storage read failures and ignores non-finite dt', () => {
+    const backing = createMemoryStorage();
+    let failReads = false;
+    const flakyStorage = {
+      getItem(k: string) {
+        if (failReads) throw new Error('transient read error');
+        return backing.getItem(k);
+      },
+      setItem(k: string, v: string) {
+        backing.setItem(k, v);
+      },
+      removeItem(k: string) {
+        backing.removeItem(k);
+      },
+    };
+
+    const sim = new PastelSim({ storage: flakyStorage, seed: 55 });
+    sim.start('normal');
+    sim.smartExpressAction();
+    const firstBest = sim.state.bestScore;
+    expect(firstBest).toBeGreaterThan(0);
+
+    // Non-finite dt must be safely ignored
+    const prevElapsed = sim.state.elapsedSec;
+    sim.step(Number.NaN);
+    sim.step(Number.POSITIVE_INFINITY);
+    expect(sim.state.elapsedSec).toBe(prevElapsed);
+
+    // Simulate transient read failure on restart: in-memory bestScore must survive!
+    failReads = true;
+    sim.start('normal');
+    expect(sim.state.bestScore).toBe(firstBest);
+    failReads = false;
+
+    // Simulate another tab writing a higher bestScore: lower serve must NOT trigger false new-best
+    const store = createPastelSaveStore(backing);
+    store.save({ ...store.load(), bestScore: 5000 });
+    const evs = sim.smartExpressAction();
+    expect(evs.some((e) => e.type === 'new-best')).toBe(false);
+    expect(sim.state.bestScore).toBe(5000);
+  });
 });

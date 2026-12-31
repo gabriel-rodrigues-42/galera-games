@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { isQueryMuted } from '@galera/audio';
 import { GameShell, registerGaleraQA } from '@galera/game-kit';
 import { GamepadPoller, HapticsEngine, KeyboardController, cycleMenuFocus } from '@galera/input';
-import { ModalViewport } from '@galera/ui';
+import { getDailySeed } from '@galera/save';
 import Phaser from 'phaser';
 import {
   Flame,
@@ -21,7 +21,16 @@ import { PastelAudio } from './audio/pastelAudio';
 import { MANIFEST } from './manifest';
 import { PastelScene } from './phaser/PastelScene';
 import { renderPastelShareCard, sharePastelScore } from './share/pastelShare';
-import { MAX_DRINKS, PastelSim, type GameMode, type GamePhase, type PastelSimEvent } from './sim/pastelSim';
+import {
+  MAX_DRINKS,
+  MAX_HEARTS,
+  NORMAL_SHIFT_SEC,
+  PastelSim,
+  createPastelSaveStore,
+  type GameMode,
+  type GamePhase,
+  type PastelSimEvent,
+} from './sim/pastelSim';
 import { FILLING_IDS, FILLING_SPECS, getGradeLabel, type FillingId, type ShiftGrade } from './sim/recipes';
 
 interface HudSnapshot {
@@ -47,6 +56,35 @@ interface HudSnapshot {
   endReason: 'time' | 'reputation' | null;
   hasReadyFryer: boolean;
   hasBurntFryer: boolean;
+}
+
+function createInitialHud(): HudSnapshot {
+  const daily = getDailySeed('pastel-express');
+  const saved = createPastelSaveStore().load();
+  return {
+    phase: 'title',
+    mode: 'normal',
+    score: 0,
+    bestScore: saved.bestScore,
+    dailyBest: saved.dailyBests[daily.dateKey] ?? 0,
+    dailyCode: daily.code,
+    timeLeftSec: NORMAL_SHIFT_SEC,
+    hearts: MAX_HEARTS,
+    maxHearts: MAX_HEARTS,
+    combo: 0,
+    maxCombo: 0,
+    feverMultiplier: 1.0,
+    wave: 1,
+    waveLabel: 'Manhã Calma',
+    servedCount: 0,
+    goldenCount: 0,
+    drinksReady: 0,
+    drinkBrewing: false,
+    grade: 'C',
+    endReason: null,
+    hasReadyFryer: false,
+    hasBurntFryer: false,
+  };
 }
 
 function readHud(sim: PastelSim): HudSnapshot {
@@ -99,7 +137,7 @@ export function App() {
     return hapticsRef.current;
   }, []);
 
-  const [hud, setHud] = useState<HudSnapshot>(() => readHud(new PastelSim()));
+  const [hud, setHud] = useState<HudSnapshot>(() => createInitialHud());
   const [muted, setMuted] = useState<boolean>(() => isQueryMuted());
   const [shareFeedback, setShareFeedback] = useState<string>('');
 
@@ -315,17 +353,18 @@ export function App() {
         void audio.unlock();
       },
       onAction: (code) => {
-        if (sim.state.phase === 'title' || sim.state.phase === 'gameover') {
+        if (code === 'Escape' || code === 'KeyP') {
+          if (sim.state.phase === 'playing' || sim.state.phase === 'paused') {
+            togglePause();
+            return;
+          }
+        }
+        if (sim.state.phase !== 'playing') {
           if (code === 'ArrowRight' || code === 'ArrowDown') cycleMenuFocus(1);
           else if (code === 'ArrowLeft' || code === 'ArrowUp') cycleMenuFocus(-1);
-          else if (code === 'Enter') cycleMenuFocus(0);
+          else if (code === 'Enter' || code === 'Space') cycleMenuFocus(0);
           return;
         }
-        if (code === 'Escape' || code === 'KeyP') {
-          togglePause();
-          return;
-        }
-        if (sim.state.phase !== 'playing') return;
 
         if (code === 'Digit1' || code === 'Numpad1') dispatchAction(sim.dropFilling('carne'));
         else if (code === 'Digit2' || code === 'Numpad2') dispatchAction(sim.dropFilling('queijo'));
@@ -334,6 +373,7 @@ export function App() {
         else if (code === 'KeyF') dispatchAction(sim.pullBestFryer());
         else if (code === 'KeyC') dispatchAction(sim.pressDrink());
         else if (code === 'KeyX') dispatchAction(sim.discardAnyBurnt());
+        else if (code === 'KeyE') dispatchAction(sim.serveCustomer(sim.state.focusedCustomerSlot));
         else if (code === 'Space' || code === 'Enter') dispatchAction(sim.smartExpressAction());
         else if (code === 'ArrowLeft' || code === 'KeyA') {
           sim.cycleFocus(-1);
@@ -351,16 +391,37 @@ export function App() {
     const pollPad = () => {
       const snap = gamepad.poll();
       if (snap.connected) {
-        if (snap.justPressed[6]) togglePause();
-        if (sim.state.phase === 'playing') {
+        const anyJustPressed = snap.justPressed.some(Boolean);
+        if (anyJustPressed) {
+          void audio.unlock();
+        }
+        if (snap.justPressed[6] && (sim.state.phase === 'playing' || sim.state.phase === 'paused')) {
+          togglePause();
+        } else if (sim.state.phase === 'playing') {
           if (snap.justPressed[0]) dispatchAction(sim.smartExpressAction());
           else if (snap.justPressed[1]) dispatchAction(sim.pressDrink());
           else if (snap.justPressed[2]) dispatchAction(sim.pullBestFryer());
           else if (snap.justPressed[3]) dispatchAction(sim.discardAnyBurnt());
-          else if (snap.justPressed[9]) sim.cycleFocus(-1);
-          else if (snap.justPressed[10]) sim.cycleFocus(1);
-        } else if (snap.justPressed[0]) {
-          startGame(sim.state.mode);
+          else if (snap.justPressed[5]) dispatchAction(sim.serveCustomer(sim.state.focusedCustomerSlot));
+          else if (snap.justPressed[9]) {
+            sim.cycleFocus(-1);
+            syncHud();
+          } else if (snap.justPressed[10]) {
+            sim.cycleFocus(1);
+            syncHud();
+          }
+        } else {
+          // Menu navigation across title, paused, and gameover overlays
+          if (snap.justPressed[7] || snap.justPressed[9]) cycleMenuFocus(-1);
+          else if (snap.justPressed[8] || snap.justPressed[10]) cycleMenuFocus(1);
+          else if (snap.justPressed[0]) {
+            if (!cycleMenuFocus(0)) {
+              if (sim.state.phase === 'paused') togglePause();
+              else startGame(sim.state.mode);
+            }
+          } else if (snap.justPressed[1] && sim.state.phase === 'paused') {
+            togglePause();
+          }
         }
       }
       padRaf = requestAnimationFrame(pollPad);
@@ -424,9 +485,12 @@ export function App() {
       unregisterQA();
       sceneRef.current = null;
       game.destroy(true);
+      if (audioRef.current === audio) audioRef.current = null;
       audio.dispose();
     };
   }, [dispatchAction, getAudio, getSim, processAudioAndHaptics, startGame, syncHud, togglePause]);
+
+  const isFever = hud.feverMultiplier >= 2.0;
 
   return (
     <GameShell
@@ -440,61 +504,77 @@ export function App() {
         }
       }}
     >
-      <div className="pe-root">
+      <div className={`pe-root ${isFever && hud.phase === 'playing' ? 'is-fever' : ''}`}>
         <div ref={mountRef} className="pe-canvas-host" />
 
-        {/* TOP HUD BAR (Playing & Paused) */}
+        {/* TOP HUD BAR (Playing & Paused) — 2-tier responsive portrait layout prevents ANY clipping */}
         {(hud.phase === 'playing' || hud.phase === 'paused') && (
           <header className="pe-hud" aria-label="Placar da Barraca">
-            <div className="pe-hud-cluster pe-hud-left">
-              <div className="pe-pill pe-score-pill">
-                <Trophy size={15} className="pe-icon-gold" />
-                <span className="pe-val">{hud.score}</span>
-                {hud.combo >= 2 && (
-                  <span className="pe-combo-chip">
-                    <Flame size={12} /> x{hud.feverMultiplier.toFixed(1)}
-                  </span>
-                )}
+            <div className="pe-hud-row-main">
+              <div className="pe-hud-cluster pe-hud-left">
+                <div className={`pe-pill pe-score-pill ${isFever ? 'is-fever-pill' : ''}`}>
+                  <Trophy size={15} className="pe-icon-gold" />
+                  <span className="pe-val">{hud.score}</span>
+                  {hud.combo >= 2 && (
+                    <span className="pe-combo-chip pe-combo-inline">
+                      <Flame size={12} /> x{hud.feverMultiplier.toFixed(1)}
+                    </span>
+                  )}
+                </div>
+                <div className="pe-pill pe-wave-pill pe-wave-inline">
+                  <span>Onda {hud.wave}</span>
+                  <span className="pe-wave-sub">· {hud.waveLabel}</span>
+                </div>
               </div>
-              <div className="pe-pill pe-wave-pill">
-                <span>Onda {hud.wave}</span>
-                <span className="pe-wave-sub">· {hud.waveLabel}</span>
+
+              <div className="pe-hud-cluster pe-hud-right">
+                <div className={`pe-pill pe-timer-pill ${hud.timeLeftSec <= 15 ? 'is-urgent' : ''}`}>
+                  <span>{hud.timeLeftSec}s</span>
+                </div>
+                <div
+                  className="pe-pill pe-hearts-pill"
+                  aria-label={`Reputação ${hud.hearts} de ${hud.maxHearts}`}
+                >
+                  {Array.from({ length: hud.maxHearts }, (_, i) => (
+                    <Heart
+                      key={i}
+                      size={14}
+                      className={i < hud.hearts ? 'pe-heart-on' : 'pe-heart-off'}
+                      fill={i < hud.hearts ? 'currentColor' : 'none'}
+                    />
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  className="pe-icon-btn"
+                  onClick={toggleMute}
+                  aria-label={muted ? 'Ativar som' : 'Silenciar som'}
+                >
+                  {muted ? <VolumeX size={16} /> : <Volume2 size={16} />}
+                </button>
+                <button
+                  type="button"
+                  className="pe-icon-btn"
+                  onClick={togglePause}
+                  aria-label={hud.phase === 'paused' ? 'Retomar turno' : 'Pausar turno'}
+                >
+                  {hud.phase === 'paused' ? <Play size={16} /> : <Pause size={16} />}
+                </button>
               </div>
             </div>
 
-            <div className="pe-hud-cluster pe-hud-right">
-              <div className={`pe-pill pe-timer-pill ${hud.timeLeftSec <= 15 ? 'is-urgent' : ''}`}>
-                <span>{hud.timeLeftSec}s</span>
+            {/* Compact mobile portrait sub-row for Wave & Febre Combo so top row NEVER clips */}
+            <div className="pe-hud-row-sub">
+              <div className="pe-pill pe-wave-pill pe-sub-pill">
+                <span>
+                  Onda {hud.wave} · {hud.waveLabel}
+                </span>
               </div>
-              <div
-                className="pe-pill pe-hearts-pill"
-                aria-label={`Reputação ${hud.hearts} de ${hud.maxHearts}`}
-              >
-                {Array.from({ length: hud.maxHearts }, (_, i) => (
-                  <Heart
-                    key={i}
-                    size={14}
-                    className={i < hud.hearts ? 'pe-heart-on' : 'pe-heart-off'}
-                    fill={i < hud.hearts ? 'currentColor' : 'none'}
-                  />
-                ))}
-              </div>
-              <button
-                type="button"
-                className="pe-icon-btn"
-                onClick={toggleMute}
-                aria-label={muted ? 'Ativar som' : 'Silenciar som'}
-              >
-                {muted ? <VolumeX size={16} /> : <Volume2 size={16} />}
-              </button>
-              <button
-                type="button"
-                className="pe-icon-btn"
-                onClick={togglePause}
-                aria-label={hud.phase === 'paused' ? 'Retomar turno' : 'Pausar turno'}
-              >
-                {hud.phase === 'paused' ? <Play size={16} /> : <Pause size={16} />}
-              </button>
+              {hud.combo >= 2 && (
+                <span className={`pe-combo-chip pe-sub-combo ${isFever ? 'is-fever-chip' : ''}`}>
+                  <Flame size={12} /> {isFever ? 'FEBRE ' : ''}x{hud.feverMultiplier.toFixed(1)}
+                </span>
+              )}
             </div>
           </header>
         )}
@@ -544,7 +624,7 @@ export function App() {
         {/* TITLE OVERLAY (Animated live stall visible behind!) */}
         {hud.phase === 'title' && (
           <div className="pe-title-wrap" data-menu>
-            <div className="pe-title-card" role="dialog" aria-label="Pastel Express!">
+            <div className="pe-title-card" role="dialog" aria-modal="true" aria-label="Pastel Express!">
               <div className="pe-awning-strip" aria-hidden="true" />
               <div className="pe-title-body">
                 <div className="pe-badge-row">
@@ -579,7 +659,8 @@ export function App() {
                 </div>
 
                 <div className="pe-hint-line">
-                  <span>1–4 Recheio · C Caldo · Espaço Servir</span>
+                  <span className="pe-desktop-hint">1–4 Recheio · C Caldo · Espaço Servir</span>
+                  <span className="pe-touch-hint">Toque para fritar, moer e servir!</span>
                   <button type="button" className="pe-mute-inline" onClick={toggleMute}>
                     {muted ? <VolumeX size={14} /> : <Volume2 size={14} />}
                     <span>{muted ? 'Mudo' : 'Som'}</span>
@@ -590,76 +671,111 @@ export function App() {
           </div>
         )}
 
-        {/* PAUSE MODAL */}
+        {/* PAUSE MODAL (Warm striped-awning barraca style) */}
         {hud.phase === 'paused' && (
-          <ModalViewport title="Turno Pausado">
-            <div className="pe-modal-body" data-menu>
-              <p className="pe-modal-copy">
-                Pontuação atual: <strong>{hud.score}</strong> · Onda <strong>{hud.wave}</strong>
-              </p>
-              <div className="pe-cta-row">
-                <button type="button" className="pe-btn pe-btn-primary" onClick={togglePause}>
-                  <Play size={16} />
-                  <span>Continuar</span>
-                </button>
-                <button type="button" className="pe-btn pe-btn-secondary" onClick={() => startGame(hud.mode)}>
-                  <RotateCcw size={16} />
-                  <span>Reiniciar</span>
-                </button>
+          <div className="pe-title-wrap" data-menu>
+            <div
+              className="pe-title-card pe-modal-card"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Turno Pausado"
+            >
+              <div className="pe-awning-strip" aria-hidden="true" />
+              <div className="pe-title-body">
+                <span className="pe-tag-pill pe-tag-gold">PAUSA NA BARRACA</span>
+                <h2 className="pe-modal-title">Turno Pausado</h2>
+                <p className="pe-modal-copy">
+                  Pontuação atual: <strong>{hud.score}</strong> · Onda <strong>{hud.wave}</strong>
+                </p>
+                <div className="pe-cta-row">
+                  <button type="button" className="pe-btn pe-btn-primary" onClick={togglePause}>
+                    <Play size={16} />
+                    <span>Continuar</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="pe-btn pe-btn-secondary"
+                    onClick={() => startGame(hud.mode)}
+                  >
+                    <RotateCcw size={16} />
+                    <span>Reiniciar</span>
+                  </button>
+                </div>
               </div>
             </div>
-          </ModalViewport>
+          </div>
         )}
 
-        {/* END OF SHIFT / GAMEOVER MODAL */}
+        {/* END OF SHIFT / GAMEOVER MODAL (Warm striped-awning barraca style) */}
         {hud.phase === 'gameover' && (
-          <ModalViewport title={hud.endReason === 'reputation' ? 'Fila Impaciente!' : 'Fim do Turno!'}>
-            <div className="pe-modal-body" data-menu>
-              <div className="pe-grade-banner">
-                <span className={`pe-grade-badge grade-${hud.grade}`}>{hud.grade}</span>
-                <div className="pe-grade-info">
-                  <strong>{getGradeLabel(hud.grade)}</strong>
-                  <span>{hud.mode === 'daily' ? `Feira de Domingo #${hud.dailyCode}` : 'Turno Livre'}</span>
+          <div className="pe-title-wrap" data-menu>
+            <div
+              className="pe-title-card pe-modal-card"
+              role="dialog"
+              aria-modal="true"
+              aria-label={hud.endReason === 'reputation' ? 'Fila Impaciente!' : 'Fim do Turno!'}
+            >
+              <div className="pe-awning-strip" aria-hidden="true" />
+              <div className="pe-title-body">
+                <div className="pe-badge-row">
+                  <span className="pe-tag-pill">
+                    {hud.mode === 'daily' ? `FEIRA DE DOMINGO #${hud.dailyCode}` : 'RESUMO DO TURNO'}
+                  </span>
                 </div>
-                <div className="pe-grade-score">
-                  <strong>{hud.score}</strong>
-                  <span>pts</span>
-                </div>
-              </div>
+                <h2 className="pe-modal-title">
+                  {hud.endReason === 'reputation' ? 'Fila Impaciente!' : 'Fim do Turno!'}
+                </h2>
 
-              <div className="pe-summary-grid">
-                <div>
-                  <span>Pastéis</span>
-                  <strong>{hud.servedCount}</strong>
+                <div className="pe-grade-banner">
+                  <span className={`pe-grade-badge grade-${hud.grade}`}>{hud.grade}</span>
+                  <div className="pe-grade-info">
+                    <strong>{getGradeLabel(hud.grade)}</strong>
+                    <span>Nota da Barraca</span>
+                  </div>
+                  <div className="pe-grade-score">
+                    <strong>{hud.score}</strong>
+                    <span>pts</span>
+                  </div>
                 </div>
-                <div>
-                  <span>Dourados</span>
-                  <strong>{hud.goldenCount}</strong>
-                </div>
-                <div>
-                  <span>Combo</span>
-                  <strong>x{hud.maxCombo}</strong>
-                </div>
-                <div>
-                  <span>Recorde</span>
-                  <strong>{hud.bestScore}</strong>
-                </div>
-              </div>
 
-              <div className="pe-cta-row">
-                <button type="button" className="pe-btn pe-btn-primary" onClick={() => startGame(hud.mode)}>
-                  <RotateCcw size={16} />
-                  <span>Novo Turno</span>
-                </button>
-                <button type="button" className="pe-btn pe-btn-share" onClick={() => void handleShare(false)}>
-                  <Share2 size={16} />
-                  <span>Compartilhar</span>
-                </button>
-              </div>
+                <div className="pe-summary-grid">
+                  <div>
+                    <span>Pastéis</span>
+                    <strong>{hud.servedCount}</strong>
+                  </div>
+                  <div>
+                    <span>Dourados</span>
+                    <strong>{hud.goldenCount}</strong>
+                  </div>
+                  <div>
+                    <span>Combo</span>
+                    <strong>x{hud.maxCombo}</strong>
+                  </div>
+                  <div>
+                    <span>Recorde</span>
+                    <strong>{hud.bestScore}</strong>
+                  </div>
+                </div>
 
-              {shareFeedback && <p className="pe-share-note">{shareFeedback}</p>}
+                <div className="pe-cta-row">
+                  <button type="button" className="pe-btn pe-btn-primary" onClick={() => startGame(hud.mode)}>
+                    <RotateCcw size={16} />
+                    <span>Novo Turno</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="pe-btn pe-btn-share"
+                    onClick={() => void handleShare(false)}
+                  >
+                    <Share2 size={16} />
+                    <span>Compartilhar</span>
+                  </button>
+                </div>
+
+                {shareFeedback && <p className="pe-share-note">{shareFeedback}</p>}
+              </div>
             </div>
-          </ModalViewport>
+          </div>
         )}
       </div>
     </GameShell>

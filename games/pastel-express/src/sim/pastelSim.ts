@@ -209,11 +209,14 @@ export function mergePastelSaveData(a: PastelSaveData, b: PastelSaveData): Paste
   const normalizedB = normalizeDailyBests(normalized.dailyBests, b.dailyDate, b.dailyBest);
 
   return {
-    bestScore: Math.max(a.bestScore, b.bestScore),
-    bestCombo: Math.max(a.bestCombo, b.bestCombo),
-    bestServed: Math.max(a.bestServed, b.bestServed),
-    bestGolden: Math.max(a.bestGolden, b.bestGolden),
-    bestGradeRank: Math.max(a.bestGradeRank, b.bestGradeRank),
+    bestScore: Math.max(
+      clampInt(a.bestScore, 0, MAX_SAFE_SCORE, 0),
+      clampInt(b.bestScore, 0, MAX_SAFE_SCORE, 0),
+    ),
+    bestCombo: Math.max(clampInt(a.bestCombo, 0, 999, 0), clampInt(b.bestCombo, 0, 999, 0)),
+    bestServed: Math.max(clampInt(a.bestServed, 0, 9999, 0), clampInt(b.bestServed, 0, 9999, 0)),
+    bestGolden: Math.max(clampInt(a.bestGolden, 0, 9999, 0), clampInt(b.bestGolden, 0, 9999, 0)),
+    bestGradeRank: Math.max(clampInt(a.bestGradeRank, 0, 4, 0), clampInt(b.bestGradeRank, 0, 4, 0)),
     dailyDate: normalizedB.dailyDate,
     dailyBest: normalizedB.dailyBest,
     dailyBests: normalizedB.dailyBests,
@@ -344,7 +347,7 @@ export class PastelSim {
     };
   }
 
-  private persistProgress(isFinal = false) {
+  private persistProgress(isFinal = false): number {
     const candidateDailyBests: Record<string, number> = { ...this.saveData.dailyBests };
     if (this.state.mode === 'daily' && this.state.score > 0 && isIsoDateKey(this.state.dailyDate)) {
       candidateDailyBests[this.state.dailyDate] = Math.max(
@@ -368,11 +371,13 @@ export class PastelSim {
     };
 
     const latestOnDisk = this.store.load();
+    const priorKnownBest = Math.max(this.saveData.bestScore, latestOnDisk.bestScore);
     this.saveData = mergePastelSaveData(latestOnDisk, candidate);
     this.store.save(this.saveData);
 
     this.state.bestScore = this.saveData.bestScore;
     this.state.dailyBest = this.saveData.dailyBests[this.state.dailyDate] ?? 0;
+    return priorKnownBest;
   }
 
   start(mode: GameMode = 'normal'): PastelSimEvent[] {
@@ -387,7 +392,7 @@ export class PastelSim {
     this.rng = createMulberry32(seed);
     this.nextEntityId = 1;
     this.announcedNewBest = false;
-    this.saveData = this.store.load();
+    this.saveData = mergePastelSaveData(this.saveData, this.store.load());
 
     const duration = mode === 'daily' ? DAILY_SHIFT_SEC : NORMAL_SHIFT_SEC;
     const wave0 = getWaveSpec(0);
@@ -594,9 +599,8 @@ export class PastelSim {
       multiplier: this.state.feverMultiplier,
     });
 
-    const prevBest = this.saveData.bestScore;
-    this.persistProgress(false);
-    if (!this.announcedNewBest && this.state.score > prevBest && prevBest > 0) {
+    const priorKnownBest = this.persistProgress(false);
+    if (!this.announcedNewBest && this.state.score > priorKnownBest && priorKnownBest > 0) {
       this.announcedNewBest = true;
       events.push({ type: 'new-best', score: this.state.score });
     }
@@ -834,6 +838,22 @@ export class PastelSim {
   smartExpressAction(): PastelSimEvent[] {
     if (this.state.phase !== 'playing') return [];
 
+    // 0. Respect focused customer slot first if they can be immediately served
+    const focused = this.state.customers[this.state.focusedCustomerSlot];
+    if (focused) {
+      const canServeFocusedPastel =
+        !focused.pastelServed &&
+        (this.state.fryers.some(
+          (f) => (f.state === 'golden' || f.state === 'done') && f.filling === focused.filling,
+        ) ||
+          this.state.rack.some((r) => r.filling === focused.filling));
+      const canServeFocusedDrink =
+        focused.wantsDrink && !focused.drinkServed && this.state.drinkPress.readyCups > 0;
+      if (canServeFocusedPastel || canServeFocusedDrink) {
+        return this.serveCustomer(focused.slot);
+      }
+    }
+
     // 1. Pull golden pastel matching any waiting customer
     const goldenMatch = this.state.fryers.find(
       (f) =>
@@ -899,7 +919,7 @@ export class PastelSim {
 
   step(dtRaw: number): PastelSimEvent[] {
     const events: PastelSimEvent[] = [];
-    if (this.state.phase !== 'playing') return events;
+    if (this.state.phase !== 'playing' || !Number.isFinite(dtRaw)) return events;
 
     const dt = Math.min(Math.max(dtRaw, 0), 0.05);
     if (dt <= 0) return events;
@@ -994,8 +1014,11 @@ export class PastelSim {
       }
     }
 
-    // 5. Spawn new customers
-    const activeCount = this.state.customers.filter(Boolean).length;
+    // 5. Spawn new customers (zero-alloc count)
+    let activeCount = 0;
+    for (let i = 0; i < CUSTOMER_SLOTS; i++) {
+      if (this.state.customers[i] !== null) activeCount++;
+    }
     if (activeCount < waveSpec.maxCustomers) {
       this.state.nextSpawnTimer -= dt;
       if (this.state.nextSpawnTimer <= 0 || activeCount === 0) {
