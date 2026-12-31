@@ -35,6 +35,8 @@ export class TrucoScene extends Phaser.Scene {
   private tableVignette: Phaser.GameObjects.Graphics | null = null;
   private centerPlayZone: Phaser.GameObjects.Zone | null = null;
   private playMatGraphics: Phaser.GameObjects.Graphics | null = null;
+  private trucoRimGlow: Phaser.GameObjects.Graphics | null = null;
+  private trucoBadgeContainer: Phaser.GameObjects.Container | null = null;
 
   private demoGroup: Phaser.GameObjects.Container | null = null;
   private demoCards: DemoCardVisual[] = [];
@@ -46,6 +48,7 @@ export class TrucoScene extends Phaser.Scene {
   private handContainer: Phaser.GameObjects.Container | null = null;
   private playedContainer: Phaser.GameObjects.Container | null = null;
   private fxContainer: Phaser.GameObjects.Container | null = null;
+  private activeBanner: Phaser.GameObjects.Container | null = null;
 
   private scoreBannerContainer: Phaser.GameObjects.Container | null = null;
   private scoreBannerBg: Phaser.GameObjects.Graphics | null = null;
@@ -60,10 +63,22 @@ export class TrucoScene extends Phaser.Scene {
   private trucoFlashAlpha = 0;
   private trucoFlashRect: Phaser.GameObjects.Rectangle | null = null;
   private assetsReady = false;
+  private cleanedUp = false;
   private elapsedTime = 0;
   private fpsAccum = 0;
   private fpsFrames = 0;
   private cachedCardTextureKeys = new Set<string>();
+
+  private reducedMotion = false;
+  private motionMql: MediaQueryList | null = null;
+  private readonly onMotionChange = (ev: MediaQueryListEvent) => {
+    this.reducedMotion = ev.matches;
+    if (this.reducedMotion) {
+      this.trucoFlashAlpha = 0;
+      this.trucoFlashRect?.setAlpha(0);
+      this.zeroParticles();
+    }
+  };
 
   constructor(sim: TrucoSim, callbacks: TrucoSceneCallbacks) {
     super('truco-table');
@@ -82,14 +97,22 @@ export class TrucoScene extends Phaser.Scene {
   }
 
   create(): void {
+    this.cleanedUp = false;
     this.assetsReady = true;
     this.layout = computeTableLayout(this.scale.width, this.scale.height);
+
+    if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+      this.motionMql = window.matchMedia('(prefers-reduced-motion: reduce)');
+      this.reducedMotion = this.motionMql.matches;
+      this.motionMql.addEventListener?.('change', this.onMotionChange);
+    }
 
     this.bgImage = this.add.image(this.scale.width / 2, this.scale.height / 2, 'bg-table');
     this.fitBackground();
 
     this.tableVignette = this.add.graphics();
     this.playMatGraphics = this.add.graphics();
+    this.trucoRimGlow = this.add.graphics();
     this.buildAmbientMotes();
 
     this.centerPlayZone = this.add
@@ -106,8 +129,9 @@ export class TrucoScene extends Phaser.Scene {
     this.viraContainer = this.add.container(0, 0);
     this.playedContainer = this.add.container(0, 0);
     this.handContainer = this.add.container(0, 0);
-    this.fxContainer = this.add.container(0, 0);
+    this.fxContainer = this.add.container(0, 0).setDepth(42);
     this.buildScoreBanner();
+    this.buildTrucoMatBadge();
 
     this.trucoFlashRect = this.add
       .rectangle(
@@ -130,20 +154,45 @@ export class TrucoScene extends Phaser.Scene {
     this.syncVisualsFromState(true);
 
     this.scale.on('resize', this.handleResize, this);
-    this.events.once('shutdown', () => {
-      this.scale.off('resize', this.handleResize, this);
-      this.clearTimers();
+    const runCleanup = () => this.cleanupScene();
+    this.events.once('shutdown', runCleanup);
+    this.events.once('destroy', runCleanup);
+  }
+
+  private cleanupScene(): void {
+    if (this.cleanedUp) return;
+    this.cleanedUp = true;
+    this.assetsReady = false;
+    this.scale?.off('resize', this.handleResize, this);
+    this.motionMql?.removeEventListener?.('change', this.onMotionChange);
+    this.motionMql = null;
+    this.clearTimers();
+    this.tweens?.killAll();
+    this.zeroParticles();
+    if (this.textures) {
       for (const key of this.cachedCardTextureKeys) {
         if (this.textures.exists(key)) this.textures.remove(key);
       }
-      this.cachedCardTextureKeys.clear();
-    });
+    }
+    this.cachedCardTextureKeys.clear();
+  }
+
+  private zeroParticles(): void {
+    for (const p of this.particlePool) {
+      p.life = 0;
+      p.vx = 0;
+      p.vy = 0;
+      if (p.gfx && p.gfx.active) {
+        p.gfx.setAlpha(0);
+      }
+    }
   }
 
   /**
-   * Pre-bakes crisp Truco card textures onto offscreen CanvasTexture once per (rank, suit, manilha)
-   * on top of our bespoke Nano Banana `card-face` plate, eliminating per-hand Phaser Text canvas
-   * allocation stalls and locking 60 FPS under SwiftShader.
+   * Pre-bakes heirloom Truco card textures onto offscreen CanvasTexture once per (rank, suit, manilha)
+   * over our bespoke Nano Banana `card-face` linen plate.
+   * Court cards (A/K/Q/J) get golden boteco filigree inner borders; Manilha/ZAP badges sit strictly
+   * in the top-left/center safe zone so fanned neighbor cards never clip them.
    */
   private getCardTextureKey(card: TrucoCard, manilhaRank: TrucoRank): string {
     if (card.faceDown) return 'card-back';
@@ -159,22 +208,39 @@ export class TrucoScene extends Phaser.Scene {
     if (!canvasTex) return 'card-face';
     const ctx = canvasTex.getContext();
 
-    // Draw bespoke Nano Banana warm cream linen card base
     const baseSrc = this.textures.get('card-face').getSourceImage() as HTMLImageElement | HTMLCanvasElement;
     if (baseSrc) {
       ctx.drawImage(baseSrc, 0, 0, w, h);
     }
 
     const suit = SUIT_META[card.suit];
+    const isCourt = card.rank === 'A' || card.rank === 'K' || card.rank === 'Q' || card.rank === 'J';
 
-    // Golden shimmer border for Manilha / Zap
+    // Ornate golden diamond filigree frame on court cards & Manilhas
+    if (isCourt || manilha) {
+      ctx.save();
+      ctx.strokeStyle = zap ? '#d93829' : 'rgba(212, 152, 30, 0.55)';
+      ctx.lineWidth = manilha ? 3 : 2;
+      ctx.strokeRect(18, 22, w - 36, h - 44);
+      // Warm radial rosette behind center pip
+      const grad = ctx.createRadialGradient(w / 2, h / 2 + 4, 4, w / 2, h / 2 + 4, 44);
+      grad.addColorStop(0, manilha ? 'rgba(245, 184, 46, 0.34)' : 'rgba(245, 184, 46, 0.16)');
+      grad.addColorStop(1, 'rgba(245, 184, 46, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(w / 2, h / 2 + 4, 44, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Golden/crimson shimmer rim for Manilha / ZAP
     if (manilha) {
       ctx.strokeStyle = zap ? '#d93829' : '#f5b82e';
       ctx.lineWidth = 7;
       ctx.strokeRect(5, 5, w - 10, h - 10);
     }
 
-    // Top-left rank & suit
+    // Top-left rank & suit (always unobstructed in left-to-right fanned hands!)
     ctx.fillStyle = suit.color;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -183,33 +249,44 @@ export class TrucoScene extends Phaser.Scene {
     ctx.font = '700 26px system-ui, sans-serif';
     ctx.fillText(suit.symbol, 28, 66);
 
+    // Compact top-left Manilha/ZAP seal right below suit — guaranteed never clipped by neighbor cards!
+    if (manilha) {
+      ctx.fillStyle = zap ? '#d93829' : '#f5b82e';
+      ctx.beginPath();
+      ctx.roundRect(10, 82, 36, 22, 6);
+      ctx.fill();
+      ctx.fillStyle = zap ? '#fffbeb' : '#1a120b';
+      ctx.font = '900 13px system-ui, sans-serif';
+      ctx.fillText(zap ? '⚡Z' : '★M', 28, 93);
+    }
+
     // Center ornate suit glyph
     ctx.font = '900 72px system-ui, sans-serif';
     if (manilha) {
       ctx.lineWidth = 6;
       ctx.strokeStyle = '#f5b82e';
-      ctx.strokeText(suit.symbol, w / 2, h / 2 - 8);
+      ctx.strokeText(suit.symbol, w / 2, h / 2 + 8);
       ctx.fillStyle = zap ? '#0e4a31' : suit.color;
     } else {
       ctx.fillStyle = suit.color;
     }
-    ctx.fillText(suit.symbol, w / 2, manilha ? h / 2 - 8 : h / 2 + 4);
+    ctx.fillText(suit.symbol, w / 2, h / 2 + 8);
 
-    // Bottom-right rank
-    ctx.fillStyle = suit.color;
-    ctx.font = '900 30px system-ui, sans-serif';
-    ctx.fillText(card.rank, w - 28, h - 30);
-
-    // Manilha / ZAP ribbon
+    // Top-center crest pill on Manilhas (compact, stays inside safe center width)
     if (manilha) {
       ctx.fillStyle = zap ? '#d93829' : '#f5b82e';
       ctx.beginPath();
-      ctx.roundRect(22, h - 72, w - 44, 28, 8);
+      ctx.roundRect(50, 14, 62, 22, 7);
       ctx.fill();
       ctx.fillStyle = zap ? '#fffbeb' : '#1a120b';
-      ctx.font = '900 16px system-ui, sans-serif';
-      ctx.fillText(zap ? '⚡ ZAP' : '★ MANILHA', w / 2, h - 57);
+      ctx.font = '900 13px system-ui, sans-serif';
+      ctx.fillText(zap ? '⚡ ZAP' : '★ MAN.', 81, 25);
     }
+
+    // Bottom-right mirrored rank
+    ctx.fillStyle = suit.color;
+    ctx.font = '900 28px system-ui, sans-serif';
+    ctx.fillText(card.rank, w - 26, h - 28);
 
     canvasTex.refresh();
     this.cachedCardTextureKeys.add(key);
@@ -238,48 +315,95 @@ export class TrucoScene extends Phaser.Scene {
     this.bgImage.setScale(scale);
   }
 
+  private buildTrucoMatBadge(): void {
+    this.trucoBadgeContainer = this.add.container(0, 0).setDepth(32);
+    const bg = this.add.graphics();
+    bg.fillStyle(0xd93829, 0.96);
+    bg.fillRoundedRect(-56, -11, 112, 22, 8);
+    bg.lineStyle(1.5, 0xfde68a, 0.95);
+    bg.strokeRoundedRect(-56, -11, 112, 22, 8);
+    const txt = this.add
+      .text(0, 0, '🔥 TRUCADO ×1.5', {
+        fontFamily: 'system-ui, sans-serif',
+        fontSize: '10px',
+        fontStyle: '900',
+        color: '#fffbeb',
+      })
+      .setOrigin(0.5, 0.5);
+    this.trucoBadgeContainer.add([bg, txt]);
+    this.trucoBadgeContainer.setVisible(false);
+  }
+
   private drawTableMat(): void {
-    if (!this.playMatGraphics || !this.tableVignette) return;
+    if (!this.playMatGraphics || !this.tableVignette || !this.trucoRimGlow) return;
     const w = this.scale.width;
     const h = this.scale.height;
     const l = this.layout;
+    const isPlaying = this.sim.state.phase === 'playing' || this.sim.state.phase === 'paused';
 
     this.tableVignette.clear();
-    this.tableVignette.fillStyle(0x061911, 0.2);
+    this.tableVignette.fillStyle(0x061911, 0.22);
     this.tableVignette.fillRect(0, 0, w, h);
 
     this.playMatGraphics.clear();
-    const matW = l.mode === 'portrait' ? w * 0.84 : l.mode === 'landscape' ? w * 0.45 : w * 0.44;
-    const matH = l.mode === 'portrait' ? l.playCardH * 1.24 : l.playCardH * 1.18;
-    const matX = l.centerX - matW / 2;
-    const matY = l.playZoneY - matH / 2;
+    this.trucoRimGlow.clear();
 
-    this.playMatGraphics.fillStyle(0x0a2e1e, 0.46);
-    this.playMatGraphics.fillRoundedRect(matX, matY, matW, matH, 16);
-    this.playMatGraphics.lineStyle(2, 0xf5b82e, this.sim.state.trucoCalled ? 0.9 : 0.4);
-    this.playMatGraphics.strokeRoundedRect(matX, matY, matW, matH, 16);
+    const matX = l.centerX - l.matW / 2;
+    const matY = l.playZoneY - l.matH / 2;
 
-    this.playMatGraphics.lineStyle(1, 0xfbf3e0, 0.14);
-    this.playMatGraphics.strokeRoundedRect(matX + 5, matY + 5, matW - 10, matH - 10, 12);
+    if (isPlaying) {
+      // Carved boteco play mat with subtle brass corner rivets
+      this.playMatGraphics.fillStyle(0x082719, 0.58);
+      this.playMatGraphics.fillRoundedRect(matX, matY, l.matW, l.matH, 16);
+      this.playMatGraphics.lineStyle(
+        2,
+        this.sim.state.trucoCalled ? 0xf5b82e : 0xd4a03a,
+        this.sim.state.trucoCalled ? 0.95 : 0.48,
+      );
+      this.playMatGraphics.strokeRoundedRect(matX, matY, l.matW, l.matH, 16);
+
+      // Inner stitching & brass rivets
+      this.playMatGraphics.lineStyle(1, 0xfbf3e0, 0.14);
+      this.playMatGraphics.strokeRoundedRect(matX + 6, matY + 6, l.matW - 12, l.matH - 12, 11);
+      this.playMatGraphics.fillStyle(0xf5b82e, 0.72);
+      for (const [rx, ry] of [
+        [matX + 12, matY + 12],
+        [matX + l.matW - 12, matY + 12],
+        [matX + 12, matY + l.matH - 12],
+        [matX + l.matW - 12, matY + l.matH - 12],
+      ]) {
+        this.playMatGraphics.fillCircle(rx, ry, 2.5);
+      }
+
+      if (this.sim.state.trucoCalled) {
+        this.trucoRimGlow.lineStyle(4, 0xf59e0b, 0.42);
+        this.trucoRimGlow.strokeRoundedRect(matX - 4, matY - 4, l.matW + 8, l.matH + 8, 19);
+      }
+    }
+
+    if (this.trucoBadgeContainer) {
+      this.trucoBadgeContainer.setVisible(isPlaying && this.sim.state.trucoCalled);
+      this.trucoBadgeContainer.setPosition(matX + l.matW - 64, matY - 1);
+    }
 
     if (this.centerPlayZone) {
       this.centerPlayZone.setPosition(l.centerX, l.playZoneY);
-      this.centerPlayZone.setSize(matW, matH + 26);
+      this.centerPlayZone.setSize(l.matW, l.matH + 24);
     }
 
     if (this.scoreBannerContainer && this.scoreBannerBg) {
-      const bw = l.mode === 'portrait' ? Math.min(340, w * 0.84) : 290;
-      const bh = 34;
+      const bw = l.mode === 'portrait' ? Math.min(350, w * 0.86) : Math.min(340, l.matW);
+      const bh = l.mode === 'landscape' ? 24 : 28;
       this.scoreBannerBg.clear();
-      this.scoreBannerBg.fillStyle(0x140c07, 0.92);
-      this.scoreBannerBg.fillRoundedRect(-bw / 2, -bh / 2, bw, bh, 11);
-      this.scoreBannerBg.lineStyle(1.5, 0xf5b82e, 0.85);
-      this.scoreBannerBg.strokeRoundedRect(-bw / 2, -bh / 2, bw, bh, 11);
+      this.scoreBannerBg.fillStyle(0x140c07, 0.94);
+      this.scoreBannerBg.fillRoundedRect(-bw / 2, -bh / 2, bw, bh, 10);
+      this.scoreBannerBg.lineStyle(1.5, 0xf5b82e, 0.88);
+      this.scoreBannerBg.strokeRoundedRect(-bw / 2, -bh / 2, bw, bh, 10);
 
-      this.scoreBannerTitle?.setPosition(-bw / 2 + 12, 0);
-      this.scoreBannerMath?.setPosition(16, 0);
-      this.scoreBannerTotal?.setPosition(bw / 2 - 12, 0);
-      this.scoreBannerContainer.setPosition(l.centerX, matY - 22);
+      this.scoreBannerTitle?.setPosition(-bw / 2 + 10, 0);
+      this.scoreBannerMath?.setPosition(14, 0);
+      this.scoreBannerTotal?.setPosition(bw / 2 - 10, 0);
+      this.scoreBannerContainer.setPosition(l.centerX, l.scoreBannerY);
     }
   }
 
@@ -304,23 +428,23 @@ export class TrucoScene extends Phaser.Scene {
 
   private buildScoreBanner(): void {
     this.scoreBannerContainer = this.add
-      .container(this.layout.centerX, this.layout.playZoneY - 84)
+      .container(this.layout.centerX, this.layout.scoreBannerY)
       .setDepth(35);
     this.scoreBannerBg = this.add.graphics();
 
     this.scoreBannerTitle = this.add
       .text(-130, 0, '', {
         fontFamily: 'system-ui, sans-serif',
-        fontSize: '12px',
+        fontSize: '11px',
         fontStyle: '800',
         color: '#fde68a',
       })
       .setOrigin(0, 0.5);
 
     this.scoreBannerMath = this.add
-      .text(16, 0, '', {
+      .text(14, 0, '', {
         fontFamily: 'system-ui, sans-serif',
-        fontSize: '13px',
+        fontSize: '12px',
         fontStyle: '900',
         color: '#6ee7b7',
       })
@@ -329,7 +453,7 @@ export class TrucoScene extends Phaser.Scene {
     this.scoreBannerTotal = this.add
       .text(130, 0, '', {
         fontFamily: 'system-ui, sans-serif',
-        fontSize: '14px',
+        fontSize: '13px',
         fontStyle: '900',
         color: '#f5b82e',
       })
@@ -400,12 +524,16 @@ export class TrucoScene extends Phaser.Scene {
     interactive: boolean,
   ): Phaser.GameObjects.Container {
     const container = this.add.container(0, 0);
-    const shadow = this.add.rectangle(3, 5, cardW, cardH, 0x05110b, 0.38);
+    const shadow = this.add.rectangle(3, 5, cardW, cardH, 0x05110b, 0.42);
     container.add(shadow);
 
     if (selected || focused) {
       const glow = this.add.graphics();
-      glow.lineStyle(selected ? 3.5 : 2.5, selected ? 0xf5b82e : 0x5eead4, selected ? 0.98 : 0.82);
+      if (selected) {
+        glow.fillStyle(0xf5b82e, 0.22);
+        glow.fillRoundedRect(-cardW / 2 - 5, -cardH / 2 - 5, cardW + 10, cardH + 10, 11);
+      }
+      glow.lineStyle(selected ? 3.5 : 2.5, selected ? 0xf5b82e : 0x5eead4, selected ? 1 : 0.85);
       glow.strokeRoundedRect(-cardW / 2 - 3, -cardH / 2 - 3, cardW + 6, cardH + 6, 9);
       container.add(glow);
     }
@@ -446,14 +574,14 @@ export class TrucoScene extends Phaser.Scene {
     }
 
     const countBg = this.add.graphics();
-    countBg.fillStyle(0x1a120b, 0.92);
-    countBg.fillRoundedRect(l.deckX - 28, l.deckY + l.viraH * 0.5 + 5, 56, 18, 7);
-    countBg.lineStyle(1, 0xf5b82e, 0.7);
-    countBg.strokeRoundedRect(l.deckX - 28, l.deckY + l.viraH * 0.5 + 5, 56, 18, 7);
+    countBg.fillStyle(0x1a120b, 0.94);
+    countBg.fillRoundedRect(l.deckX - 27, l.deckY + l.viraH * 0.5 + 4, 54, 17, 6);
+    countBg.lineStyle(1, 0xf5b82e, 0.72);
+    countBg.strokeRoundedRect(l.deckX - 27, l.deckY + l.viraH * 0.5 + 4, 54, 17, 6);
     const countTxt = this.add
-      .text(l.deckX, l.deckY + l.viraH * 0.5 + 14, `${this.sim.state.drawPile.length} cart.`, {
+      .text(l.deckX, l.deckY + l.viraH * 0.5 + 12.5, `${this.sim.state.drawPile.length} cart.`, {
         fontFamily: 'system-ui, sans-serif',
-        fontSize: '9.5px',
+        fontSize: '9px',
         fontStyle: '800',
         color: '#fbf3e0',
       })
@@ -470,18 +598,18 @@ export class TrucoScene extends Phaser.Scene {
       false,
     );
     viraCard.setPosition(l.viraX, l.viraY);
-    viraCard.setAngle(6);
+    viraCard.setAngle(5);
     this.viraContainer.add(viraCard);
 
     const viraLabelBg = this.add.graphics();
-    viraLabelBg.fillStyle(0x1a120b, 0.94);
-    viraLabelBg.fillRoundedRect(l.viraX - 40, l.viraY + l.viraH * 0.5 + 5, 80, 19, 7);
+    viraLabelBg.fillStyle(0x1a120b, 0.95);
+    viraLabelBg.fillRoundedRect(l.viraX - 37, l.viraY + l.viraH * 0.5 + 4, 74, 17, 6);
     viraLabelBg.lineStyle(1.5, 0xf5b82e, 0.95);
-    viraLabelBg.strokeRoundedRect(l.viraX - 40, l.viraY + l.viraH * 0.5 + 5, 80, 19, 7);
+    viraLabelBg.strokeRoundedRect(l.viraX - 37, l.viraY + l.viraH * 0.5 + 4, 74, 17, 6);
     const manilhaTxt = this.add
-      .text(l.viraX, l.viraY + l.viraH * 0.5 + 14.5, `MANILHA: ${this.sim.state.manilhaRank}`, {
+      .text(l.viraX, l.viraY + l.viraH * 0.5 + 12.5, `MANILHA ${this.sim.state.manilhaRank}`, {
         fontFamily: 'system-ui, sans-serif',
-        fontSize: '9.5px',
+        fontSize: '9px',
         fontStyle: '900',
         color: '#f5b82e',
       })
@@ -500,12 +628,15 @@ export class TrucoScene extends Phaser.Scene {
 
     const l = this.layout;
     const slotCount = 4;
-    const gap = l.mode === 'portrait' ? 12 : 16;
-    const totalW = slotCount * l.jokerSize + (slotCount - 1) * gap;
+    const slotPitch = l.jokerSize + l.jokerGap;
+    const totalW = slotCount * l.jokerSize + (slotCount - 1) * l.jokerGap;
     const startX = l.centerX - totalW / 2 + l.jokerSize / 2;
 
+    // Strictly cap badge pill width well below slotPitch so neighboring joker labels can NEVER overlap
+    const badgeW = Math.min(l.jokerSize + 10, slotPitch - 10);
+
     for (let i = 0; i < slotCount; i++) {
-      const x = startX + i * (l.jokerSize + gap);
+      const x = startX + i * slotPitch;
       const y = l.jokerY;
       const slot = this.add.container(x, y).setDepth(18);
       const owned: OwnedJoker | undefined = this.sim.state.jokers[i];
@@ -513,7 +644,7 @@ export class TrucoScene extends Phaser.Scene {
       if (owned) {
         const def = getJokerDef(owned.id);
         const frame = this.add.graphics();
-        frame.fillStyle(0x1a120b, 0.92);
+        frame.fillStyle(0x1a120b, 0.94);
         frame.fillRoundedRect(
           -l.jokerSize / 2 - 3,
           -l.jokerSize / 2 - 3,
@@ -533,16 +664,18 @@ export class TrucoScene extends Phaser.Scene {
         const img = this.add.image(0, 0, def.assetKey);
         img.setDisplaySize(l.jokerSize, l.jokerSize);
 
-        const labelW = Math.max(l.jokerSize * 1.18, 62);
         const labelBg = this.add.graphics();
-        labelBg.fillStyle(0x140c07, 0.94);
-        labelBg.fillRoundedRect(-labelW / 2, l.jokerSize / 2 + 3, labelW, 15, 6);
-        const ruleText = owned.id === 'caramelo' ? `+${4 + owned.bonusMult}× Mult` : def.shortRule;
+        labelBg.fillStyle(0x140c07, 0.95);
+        labelBg.fillRoundedRect(-badgeW / 2, l.jokerSize / 2 + 3, badgeW, 15, 6);
+        labelBg.lineStyle(1, 0xf5b82e, 0.45);
+        labelBg.strokeRoundedRect(-badgeW / 2, l.jokerSize / 2 + 3, badgeW, 15, 6);
+
+        const badgeText = owned.id === 'caramelo' ? `+${4 + owned.bonusMult}×` : def.compactBadge;
         const lbl = this.add
-          .text(0, l.jokerSize / 2 + 10.5, ruleText, {
+          .text(0, l.jokerSize / 2 + 10.5, badgeText, {
             fontFamily: 'system-ui, sans-serif',
-            fontSize: '8.5px',
-            fontStyle: '800',
+            fontSize: l.mode === 'landscape' ? '8px' : '9px',
+            fontStyle: '900',
             color: '#fde68a',
           })
           .setOrigin(0.5, 0.5);
@@ -551,16 +684,16 @@ export class TrucoScene extends Phaser.Scene {
         slot.setData('jokerId', owned.id);
       } else {
         const empty = this.add.graphics();
-        empty.fillStyle(0x072417, 0.45);
+        empty.fillStyle(0x072417, 0.48);
         empty.fillRoundedRect(-l.jokerSize / 2, -l.jokerSize / 2, l.jokerSize, l.jokerSize, 9);
         empty.lineStyle(1, 0xf5b82e, 0.25);
         empty.strokeRoundedRect(-l.jokerSize / 2, -l.jokerSize / 2, l.jokerSize, l.jokerSize, 9);
         const emptyTxt = this.add
           .text(0, 0, 'CORINGA', {
             fontFamily: 'system-ui, sans-serif',
-            fontSize: '8px',
+            fontSize: '7.5px',
             fontStyle: '700',
-            color: 'rgba(251,243,224,0.34)',
+            color: 'rgba(251,243,224,0.36)',
           })
           .setOrigin(0.5, 0.5);
         slot.add([empty, emptyTxt]);
@@ -587,7 +720,7 @@ export class TrucoScene extends Phaser.Scene {
       if (!pos) return;
       const isSelected = selectedSet.has(card.id);
       const isFocused = idx === this.sim.state.focusedIndex;
-      const liftY = isSelected ? (this.layout.mode === 'portrait' ? -18 : -15) : 0;
+      const liftY = isSelected ? (this.layout.mode === 'portrait' ? -22 : -18) : 0;
 
       const visual = this.createCardSprite(
         card,
@@ -600,9 +733,9 @@ export class TrucoScene extends Phaser.Scene {
       );
 
       visual.setAngle(pos.angleDeg);
-      visual.setScale(isSelected ? 1.07 : 1);
+      visual.setScale(isSelected ? 1.09 : 1);
 
-      if (animateEntry) {
+      if (animateEntry && !this.reducedMotion) {
         visual.setPosition(this.layout.deckX, this.layout.deckY);
         visual.setAlpha(0.25);
         this.tweens.add({
@@ -610,8 +743,8 @@ export class TrucoScene extends Phaser.Scene {
           x: pos.x,
           y: pos.y + liftY,
           alpha: 1,
-          duration: 190,
-          delay: idx * 20,
+          duration: 185,
+          delay: idx * 18,
           ease: 'Back.Out',
         });
       } else {
@@ -648,7 +781,7 @@ export class TrucoScene extends Phaser.Scene {
         false,
       );
       visual.setPosition(startX + i * spacing, l.playZoneY);
-      visual.setAngle((i - (cards.length - 1) / 2) * 4);
+      visual.setAngle((i - (cards.length - 1) / 2) * 3.5);
       visual.setData('cardId', card.id);
       this.playedContainer?.add(visual);
     });
@@ -661,8 +794,19 @@ export class TrucoScene extends Phaser.Scene {
     this.activeTimers = [];
   }
 
+  private clearActiveBanner(): void {
+    if (this.activeBanner) {
+      this.tweens?.killTweensOf(this.activeBanner);
+      this.activeBanner.destroy();
+      this.activeBanner = null;
+    }
+  }
+
   resetTransientState(): void {
     this.clearTimers();
+    this.clearActiveBanner();
+    this.tweens?.killAll();
+    this.zeroParticles();
     this.trucoFlashAlpha = 0;
     if (this.trucoFlashRect) this.trucoFlashRect.setAlpha(0);
     if (this.scoreBannerContainer) this.scoreBannerContainer.setAlpha(0);
@@ -691,14 +835,16 @@ export class TrucoScene extends Phaser.Scene {
         this.clearTimers();
         if (this.scoreBannerContainer) this.scoreBannerContainer.setAlpha(0);
         this.syncVisualsFromState(true);
-        this.spawnFloatingBanner(
+        // Only display blind banner cleanly inside empty play mat (no cards present yet!)
+        this.spawnExclusiveBanner(
           ev.blind.bossModifier !== 'none' ? `👑 ${ev.blind.name}` : ev.blind.name,
           '#f5b82e',
           this.layout.centerX,
-          this.layout.playZoneY - 8,
+          this.layout.playZoneY,
         );
       } else if (ev.type === 'hand-played') {
         this.clearTimers();
+        this.clearActiveBanner();
         this.renderLastPlayedCards();
         this.renderHandCards(false);
         this.renderDeckAndVira();
@@ -707,28 +853,36 @@ export class TrucoScene extends Phaser.Scene {
         this.syncVisualsFromState(true);
         this.spawnBurst(this.layout.centerX, this.layout.handCenterY, 0x6ee7b7, 10);
       } else if (ev.type === 'truco-called') {
-        this.trucoFlashAlpha = 0.4;
-        this.cameras.main.shake(200, 0.012);
-        this.spawnBurst(this.layout.centerX, this.layout.playZoneY, 0xf5b82e, 20);
-        this.spawnBurst(this.layout.centerX, this.layout.playZoneY, 0xd93829, 14);
-        this.spawnFloatingBanner(
+        this.drawTableMat();
+        if (!this.reducedMotion) {
+          this.trucoFlashAlpha = 0.34;
+          this.cameras.main.shake(180, 0.01);
+          this.spawnBurst(this.layout.centerX, this.layout.scoreBannerY, 0xf5b82e, 18);
+          this.spawnBurst(this.layout.centerX, this.layout.scoreBannerY, 0xd93829, 12);
+        }
+        // Banner sits cleanly in the dedicated score-banner lane above played cards (zero card overlap!)
+        this.spawnExclusiveBanner(
           `🔥 TRUCO! META ${ev.newTarget.toLocaleString('pt-BR')}`,
-          '#f5b82e',
+          '#fde68a',
           this.layout.centerX,
-          this.layout.playZoneY,
+          this.layout.scoreBannerY,
         );
       } else if (ev.type === 'blind-cleared') {
-        this.spawnBurst(this.layout.centerX, this.layout.playZoneY, 0xf5b82e, 24);
-        this.spawnFloatingBanner(
+        if (!this.reducedMotion) {
+          this.spawnBurst(this.layout.centerX, this.layout.playZoneY, 0xf5b82e, 22);
+        }
+        this.spawnExclusiveBanner(
           `MESA VENCIDA! +${ev.coinsEarned} FICHAS`,
           '#6ee7b7',
           this.layout.centerX,
-          this.layout.playZoneY - 20,
+          this.layout.scoreBannerY,
         );
       } else if (ev.type === 'joker-bought' || ev.type === 'joker-sold') {
         this.renderJokerShelf();
       } else if (ev.type === 'invalid-action') {
-        this.cameras.main.shake(80, 0.004);
+        if (!this.reducedMotion) {
+          this.cameras.main.shake(80, 0.004);
+        }
       }
     }
   }
@@ -744,20 +898,24 @@ export class TrucoScene extends Phaser.Scene {
     }
 
     this.scoreBannerContainer.setAlpha(1);
-    this.scoreBannerContainer.setScale(0.92);
-    this.tweens.add({
-      targets: this.scoreBannerContainer,
-      scale: 1,
-      duration: 120,
-      ease: 'Back.Out',
-    });
+    if (!this.reducedMotion) {
+      this.scoreBannerContainer.setScale(0.92);
+      this.tweens.add({
+        targets: this.scoreBannerContainer,
+        scale: 1,
+        duration: 120,
+        ease: 'Back.Out',
+      });
+    } else {
+      this.scoreBannerContainer.setScale(1);
+    }
 
     this.scoreBannerTitle.setText(breakdown.handInfo.name.toUpperCase());
     this.scoreBannerMath.setText(`${breakdown.handInfo.baseChips} × ${breakdown.handInfo.baseMult}`);
     this.scoreBannerTotal.setText(`+${breakdown.totalScore.toLocaleString('pt-BR')}`);
 
     breakdown.steps.slice(1).forEach((step, idx) => {
-      const timer = this.time.delayedCall(80 + idx * 95, () => {
+      const timer = this.time.delayedCall(75 + idx * 90, () => {
         if (!this.scoreBannerMath || !this.scoreBannerContainer) return;
         this.scoreBannerMath.setText(`${step.chipsAfter} × ${step.multAfter}`);
         this.callbacks.onScoreStepAudio(idx, step.deltaMult > 0 || step.multFactor > 1);
@@ -767,43 +925,61 @@ export class TrucoScene extends Phaser.Scene {
             (obj) => obj instanceof Phaser.GameObjects.Container && obj.getData('cardId') === step.cardId,
           ) as Phaser.GameObjects.Container | undefined;
           if (cardObj) {
-            this.tweens.add({
-              targets: cardObj,
-              scale: 1.14,
-              duration: 85,
-              yoyo: true,
-              ease: 'Quad.Out',
-            });
-            this.spawnFloatingPop(step.callout, '#fde68a', cardObj.x, cardObj.y - 36);
-            this.spawnBurst(cardObj.x, cardObj.y, step.deltaMult > 0 ? 0xf5b82e : 0x6ee7b7, 6);
+            if (!this.reducedMotion) {
+              this.tweens.add({
+                targets: cardObj,
+                scale: 1.13,
+                angle: cardObj.angle + (idx % 2 === 0 ? 4 : -4),
+                duration: 85,
+                yoyo: true,
+                ease: 'Quad.Out',
+              });
+            }
+            // Spawn callout cleanly above the card top edge (never over card rank/suit!)
+            this.spawnFloatingPop(
+              step.callout,
+              '#fde68a',
+              cardObj.x,
+              cardObj.y - this.layout.playCardH * 0.56,
+            );
+            this.spawnBurst(cardObj.x, cardObj.y - 10, step.deltaMult > 0 ? 0xf5b82e : 0x6ee7b7, 6);
           }
         } else if (step.kind === 'joker' && step.jokerId) {
           const jokerObj = this.jokerSlotContainers.find((c) => c.getData('jokerId') === step.jokerId);
           if (jokerObj) {
-            this.tweens.add({
-              targets: jokerObj,
-              scale: 1.22,
-              duration: 95,
-              yoyo: true,
-              ease: 'Back.Out',
-            });
-            this.spawnFloatingPop(step.callout, '#fb7185', jokerObj.x, jokerObj.y + 28);
+            if (!this.reducedMotion) {
+              this.tweens.add({
+                targets: jokerObj,
+                scale: 1.2,
+                duration: 95,
+                yoyo: true,
+                ease: 'Back.Out',
+              });
+            }
+            this.spawnFloatingPop(
+              step.callout,
+              '#fb7185',
+              jokerObj.x,
+              jokerObj.y - this.layout.jokerSize * 0.52,
+            );
             this.spawnBurst(jokerObj.x, jokerObj.y, 0xf5b82e, 8);
           }
         }
 
-        this.tweens.add({
-          targets: this.scoreBannerContainer,
-          scale: 1.06,
-          duration: 65,
-          yoyo: true,
-        });
+        if (!this.reducedMotion) {
+          this.tweens.add({
+            targets: this.scoreBannerContainer,
+            scale: 1.05,
+            duration: 60,
+            yoyo: true,
+          });
+        }
       });
       this.activeTimers.push(timer);
     });
 
-    if (breakdown.totalScore >= 300) {
-      this.cameras.main.shake(140, 0.008);
+    if (breakdown.totalScore >= 300 && !this.reducedMotion) {
+      this.cameras.main.shake(130, 0.007);
       this.spawnBurst(this.layout.centerX, this.layout.playZoneY, 0xf5b82e, 14);
     }
   }
@@ -813,7 +989,7 @@ export class TrucoScene extends Phaser.Scene {
     const label = this.add
       .text(x, y, text, {
         fontFamily: 'system-ui, sans-serif',
-        fontSize: '15px',
+        fontSize: '13px',
         fontStyle: '900',
         color,
         stroke: '#1a120b',
@@ -821,59 +997,92 @@ export class TrucoScene extends Phaser.Scene {
       })
       .setOrigin(0.5, 0.5);
     this.fxContainer.add(label);
+    if (this.reducedMotion) {
+      const t = this.time.delayedCall(420, () => label.destroy());
+      this.activeTimers.push(t);
+      return;
+    }
     this.tweens.add({
       targets: label,
-      y: y - 30,
+      y: y - 22,
       alpha: 0,
-      scale: 1.12,
-      duration: 560,
+      scale: 1.08,
+      duration: 500,
       ease: 'Cubic.Out',
       onComplete: () => label.destroy(),
     });
   }
 
-  private spawnFloatingBanner(text: string, color: string, x: number, y: number): void {
+  /**
+   * Mutually exclusive framed banner pill — clears any prior banner before displaying so two
+   * callouts can never overlap each other or played cards.
+   */
+  private spawnExclusiveBanner(text: string, color: string, x: number, y: number): void {
     if (!this.fxContainer) return;
-    const label = this.add
-      .text(x, y, text, {
+    this.clearActiveBanner();
+
+    const banner = this.add.container(x, y);
+    const lbl = this.add
+      .text(0, 0, text, {
         fontFamily: 'system-ui, sans-serif',
-        fontSize: this.layout.mode === 'portrait' ? '18px' : '21px',
+        fontSize: this.layout.mode === 'portrait' ? '14px' : '15px',
         fontStyle: '900',
         color,
-        stroke: '#1a120b',
-        strokeThickness: 5,
       })
-      .setOrigin(0.5, 0.5)
-      .setScale(0.65);
-    this.fxContainer.add(label);
+      .setOrigin(0.5, 0.5);
+
+    const bw = Math.min(this.scale.width - 28, Math.max(150, lbl.width + 26));
+    const bh = 28;
+    const bg = this.add.graphics();
+    bg.fillStyle(0x1a0f08, 0.95);
+    bg.fillRoundedRect(-bw / 2, -bh / 2, bw, bh, 10);
+    bg.lineStyle(1.5, 0xf5b82e, 0.95);
+    bg.strokeRoundedRect(-bw / 2, -bh / 2, bw, bh, 10);
+
+    banner.add([bg, lbl]);
+    this.fxContainer.add(banner);
+    this.activeBanner = banner;
+
+    if (this.reducedMotion) {
+      const t = this.time.delayedCall(750, () => {
+        if (this.activeBanner === banner) this.clearActiveBanner();
+      });
+      this.activeTimers.push(t);
+      return;
+    }
+
+    banner.setScale(0.75);
     this.tweens.add({
-      targets: label,
-      scale: 1.06,
-      duration: 150,
+      targets: banner,
+      scale: 1.02,
+      duration: 130,
       ease: 'Back.Out',
       onComplete: () => {
         this.tweens.add({
-          targets: label,
-          y: y - 28,
+          targets: banner,
           alpha: 0,
-          duration: 720,
-          delay: 240,
+          duration: 360,
+          delay: 480,
           ease: 'Quad.Out',
-          onComplete: () => label.destroy(),
+          onComplete: () => {
+            if (this.activeBanner === banner) this.activeBanner = null;
+            banner.destroy();
+          },
         });
       },
     });
   }
 
   private spawnBurst(x: number, y: number, color: number, count: number): void {
+    if (this.reducedMotion) return;
     let spawned = 0;
     for (const p of this.particlePool) {
       if (p.life > 0) continue;
       const angle = (Math.PI * 2 * spawned) / Math.max(1, count) + (spawned % 3) * 0.25;
-      const speed = 75 + (spawned % 5) * 32;
+      const speed = 70 + (spawned % 5) * 30;
       p.vx = Math.cos(angle) * speed;
-      p.vy = Math.sin(angle) * speed - 40;
-      p.maxLife = 0.44 + (spawned % 4) * 0.07;
+      p.vy = Math.sin(angle) * speed - 36;
+      p.maxLife = 0.42 + (spawned % 4) * 0.06;
       p.life = p.maxLife;
       p.gfx.setPosition(x, y);
       p.gfx.setFillStyle(color, 1);
@@ -885,7 +1094,8 @@ export class TrucoScene extends Phaser.Scene {
   }
 
   update(_time: number, delta: number): void {
-    const dt = Math.min(0.05, Math.max(0.001, delta / 1000));
+    const rawDt = Number.isFinite(delta) ? delta / 1000 : 0.016;
+    const dt = Math.min(0.05, Math.max(0.001, rawDt));
     this.elapsedTime += dt;
 
     this.fpsAccum += dt;
@@ -895,6 +1105,8 @@ export class TrucoScene extends Phaser.Scene {
       this.fpsAccum = 0;
       this.fpsFrames = 0;
     }
+
+    if (this.reducedMotion) return;
 
     const w = this.scale.width;
     const h = this.scale.height;
@@ -912,6 +1124,10 @@ export class TrucoScene extends Phaser.Scene {
         dc.img.y = dc.baseY + Math.sin(this.elapsedTime * 2.1 + dc.phase) * 7;
         dc.img.angle = dc.baseAngle + Math.sin(this.elapsedTime * 1.4 + dc.phase) * 2.2;
       }
+    }
+
+    if (this.sim.state.trucoCalled && this.trucoRimGlow) {
+      this.trucoRimGlow.setAlpha(0.55 + Math.sin(this.elapsedTime * 6.5) * 0.35);
     }
 
     if (this.trucoFlashAlpha > 0 && this.trucoFlashRect) {

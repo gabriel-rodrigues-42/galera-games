@@ -154,4 +154,18 @@ describe('TrucoSim full run, TRUCO! double-down, shop, daily determinism & save 
     expect(loaded.dailyBest).toBe(0);
     expect(loaded.totalRuns).toBe(0);
   });
+
+  it('prefers higher-scoring Envido over Par in 3-card hands and hides faceDown card score in preview', () => {
+    expect(classifyTrucoHand([card('A', 'ouros'), card('A', 'copas'), card('4', 'copas')], '7').id).toBe(
+      'envido',
+    );
+
+    const sim = new TrucoSim({ storage: createMemoryStorage(), seed: 99 });
+    sim.start('normal', 99);
+    sim.state.hand[0] = { ...sim.state.hand[0], faceDown: true };
+    sim.state.selectedIds = [sim.state.hand[0].id];
+    const preview = sim.previewSelectedHand();
+    expect(preview?.hasHiddenCard).toBe(true);
+    expect(preview?.totalScore).toBe(0);
+  });
 });

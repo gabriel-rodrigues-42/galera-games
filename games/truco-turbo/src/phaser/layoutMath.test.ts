@@ -49,4 +49,22 @@ describe('truco-turbo layoutMath', () => {
       }
     }
   });
+
+  it('enforces non-overlapping vertical bands on 390x660 portrait', () => {
+    const sz = computeGameSize(390, 660);
+    const l = computeTableLayout(sz.width, sz.height);
+    const jokerBottom = l.jokerY + l.jokerSize / 2 + 18;
+    const deckTop = l.deckY - l.viraH / 2;
+    const deckPillBottom = l.deckY + l.viraH / 2 + 21;
+    const scoreBannerTop = l.scoreBannerY - 14;
+    const scoreBannerBottom = l.scoreBannerY + 14;
+    const matTop = l.playZoneY - l.matH / 2;
+    const matBottom = l.playZoneY + l.matH / 2;
+    const handTop = l.handCenterY - l.handCardH / 2 - 22;
+
+    expect(jokerBottom).toBeLessThan(deckTop);
+    expect(deckPillBottom).toBeLessThan(scoreBannerTop);
+    expect(scoreBannerBottom).toBeLessThan(matTop);
+    expect(matBottom).toBeLessThan(handTop);
+  });
 });

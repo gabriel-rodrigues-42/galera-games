@@ -1,0 +1,24 @@
+{
+  "cycle": 1,
+  "candidateSha": "c811d1315fd68a2209672176dd4156abb2ea7f4a",
+  "baseSha": "23bdca305320971c18fb74f2adedcbe3ac0ede08",
+  "score": 50,
+  "instantFail": true,
+  "benchmarkMet": false,
+  "verdict": "FAIL",
+  "instantFailReasons": [
+    "Overlapping Joker HUD labels on 390x660 portrait and 1440x900 desktop",
+    "Overlapping play-zone HUD banners and scoring overlays on 390x660 and desktop",
+    "Clipped/truncated HUD and card badges on 390x660 mobile portrait"
+  ],
+  "topUpgrades": [
+    "Replace colliding joker captions with strictly slot-bounded compact pill badges, enforce mutually exclusive vertical lanes, move boss rule to non-truncated full-width ribbon, and move Manilha/Zap badges to top-left/center safe area",
+    "Upgrade sequential Balatro-style scoring fireworks, court card filigree craft, and glowing TRUCO! felt rim aura",
+    "Strengthen hand selection feedback with winning-hand preview pulse and verify 844x390 landscape gameplay"
+  ],
+  "tracks": {
+    "trackA": "PASS",
+    "trackB": "FAIL (reduced-motion, landscape safe-area, gamepad parity, destroy cleanup)",
+    "trackC": "PASS"
+  }
+}

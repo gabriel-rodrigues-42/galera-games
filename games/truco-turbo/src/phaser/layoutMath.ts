@@ -53,7 +53,10 @@ export interface HandCardLayout {
 export interface TableLayoutMetrics {
   mode: 'portrait' | 'landscape' | 'desktop';
   centerX: number;
+  scoreBannerY: number;
   playZoneY: number;
+  matW: number;
+  matH: number;
   playCardW: number;
   playCardH: number;
   deckX: number;
@@ -68,78 +71,99 @@ export interface TableLayoutMetrics {
   handSpanX: number;
   jokerY: number;
   jokerSize: number;
+  jokerGap: number;
 }
 
+/**
+ * Strictly non-overlapping vertical bands for Portrait (437x740), Landscape (840x388), and Desktop (840x525).
+ * Every band (HUD -> Boss Ribbon -> Joker Shelf -> Deck/Vira -> Score Banner -> Play Mat -> Hand Fan -> Dock)
+ * has explicit vertical air so labels and badges can never collide.
+ */
 export function computeTableLayout(width: number, height: number): TableLayoutMetrics {
   const mode: 'portrait' | 'landscape' | 'desktop' =
     height > width ? 'portrait' : height <= 430 ? 'landscape' : 'desktop';
 
   if (mode === 'portrait') {
     const u = width / 437;
+    const playCardH = Math.round(104 * u);
     return {
       mode,
       centerX: width * 0.5,
-      playZoneY: height * 0.5,
-      playCardW: Math.round(86 * u),
-      playCardH: Math.round(120 * u),
-      deckX: width * 0.2,
-      deckY: height * 0.315,
-      viraX: width * 0.39,
-      viraY: height * 0.315,
-      viraW: Math.round(62 * u),
-      viraH: Math.round(88 * u),
-      handCenterY: height * 0.745,
-      handCardW: Math.round(82 * u),
-      handCardH: Math.round(115 * u),
-      handSpanX: width * 0.77,
-      jokerY: height * 0.17,
-      jokerSize: Math.round(56 * u),
+      jokerY: height * 0.172,
+      jokerSize: Math.round(48 * u),
+      jokerGap: Math.round(20 * u),
+      deckX: width * 0.25,
+      deckY: height * 0.3,
+      viraX: width * 0.45,
+      viraY: height * 0.3,
+      viraW: Math.round(52 * u),
+      viraH: Math.round(74 * u),
+      scoreBannerY: height * 0.405,
+      playZoneY: height * 0.522,
+      matW: width * 0.86,
+      matH: Math.round(playCardH * 1.18),
+      playCardW: Math.round(74 * u),
+      playCardH,
+      handCenterY: height * 0.742,
+      handCardW: Math.round(76 * u),
+      handCardH: Math.round(106 * u),
+      handSpanX: width * 0.78,
     };
   }
 
   if (mode === 'landscape') {
     const u = height / 388;
+    const playCardH = Math.round(84 * u);
     return {
       mode,
-      centerX: width * 0.54,
-      playZoneY: height * 0.44,
-      playCardW: Math.round(68 * u),
-      playCardH: Math.round(96 * u),
-      deckX: width * 0.11,
-      deckY: height * 0.46,
-      viraX: width * 0.22,
-      viraY: height * 0.46,
-      viraW: Math.round(56 * u),
-      viraH: Math.round(80 * u),
-      handCenterY: height * 0.75,
-      handCardW: Math.round(66 * u),
-      handCardH: Math.round(92 * u),
-      handSpanX: width * 0.56,
-      jokerY: height * 0.205,
-      jokerSize: Math.round(42 * u),
+      centerX: width * 0.545,
+      jokerY: height * 0.195,
+      jokerSize: Math.round(38 * u),
+      jokerGap: Math.round(24 * u),
+      deckX: width * 0.105,
+      deckY: height * 0.495,
+      viraX: width * 0.21,
+      viraY: height * 0.495,
+      viraW: Math.round(52 * u),
+      viraH: Math.round(74 * u),
+      scoreBannerY: height * 0.322,
+      playZoneY: height * 0.495,
+      matW: width * 0.44,
+      matH: Math.round(playCardH * 1.18),
+      playCardW: Math.round(60 * u),
+      playCardH,
+      handCenterY: height * 0.76,
+      handCardW: Math.round(60 * u),
+      handCardH: Math.round(84 * u),
+      handSpanX: width * 0.54,
     };
   }
 
   // Desktop (~840x525)
   const u = width / 840;
+  const playCardH = Math.round(112 * u);
   return {
     mode,
-    centerX: width * 0.53,
-    playZoneY: height * 0.45,
-    playCardW: Math.round(86 * u),
-    playCardH: Math.round(122 * u),
-    deckX: width * 0.13,
-    deckY: height * 0.45,
-    viraX: width * 0.24,
-    viraY: height * 0.45,
-    viraW: Math.round(68 * u),
-    viraH: Math.round(96 * u),
-    handCenterY: height * 0.755,
-    handCardW: Math.round(82 * u),
-    handCardH: Math.round(115 * u),
-    handSpanX: width * 0.62,
-    jokerY: height * 0.195,
-    jokerSize: Math.round(54 * u),
+    centerX: width * 0.54,
+    jokerY: height * 0.212,
+    jokerSize: Math.round(52 * u),
+    jokerGap: Math.round(28 * u),
+    deckX: width * 0.115,
+    deckY: height * 0.515,
+    viraX: width * 0.225,
+    viraY: height * 0.515,
+    viraW: Math.round(62 * u),
+    viraH: Math.round(88 * u),
+    scoreBannerY: height * 0.352,
+    playZoneY: height * 0.515,
+    matW: width * 0.44,
+    matH: Math.round(playCardH * 1.2),
+    playCardW: Math.round(80 * u),
+    playCardH,
+    handCenterY: height * 0.775,
+    handCardW: Math.round(78 * u),
+    handCardH: Math.round(108 * u),
+    handSpanX: width * 0.6,
   };
 }
 
@@ -154,9 +178,9 @@ export function computeHandFanPositions(count: number, layout: TableLayoutMetric
     const offset = i - mid;
     const norm = mid > 0 ? offset / mid : 0;
     const x = layout.centerX + offset * step;
-    const arcLift = (1 - norm * norm) * (layout.mode === 'portrait' ? 12 : 9);
+    const arcLift = (1 - norm * norm) * (layout.mode === 'portrait' ? 10 : 8);
     const y = layout.handCenterY - arcLift;
-    const angleDeg = norm * (layout.mode === 'portrait' ? 7 : 5.5);
+    const angleDeg = norm * (layout.mode === 'portrait' ? 6.5 : 5);
     res.push({
       x,
       y,

@@ -27,6 +27,8 @@ export type HandTypeId =
 export interface JokerDef {
   id: JokerId;
   name: string;
+  /** Strictly slot-bounded ultra-short table badge (<= 7 chars) so adjacent slots never collide */
+  compactBadge: string;
   shortRule: string;
   description: string;
   cost: number;
@@ -63,6 +65,7 @@ export const JOKER_DEFS: readonly JokerDef[] = [
   {
     id: 'zap',
     name: 'Zap Dourado',
+    compactBadge: '★ +6×',
     shortRule: 'Manilha: +30F +6×',
     description: 'Cada Manilha jogada soma +30 Fichas e +6 Mult.',
     cost: 6,
@@ -73,6 +76,7 @@ export const JOKER_DEFS: readonly JokerDef[] = [
   {
     id: 'cafe',
     name: 'Cafezinho Quente',
+    compactBadge: '1ª ×1.6',
     shortRule: '1ª Mão: ×1.6 Mult',
     description: 'Multiplica o Mult por ×1.6 na primeira mão de cada mesa.',
     cost: 5,
@@ -83,6 +87,7 @@ export const JOKER_DEFS: readonly JokerDef[] = [
   {
     id: 'pao',
     name: 'Pão de Queijo ×2',
+    compactBadge: 'PAR×1.75',
     shortRule: 'Par/Trio: ×1.75',
     description: 'Mãos de Par, Trio ou Manilhas ganham ×1.75 Mult.',
     cost: 6,
@@ -93,6 +98,7 @@ export const JOKER_DEFS: readonly JokerDef[] = [
   {
     id: 'caramelo',
     name: 'Cachorro Caramelo',
+    compactBadge: '+4×',
     shortRule: '+4× (+2/mesa)',
     description: 'Fiel! Começa em +4 Mult e ganha +2 Mult por mesa vencida.',
     cost: 5,
@@ -103,6 +109,7 @@ export const JOKER_DEFS: readonly JokerDef[] = [
   {
     id: 'espetinho',
     name: 'Espetinho Quente',
+    compactBadge: '♥♦ +2×',
     shortRule: '♥/♦: +18F +2×',
     description: 'Cada carta de Copas ou Ouros soma +18 Fichas e +2 Mult.',
     cost: 4,
@@ -113,6 +120,7 @@ export const JOKER_DEFS: readonly JokerDef[] = [
   {
     id: 'copo',
     name: 'Copo Lagoinha',
+    compactBadge: 'FLOR ×2',
     shortRule: 'Flor/Envido: ×2',
     description: 'Jogar Envido, Flor ou Flor Imperial aplica ×2.0 Mult.',
     cost: 6,
@@ -123,6 +131,7 @@ export const JOKER_DEFS: readonly JokerDef[] = [
   {
     id: 'pandeiro',
     name: 'Pandeiro de Ouro',
+    compactBadge: '3C +4×',
     shortRule: '3 cartas: +40F +4×',
     description: 'Mãos de 3 cartas ou Sequências somam +40 Fichas e +4 Mult.',
     cost: 5,
@@ -133,6 +142,7 @@ export const JOKER_DEFS: readonly JokerDef[] = [
   {
     id: 'chinelo',
     name: 'Chinelada Certeira',
+    compactBadge: '🔥 ×2.2',
     shortRule: 'TRUCO!: ×2.2',
     description: 'Quando gritar TRUCO!, todas as mãos da mesa ganham ×2.2 Mult.',
     cost: 6,
@@ -143,6 +153,7 @@ export const JOKER_DEFS: readonly JokerDef[] = [
   {
     id: 'bolinho',
     name: 'Bolinho Bacalhau',
+    compactBadge: '+18F/D',
     shortRule: '+18F/descarte',
     description: 'Soma +18 Fichas por cada descarte restante na mesa.',
     cost: 4,
@@ -153,6 +164,7 @@ export const JOKER_DEFS: readonly JokerDef[] = [
   {
     id: 'cavaquinho',
     name: 'Cavaquinho Veloz',
+    compactBadge: '♣♠ +20F',
     shortRule: '♣/♠: +20F (+3× A/2/3)',
     description: 'Paus/Espadas somam +20 Fichas; A, 2 ou 3 ainda dão +3 Mult.',
     cost: 5,

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Phaser from 'phaser';
+import { isQueryMuted } from '@galera/audio';
 import { GameShell, registerGaleraQA } from '@galera/game-kit';
 import { GamepadPoller, HapticsEngine, KeyboardController } from '@galera/input';
 import {
@@ -57,6 +58,7 @@ interface HudSnapshot {
   previewChips: number;
   previewMult: number;
   previewTotal: number;
+  previewHasHidden: boolean;
   jokers: OwnedJoker[];
   shopOffers: ShopOffer[];
   rerollCost: number;
@@ -87,6 +89,7 @@ function makeSnapshot(sim: TrucoSim): HudSnapshot {
     previewChips: preview ? preview.finalChips : 0,
     previewMult: preview ? preview.finalMult : 0,
     previewTotal: preview ? preview.totalScore : 0,
+    previewHasHidden: preview ? preview.hasHiddenCard : false,
     jokers: [...s.jokers],
     shopOffers: [...s.shopOffers],
     rerollCost: REROLL_COST + s.rerollCount,
@@ -125,8 +128,25 @@ export function App() {
   }, []);
 
   const [hud, setHud] = useState<HudSnapshot>(() => makeSnapshot(new TrucoSim()));
-  const [muted, setMuted] = useState<boolean>(() => new TrucoAudio().isMuted);
+  const [muted, setMuted] = useState<boolean>(() => isQueryMuted());
   const [shareNote, setShareNote] = useState<string>('');
+  const [menuFocus, setMenuFocus] = useState<number>(0);
+  const [shopFocus, setShopFocus] = useState<number>(0);
+  const menuFocusRef = useRef<number>(0);
+  const shopFocusRef = useRef<number>(0);
+
+  const updateMenuFocus = useCallback((idx: number) => {
+    const clamped = ((idx % 2) + 2) % 2;
+    menuFocusRef.current = clamped;
+    setMenuFocus(clamped);
+  }, []);
+
+  const updateShopFocus = useCallback((idx: number) => {
+    // 0, 1, 2 = shop offers; 3 = reroll; 4 = next blind
+    const clamped = ((idx % 5) + 5) % 5;
+    shopFocusRef.current = clamped;
+    setShopFocus(clamped);
+  }, []);
 
   const syncHud = useCallback(() => {
     setHud(makeSnapshot(getSim()));
@@ -155,6 +175,7 @@ export function App() {
         } else if (ev.type === 'blind-cleared') {
           audio.playBlindClear();
           haptics.pulse('success');
+          updateShopFocus(0);
         } else if (ev.type === 'joker-bought' || ev.type === 'joker-sold' || ev.type === 'shop-reroll') {
           audio.playCoinBuy();
           haptics.pulse('light');
@@ -167,13 +188,14 @@ export function App() {
         } else if (ev.type === 'gameover') {
           audio.playGameOver();
           haptics.pulse('error');
+          updateMenuFocus(0);
         }
       }
 
       audio.updateTensionTempo(sim.state.trucoCalled, sim.state.blind.ante);
       syncHud();
     },
-    [getAudio, getHaptics, getSim, syncHud],
+    [getAudio, getHaptics, getSim, syncHud, updateMenuFocus, updateShopFocus],
   );
 
   const startRun = useCallback(
@@ -188,9 +210,10 @@ export function App() {
       handleSimEvents(events, true);
       getHaptics().pulse('light');
       setShareNote('');
+      updateMenuFocus(0);
       syncHud();
     },
-    [getAudio, getHaptics, getSim, handleSimEvents, syncHud],
+    [getAudio, getHaptics, getSim, handleSimEvents, syncHud, updateMenuFocus],
   );
 
   const playHandAction = useCallback(() => {
@@ -252,9 +275,10 @@ export function App() {
   const togglePause = useCallback(() => {
     const sim = getSim();
     sim.togglePause();
+    updateMenuFocus(0);
     sceneRef.current?.syncVisualsFromState(false);
     syncHud();
-  }, [getSim, syncHud]);
+  }, [getSim, syncHud, updateMenuFocus]);
 
   const pauseOnHidden = useCallback(() => {
     const sim = getSim();
@@ -438,7 +462,8 @@ export function App() {
       stepInput: (input) => {
         const prevPhase = sim.state.phase;
         const events = sim.stepInput(input);
-        const startedNewRun = prevPhase !== 'playing' && sim.state.phase === 'playing';
+        const startedNewRun =
+          (prevPhase === 'title' || prevPhase === 'gameover') && sim.state.phase === 'playing';
         if (startedNewRun) {
           elapsedRef.current = 0;
           sceneRef.current?.resetTransientState();
@@ -484,22 +509,25 @@ export function App() {
 
       const pad = gamepad.poll();
       if (pad.connected) {
+        const navDx =
+          Math.abs(pad.axes[0]) > 0.45
+            ? Math.sign(pad.axes[0])
+            : (pad.pressed[10] ? 1 : 0) - (pad.pressed[9] ? 1 : 0);
+
         if (sim.state.phase === 'playing') {
-          if (padCooldown <= 0) {
-            const dx =
-              Math.abs(pad.axes[0]) > 0.45
-                ? Math.sign(pad.axes[0])
-                : (pad.pressed[10] ? 1 : 0) - (pad.pressed[9] ? 1 : 0);
-            if (dx !== 0) {
-              sim.moveFocus(dx);
-              sceneRef.current?.syncVisualsFromState(false);
-              padCooldown = 0.16;
-            }
+          if (padCooldown <= 0 && navDx !== 0) {
+            sim.moveFocus(navDx);
+            sceneRef.current?.syncVisualsFromState(false);
+            padCooldown = 0.16;
           }
           if (pad.justPressed[3]) {
+            void audio.unlockAndStartMusic();
             const card = sim.state.hand[sim.state.focusedIndex];
             if (card) {
+              const wasSel = sim.state.selectedIds.includes(card.id);
               sim.toggleCardByIndex(sim.state.focusedIndex);
+              audio.playCardSelect(!wasSel);
+              getHaptics().pulse('light');
               sceneRef.current?.syncVisualsFromState(false);
               syncHud();
             }
@@ -509,14 +537,51 @@ export function App() {
           if (pad.justPressed[1]) callTrucoAction();
           if (pad.justPressed[6]) togglePause();
         } else if (sim.state.phase === 'shop') {
-          if (pad.justPressed[0]) nextBlindAction();
-          if (pad.justPressed[2]) buyOfferAction(0);
+          if (padCooldown <= 0 && navDx !== 0) {
+            updateShopFocus(shopFocusRef.current + navDx);
+            padCooldown = 0.18;
+          }
+          if (pad.justPressed[4]) updateShopFocus(shopFocusRef.current - 1);
+          if (pad.justPressed[5]) updateShopFocus(shopFocusRef.current + 1);
+          if (pad.justPressed[0]) {
+            const f = shopFocusRef.current;
+            if (f <= 2) buyOfferAction(f);
+            else if (f === 3) rerollAction();
+            else nextBlindAction();
+          }
+          if (pad.justPressed[2] && sim.state.jokers.length > 0) {
+            sellJokerAction(sim.state.jokers.length - 1);
+          }
           if (pad.justPressed[3]) rerollAction();
+          if (pad.justPressed[1]) nextBlindAction();
           if (pad.justPressed[6]) togglePause();
         } else if (sim.state.phase === 'paused') {
-          if (pad.justPressed[0] || pad.justPressed[6]) togglePause();
-        } else if (pad.justPressed[0] || pad.justPressed[6]) {
-          startRun(sim.state.mode);
+          if (padCooldown <= 0 && navDx !== 0) {
+            updateMenuFocus(menuFocusRef.current + navDx);
+            padCooldown = 0.2;
+          }
+          if (pad.justPressed[0]) {
+            if (menuFocusRef.current === 0) togglePause();
+            else startRun(sim.state.mode);
+          }
+          if (pad.justPressed[6]) togglePause();
+        } else if (sim.state.phase === 'title') {
+          if (padCooldown <= 0 && navDx !== 0) {
+            updateMenuFocus(menuFocusRef.current + navDx);
+            padCooldown = 0.2;
+          }
+          if (pad.justPressed[0] || pad.justPressed[6]) {
+            startRun(menuFocusRef.current === 1 ? 'daily' : 'normal');
+          }
+        } else if (sim.state.phase === 'gameover') {
+          if (padCooldown <= 0 && navDx !== 0) {
+            updateMenuFocus(menuFocusRef.current + navDx);
+            padCooldown = 0.2;
+          }
+          if (pad.justPressed[0] || pad.justPressed[6]) {
+            if (menuFocusRef.current === 1) void handleShare();
+            else startRun(sim.state.mode);
+          }
         }
       }
 
@@ -542,17 +607,25 @@ export function App() {
     getAudio,
     getHaptics,
     getSim,
+    handleShare,
     handleSimEvents,
     nextBlindAction,
     playHandAction,
     rerollAction,
+    sellJokerAction,
     startRun,
     syncHud,
     toggleMute,
     togglePause,
+    updateMenuFocus,
+    updateShopFocus,
   ]);
 
   const progressPct = Math.min(100, Math.round((hud.roundScore / Math.max(1, hud.blind.targetScore)) * 100));
+  const previewWinsBlind =
+    hud.selectedCount > 0 &&
+    !hud.previewHasHidden &&
+    hud.roundScore + hud.previewTotal >= hud.blind.targetScore;
 
   return (
     <GameShell manifest={MANIFEST} onVisibilityHidden={pauseOnHidden}>
@@ -561,74 +634,80 @@ export function App() {
 
         {hud.phase === 'playing' && (
           <>
-            <div className="truco-hud-top">
-              <div className={`truco-pill truco-target-pill ${hud.trucoCalled ? 'truco-active' : ''}`}>
-                <div className="truco-target-head">
-                  <span className="truco-blind-name">
-                    M{hud.blind.ante} · {hud.blind.name}
-                  </span>
-                  <span className="truco-target-nums">
-                    {fmt(hud.roundScore)} / {fmt(hud.blind.targetScore)}
-                  </span>
+            <div className="truco-hud-top-wrap">
+              <div className="truco-hud-top">
+                <div className={`truco-pill truco-target-pill ${hud.trucoCalled ? 'truco-active' : ''}`}>
+                  <div className="truco-target-head">
+                    <span className="truco-blind-name">{hud.blind.shortName}</span>
+                    <span className="truco-target-nums">
+                      {fmt(hud.roundScore)}/{fmt(hud.blind.targetScore)}
+                    </span>
+                  </div>
+                  <div className="truco-progress-track">
+                    <div className="truco-progress-fill" style={{ width: `${progressPct}%` }} />
+                  </div>
                 </div>
-                <div className="truco-progress-track">
-                  <div className="truco-progress-fill" style={{ width: `${progressPct}%` }} />
+
+                <div className="truco-pill truco-stats-pill">
+                  <div className="truco-stat">
+                    <span className="truco-lbl">{hud.mode === 'daily' ? `#${hud.dailyCode}` : 'Pontos'}</span>
+                    <strong className="truco-val">{fmt(hud.score)}</strong>
+                  </div>
+                  <div className="truco-div" />
+                  <div className="truco-stat">
+                    <span className="truco-lbl">Mãos</span>
+                    <strong className="truco-val truco-val-em">{hud.handsLeft}</strong>
+                  </div>
+                  <div className="truco-div" />
+                  <div className="truco-stat">
+                    <span className="truco-lbl">Desc.</span>
+                    <strong className="truco-val truco-val-amber">{hud.discardsLeft}</strong>
+                  </div>
                 </div>
-                {hud.blind.bossLabel && <span className="truco-boss-note">👑 {hud.blind.bossLabel}</span>}
+
+                <div className="truco-actions-top">
+                  <div className="truco-pill truco-coin-pill" title="Fichas do Boteco">
+                    <Coins size={14} className="truco-coin-icon" />
+                    <span>{hud.coins}</span>
+                  </div>
+                  <button
+                    type="button"
+                    className="truco-icon-btn"
+                    onClick={toggleMute}
+                    aria-label={muted ? 'Ativar som' : 'Silenciar som'}
+                  >
+                    {muted ? <VolumeX size={15} /> : <Volume2 size={15} />}
+                  </button>
+                  <button
+                    type="button"
+                    className="truco-icon-btn"
+                    onClick={togglePause}
+                    aria-label="Pausar mesa"
+                  >
+                    <Pause size={15} />
+                  </button>
+                </div>
               </div>
 
-              <div className="truco-pill truco-stats-pill">
-                <div className="truco-stat">
-                  <span className="truco-lbl">
-                    {hud.mode === 'daily' ? `Dia #${hud.dailyCode}` : 'Pontos'}
-                  </span>
-                  <strong className="truco-val">{fmt(hud.score)}</strong>
+              {hud.blind.bossLabel && (
+                <div className="truco-boss-ribbon" role="status">
+                  👑 {hud.blind.bossLabel}
                 </div>
-                <div className="truco-div" />
-                <div className="truco-stat">
-                  <span className="truco-lbl">Mãos</span>
-                  <strong className="truco-val truco-val-em">{hud.handsLeft}</strong>
-                </div>
-                <div className="truco-div" />
-                <div className="truco-stat">
-                  <span className="truco-lbl">Desc.</span>
-                  <strong className="truco-val truco-val-amber">{hud.discardsLeft}</strong>
-                </div>
-              </div>
-
-              <div className="truco-actions-top">
-                <div className="truco-pill truco-coin-pill" title="Fichas do Boteco">
-                  <Coins size={15} className="truco-coin-icon" />
-                  <span>{hud.coins}</span>
-                </div>
-                <button
-                  type="button"
-                  className="truco-icon-btn"
-                  onClick={toggleMute}
-                  aria-label={muted ? 'Ativar som' : 'Silenciar som'}
-                >
-                  {muted ? <VolumeX size={16} /> : <Volume2 size={16} />}
-                </button>
-                <button
-                  type="button"
-                  className="truco-icon-btn"
-                  onClick={togglePause}
-                  aria-label="Pausar mesa"
-                >
-                  <Pause size={16} />
-                </button>
-              </div>
+              )}
             </div>
 
             <div className="truco-dock-bottom">
-              <div className="truco-preview-pill">
+              <div className={`truco-preview-pill ${previewWinsBlind ? 'winning' : ''}`}>
                 <span className="truco-preview-hand">{hud.previewName}</span>
                 {hud.selectedCount > 0 && (
                   <span className="truco-preview-math">
-                    <span className="truco-chip-num">{hud.previewChips}</span>
+                    <span className="truco-chip-num">{hud.previewHasHidden ? '?' : hud.previewChips}</span>
                     <span className="truco-x">×</span>
-                    <span className="truco-mult-num">{hud.previewMult}</span>
-                    <span className="truco-eq">= {fmt(hud.previewTotal)}</span>
+                    <span className="truco-mult-num">{hud.previewHasHidden ? '?' : hud.previewMult}</span>
+                    <span className="truco-eq">
+                      = {hud.previewHasHidden ? '???' : fmt(hud.previewTotal)}
+                      {previewWinsBlind ? ' ★' : ''}
+                    </span>
                   </span>
                 )}
               </div>
@@ -693,7 +772,10 @@ export function App() {
                   const canBuy =
                     !offer.sold && !owned && hud.jokers.length < MAX_JOKERS && hud.coins >= offer.cost;
                   return (
-                    <div key={offer.offerId} className={`truco-offer ${offer.sold ? 'sold' : ''}`}>
+                    <div
+                      key={offer.offerId}
+                      className={`truco-offer ${offer.sold ? 'sold' : ''} ${shopFocus === idx ? 'pad-focused' : ''}`}
+                    >
                       <img src={`assets/${def.assetKey}.png`} alt={def.name} className="truco-offer-art" />
                       <div className="truco-offer-info">
                         <strong className="truco-offer-name">{def.name}</strong>
@@ -739,13 +821,17 @@ export function App() {
               <div className="truco-cta-row">
                 <button
                   type="button"
-                  className="truco-cta truco-cta-secondary"
+                  className={`truco-cta truco-cta-secondary ${shopFocus === 3 ? 'pad-focused' : ''}`}
                   disabled={hud.coins < hud.rerollCost}
                   onClick={rerollAction}
                 >
                   <RefreshCw size={15} /> Trocar ({hud.rerollCost})
                 </button>
-                <button type="button" className="truco-cta truco-cta-primary" onClick={nextBlindAction}>
+                <button
+                  type="button"
+                  className={`truco-cta truco-cta-primary ${shopFocus === 4 ? 'pad-focused' : ''}`}
+                  onClick={nextBlindAction}
+                >
                   Próxima Mesa <ArrowRight size={17} />
                 </button>
               </div>
@@ -782,14 +868,14 @@ export function App() {
                 <div className="truco-cta-row">
                   <button
                     type="button"
-                    className="truco-cta truco-cta-primary"
+                    className={`truco-cta truco-cta-primary ${menuFocus === 0 ? 'pad-focused' : ''}`}
                     onClick={() => startRun('normal')}
                   >
                     <Play size={18} /> Jogar Mesa
                   </button>
                   <button
                     type="button"
-                    className="truco-cta truco-cta-daily"
+                    className={`truco-cta truco-cta-daily ${menuFocus === 1 ? 'pad-focused' : ''}`}
                     onClick={() => startRun('daily')}
                   >
                     <Calendar size={17} /> Mesa do Dia #{hud.dailyCode}
@@ -816,12 +902,16 @@ export function App() {
                 {fmt(hud.score)} pts · {hud.blindsCleared} mesas vencidas · {hud.jokers.length} Coringas
               </p>
               <div className="truco-cta-row">
-                <button type="button" className="truco-cta truco-cta-primary" onClick={togglePause}>
+                <button
+                  type="button"
+                  className={`truco-cta truco-cta-primary ${menuFocus === 0 ? 'pad-focused' : ''}`}
+                  onClick={togglePause}
+                >
                   <Play size={17} /> Continuar
                 </button>
                 <button
                   type="button"
-                  className="truco-cta truco-cta-secondary"
+                  className={`truco-cta truco-cta-secondary ${menuFocus === 1 ? 'pad-focused' : ''}`}
                   onClick={() => startRun(hud.mode)}
                 >
                   <RotateCcw size={16} /> Nova Mesa
@@ -860,12 +950,16 @@ export function App() {
               <div className="truco-cta-row">
                 <button
                   type="button"
-                  className="truco-cta truco-cta-primary"
+                  className={`truco-cta truco-cta-primary ${menuFocus === 0 ? 'pad-focused' : ''}`}
                   onClick={() => startRun(hud.mode)}
                 >
                   <RotateCcw size={17} /> Jogar Novamente
                 </button>
-                <button type="button" className="truco-cta truco-cta-daily" onClick={handleShare}>
+                <button
+                  type="button"
+                  className={`truco-cta truco-cta-daily ${menuFocus === 1 ? 'pad-focused' : ''}`}
+                  onClick={handleShare}
+                >
                   <Share2 size={16} /> Compartilhar
                 </button>
               </div>

@@ -40,6 +40,7 @@ export interface BlindSpec {
   index: number; // 1-based
   ante: number; // 1-based
   name: string;
+  shortName: string;
   targetScore: number;
   baseReward: number;
   bossModifier: BossModifierId;
@@ -114,35 +115,86 @@ export type TrucoSimEvent =
   | { type: 'gameover'; score: number; blindsCleared: number };
 
 const PRESET_BLINDS: readonly Omit<BlindSpec, 'index'>[] = [
-  { ante: 1, name: 'Mão de 1', targetScore: 110, baseReward: 4, bossModifier: 'none', bossLabel: '' },
-  { ante: 1, name: 'Mão de 3', targetScore: 220, baseReward: 5, bossModifier: 'none', bossLabel: '' },
+  {
+    ante: 1,
+    name: 'Mão de 1',
+    shortName: 'M1·1',
+    targetScore: 110,
+    baseReward: 4,
+    bossModifier: 'none',
+    bossLabel: '',
+  },
+  {
+    ante: 1,
+    name: 'Mão de 3',
+    shortName: 'M1·3',
+    targetScore: 220,
+    baseReward: 5,
+    bossModifier: 'none',
+    bossLabel: '',
+  },
   {
     ante: 1,
     name: 'Chefe: Sem Ouros',
+    shortName: 'M1·Chefe',
     targetScore: 360,
     baseReward: 7,
     bossModifier: 'sem-ouros',
-    bossLabel: 'Ouros valem metade das Fichas',
+    bossLabel: 'Chefe Sem Ouros: ♦ vale metade das Fichas',
   },
-  { ante: 2, name: 'Mão de 6', targetScore: 540, baseReward: 6, bossModifier: 'none', bossLabel: '' },
-  { ante: 2, name: 'Mão de 9', targetScore: 820, baseReward: 7, bossModifier: 'none', bossLabel: '' },
+  {
+    ante: 2,
+    name: 'Mão de 6',
+    shortName: 'M2·6',
+    targetScore: 540,
+    baseReward: 6,
+    bossModifier: 'none',
+    bossLabel: '',
+  },
+  {
+    ante: 2,
+    name: 'Mão de 9',
+    shortName: 'M2·9',
+    targetScore: 820,
+    baseReward: 7,
+    bossModifier: 'none',
+    bossLabel: '',
+  },
   {
     ante: 2,
     name: 'Chefe: Mão Virada',
+    shortName: 'M2·Chefe',
     targetScore: 1200,
     baseReward: 9,
     bossModifier: 'mao-virada',
-    bossLabel: '1ª carta comprada vem virada',
+    bossLabel: 'Chefe Mão Virada: 1 carta inicia oculta',
   },
-  { ante: 3, name: 'Mão de 12', targetScore: 1750, baseReward: 8, bossModifier: 'none', bossLabel: '' },
-  { ante: 3, name: 'Mão de Ferro', targetScore: 2500, baseReward: 9, bossModifier: 'none', bossLabel: '' },
+  {
+    ante: 3,
+    name: 'Mão de 12',
+    shortName: 'M3·12',
+    targetScore: 1750,
+    baseReward: 8,
+    bossModifier: 'none',
+    bossLabel: '',
+  },
+  {
+    ante: 3,
+    name: 'Mão de Ferro',
+    shortName: 'M3·Ferro',
+    targetScore: 2500,
+    baseReward: 9,
+    bossModifier: 'none',
+    bossLabel: '',
+  },
   {
     ante: 3,
     name: 'Chefe: Rei do Boteco',
+    shortName: 'M3·Rei',
     targetScore: 3600,
     baseReward: 12,
     bossModifier: 'rei-do-boteco',
-    bossLabel: '3 Mãos · 4 Descartes',
+    bossLabel: 'Rei do Boteco: 3 Mãos e 4 Descartes',
   },
 ];
 
@@ -159,16 +211,17 @@ export function getBlindSpec(blindIndex: number): BlindSpec {
   const bossModifier = isBoss ? bossCycle[(ante - 4) % bossCycle.length] : 'none';
   const bossLabel =
     bossModifier === 'sem-ouros'
-      ? 'Ouros valem metade das Fichas'
+      ? 'Chefe Sem Ouros: ♦ vale metade das Fichas'
       : bossModifier === 'mao-virada'
-        ? '1ª carta comprada vem virada'
+        ? 'Chefe Mão Virada: 1 carta inicia oculta'
         : bossModifier === 'rei-do-boteco'
-          ? '3 Mãos · 4 Descartes'
+          ? 'Rei do Boteco: 3 Mãos e 4 Descartes'
           : '';
   return {
     index: idx,
     ante,
     name: isBoss ? `Saideira Chefe ${ante}` : `Saideira ${idx}`,
+    shortName: isBoss ? `M${ante}·Chefe` : `M${ante}·S${idx}`,
     targetScore,
     baseReward: Math.min(18, 9 + ante),
     bossModifier,
@@ -295,10 +348,26 @@ export class TrucoSim {
     return this.state.hand.filter((c) => idSet.has(c.id));
   }
 
-  previewSelectedHand(): ScoreBreakdown | null {
+  previewSelectedHand(): (ScoreBreakdown & { hasHiddenCard: boolean }) | null {
     const selected = this.getSelectedCards();
     if (selected.length === 0) return null;
-    return evaluateFullScore(selected, this.getEvalContext());
+    const hasHiddenCard = selected.some((c) => c.faceDown);
+    if (hasHiddenCard) {
+      // Do not leak hidden faceDown card values on Boss 'mao-virada'
+      const visible = selected.filter((c) => !c.faceDown);
+      if (visible.length === 0) {
+        return {
+          handInfo: { id: 'carta-alta', name: 'Carta Oculta (?)', baseChips: 0, baseMult: 0 },
+          steps: [],
+          finalChips: 0,
+          finalMult: 0,
+          totalScore: 0,
+          hasHiddenCard: true,
+        };
+      }
+      return { ...evaluateFullScore(visible, this.getEvalContext()), hasHiddenCard: true };
+    }
+    return { ...evaluateFullScore(selected, this.getEvalContext()), hasHiddenCard: false };
   }
 
   private preselectBestStarter(): void {

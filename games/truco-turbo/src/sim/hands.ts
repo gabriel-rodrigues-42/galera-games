@@ -88,8 +88,8 @@ export function classifyTrucoHand(cards: readonly TrucoCard[], manilhaRank: Truc
   }
   const maxSuitCount = Math.max(...suitCounts.values());
 
-  if (maxRankCount === 2 && maxSuitCount < 2) return HAND_RANK_TABLE.par;
-  if (maxSuitCount >= 2 && maxRankCount < 2) return HAND_RANK_TABLE.envido;
+  // Award the higher-scoring Envido (34x2) over Par (28x2) when both occur in a 3-card hand
+  if (maxSuitCount >= 2) return HAND_RANK_TABLE.envido;
   if (maxRankCount === 2) return HAND_RANK_TABLE.par;
 
   return HAND_RANK_TABLE['carta-alta'];
