@@ -4,19 +4,23 @@ export interface GameCanvasSize {
   mode: 'portrait' | 'landscape' | 'desktop';
 }
 
+/**
+ * Computes internal Phaser canvas resolution capped cleanly (maxEdge <= 840)
+ * while preserving exact viewport aspect ratio for locked 60 FPS under Canvas2D / SwiftShader.
+ */
 export function computeGameSize(viewportW: number, viewportH: number): GameCanvasSize {
-  const w = Math.max(320, Math.round(viewportW));
-  const h = Math.max(300, Math.round(viewportH));
-  if (w < 680 && h > w) {
-    // Portrait mobile (e.g. 390x660) — crisp 2x virtual coordinates matching aspect
-    return { width: 780, height: 1320, mode: 'portrait' };
-  }
-  if (h <= 480 && w > h) {
-    // Mobile landscape (e.g. 844x390)
-    return { width: 1280, height: 592, mode: 'landscape' };
-  }
-  // Desktop (1440x900)
-  return { width: 1440, height: 900, mode: 'desktop' };
+  const cw = Math.max(320, Math.round(viewportW));
+  const ch = Math.max(240, Math.round(viewportH));
+  const mode: 'portrait' | 'landscape' | 'desktop' =
+    cw < 680 && ch > cw ? 'portrait' : ch <= 480 && cw > ch ? 'landscape' : 'desktop';
+  const maxEdge = Math.max(cw, ch);
+  const cap = mode === 'portrait' ? 740 : 840;
+  const scale = maxEdge > cap ? cap / maxEdge : 1;
+  return {
+    width: Math.round(cw * scale),
+    height: Math.round(ch * scale),
+    mode,
+  };
 }
 
 export interface ScaleResizeLike {
@@ -34,6 +38,7 @@ export function applyOrientationResize(
     scale.refresh();
     return next;
   }
+  scale.refresh();
   return current;
 }
 
@@ -67,71 +72,74 @@ export interface TableLayoutMetrics {
 
 export function computeTableLayout(width: number, height: number): TableLayoutMetrics {
   const mode: 'portrait' | 'landscape' | 'desktop' =
-    height > width ? 'portrait' : height <= 640 ? 'landscape' : 'desktop';
+    height > width ? 'portrait' : height <= 430 ? 'landscape' : 'desktop';
 
   if (mode === 'portrait') {
+    const u = width / 437;
     return {
       mode,
       centerX: width * 0.5,
-      playZoneY: height * 0.45,
-      playCardW: 150,
-      playCardH: 212,
-      deckX: width * 0.16,
-      deckY: height * 0.305,
-      viraX: width * 0.31,
-      viraY: height * 0.305,
-      viraW: 102,
-      viraH: 144,
-      handCenterY: height * 0.72,
-      handCardW: 144,
-      handCardH: 202,
-      handSpanX: width * 0.76,
-      jokerY: height * 0.175,
-      jokerSize: 96,
+      playZoneY: height * 0.5,
+      playCardW: Math.round(86 * u),
+      playCardH: Math.round(120 * u),
+      deckX: width * 0.2,
+      deckY: height * 0.315,
+      viraX: width * 0.39,
+      viraY: height * 0.315,
+      viraW: Math.round(62 * u),
+      viraH: Math.round(88 * u),
+      handCenterY: height * 0.745,
+      handCardW: Math.round(82 * u),
+      handCardH: Math.round(115 * u),
+      handSpanX: width * 0.77,
+      jokerY: height * 0.17,
+      jokerSize: Math.round(56 * u),
     };
   }
 
   if (mode === 'landscape') {
+    const u = height / 388;
     return {
       mode,
-      centerX: width * 0.52,
-      playZoneY: height * 0.42,
-      playCardW: 106,
-      playCardH: 150,
+      centerX: width * 0.54,
+      playZoneY: height * 0.44,
+      playCardW: Math.round(68 * u),
+      playCardH: Math.round(96 * u),
       deckX: width * 0.11,
-      deckY: height * 0.45,
-      viraX: width * 0.21,
-      viraY: height * 0.45,
-      viraW: 86,
-      viraH: 122,
-      handCenterY: height * 0.77,
-      handCardW: 102,
-      handCardH: 144,
-      handSpanX: width * 0.58,
+      deckY: height * 0.46,
+      viraX: width * 0.22,
+      viraY: height * 0.46,
+      viraW: Math.round(56 * u),
+      viraH: Math.round(80 * u),
+      handCenterY: height * 0.75,
+      handCardW: Math.round(66 * u),
+      handCardH: Math.round(92 * u),
+      handSpanX: width * 0.56,
       jokerY: height * 0.205,
-      jokerSize: 64,
+      jokerSize: Math.round(42 * u),
     };
   }
 
-  // Desktop 1440x900
+  // Desktop (~840x525)
+  const u = width / 840;
   return {
     mode,
-    centerX: width * 0.52,
-    playZoneY: height * 0.44,
-    playCardW: 142,
-    playCardH: 200,
-    deckX: width * 0.125,
-    deckY: height * 0.44,
-    viraX: width * 0.23,
-    viraY: height * 0.44,
-    viraW: 112,
-    viraH: 158,
-    handCenterY: height * 0.76,
-    handCardW: 138,
-    handCardH: 194,
+    centerX: width * 0.53,
+    playZoneY: height * 0.45,
+    playCardW: Math.round(86 * u),
+    playCardH: Math.round(122 * u),
+    deckX: width * 0.13,
+    deckY: height * 0.45,
+    viraX: width * 0.24,
+    viraY: height * 0.45,
+    viraW: Math.round(68 * u),
+    viraH: Math.round(96 * u),
+    handCenterY: height * 0.755,
+    handCardW: Math.round(82 * u),
+    handCardH: Math.round(115 * u),
     handSpanX: width * 0.62,
-    jokerY: height * 0.19,
-    jokerSize: 88,
+    jokerY: height * 0.195,
+    jokerSize: Math.round(54 * u),
   };
 }
 
@@ -146,9 +154,9 @@ export function computeHandFanPositions(count: number, layout: TableLayoutMetric
     const offset = i - mid;
     const norm = mid > 0 ? offset / mid : 0;
     const x = layout.centerX + offset * step;
-    const arcLift = (1 - norm * norm) * (layout.mode === 'portrait' ? 20 : 14);
+    const arcLift = (1 - norm * norm) * (layout.mode === 'portrait' ? 12 : 9);
     const y = layout.handCenterY - arcLift;
-    const angleDeg = norm * (layout.mode === 'portrait' ? 8 : 6);
+    const angleDeg = norm * (layout.mode === 'portrait' ? 7 : 5.5);
     res.push({
       x,
       y,

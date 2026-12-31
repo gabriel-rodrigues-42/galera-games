@@ -77,11 +77,10 @@ body,
 
 .truco-pill {
   pointer-events: auto;
-  background: var(--truco-surface);
+  background: rgba(18, 10, 6, 0.93);
   border: 1.5px solid var(--truco-border);
   border-radius: 14px;
   padding: 6px 12px;
-  backdrop-filter: blur(8px);
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
 }
 
@@ -360,8 +359,7 @@ body,
 .truco-overlay {
   position: absolute;
   inset: 0;
-  background: rgba(7, 24, 16, 0.62);
-  backdrop-filter: blur(5px);
+  background: rgba(7, 24, 16, 0.72);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -734,25 +732,52 @@ body,
 /* Mobile Portrait (390x660) compact tuning */
 @media (max-width: 540px) {
   .truco-hud-top {
-    gap: 5px;
+    left: max(6px, env(safe-area-inset-left));
+    right: max(6px, env(safe-area-inset-right));
+    gap: 4px;
   }
 
   .truco-pill {
-    padding: 5px 8px;
-    border-radius: 11px;
+    padding: 4px 7px;
+    border-radius: 10px;
   }
 
   .truco-target-pill {
-    min-width: 126px;
-    max-width: 152px;
+    min-width: 108px;
+    max-width: 132px;
+  }
+
+  .truco-target-head {
+    font-size: 9.5px;
+    gap: 4px;
   }
 
   .truco-stats-pill {
-    gap: 6px;
+    gap: 5px;
+  }
+
+  .truco-lbl {
+    font-size: 8.5px;
   }
 
   .truco-val {
-    font-size: 13px;
+    font-size: 12px;
+  }
+
+  .truco-actions-top {
+    gap: 4px;
+  }
+
+  .truco-coin-pill {
+    padding: 4px 7px;
+    font-size: 12px;
+    gap: 3px;
+  }
+
+  .truco-icon-btn {
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
   }
 
   .truco-btn {

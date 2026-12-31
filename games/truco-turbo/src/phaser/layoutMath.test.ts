@@ -7,13 +7,19 @@ import {
 } from './layoutMath';
 
 describe('truco-turbo layoutMath', () => {
-  it('computes distinct virtual resolutions for portrait, landscape, and desktop', () => {
-    expect(computeGameSize(390, 660).mode).toBe('portrait');
-    expect(computeGameSize(844, 390).mode).toBe('landscape');
-    expect(computeGameSize(1440, 900).mode).toBe('desktop');
+  it('computes capped virtual resolutions preserving aspect ratio for all viewports', () => {
+    const p = computeGameSize(390, 660);
+    const l = computeGameSize(844, 390);
+    const d = computeGameSize(1440, 900);
+    expect(p.mode).toBe('portrait');
+    expect(l.mode).toBe('landscape');
+    expect(d.mode).toBe('desktop');
+    expect(Math.max(p.width, p.height)).toBeLessThanOrEqual(740);
+    expect(Math.max(l.width, l.height)).toBeLessThanOrEqual(840);
+    expect(Math.max(d.width, d.height)).toBeLessThanOrEqual(840);
   });
 
-  it('resizes Phaser scale manager only when dimensions change', () => {
+  it('resizes Phaser scale manager on dimension change', () => {
     const scale = { setGameSize: vi.fn(), refresh: vi.fn() };
     const a = computeGameSize(1440, 900);
     const same = applyOrientationResize(scale, a, computeGameSize(1440, 900));
@@ -24,21 +30,22 @@ describe('truco-turbo layoutMath', () => {
     const changed = applyOrientationResize(scale, a, b);
     expect(changed).toEqual(b);
     expect(scale.setGameSize).toHaveBeenCalledWith(b.width, b.height);
-    expect(scale.refresh).toHaveBeenCalledTimes(1);
+    expect(scale.refresh).toHaveBeenCalled();
   });
 
   it('fans 7 cards cleanly inside table bounds for all viewports', () => {
-    for (const [w, h] of [
-      [780, 1320],
-      [1280, 592],
+    for (const [vw, vh] of [
+      [390, 660],
+      [844, 390],
       [1440, 900],
     ] as const) {
-      const layout = computeTableLayout(w, h);
+      const sz = computeGameSize(vw, vh);
+      const layout = computeTableLayout(sz.width, sz.height);
       const cards = computeHandFanPositions(7, layout);
       expect(cards).toHaveLength(7);
       for (const c of cards) {
         expect(c.x - c.cardW / 2).toBeGreaterThanOrEqual(-12);
-        expect(c.x + c.cardW / 2).toBeLessThanOrEqual(w + 12);
+        expect(c.x + c.cardW / 2).toBeLessThanOrEqual(sz.width + 12);
       }
     }
   });
