@@ -320,7 +320,6 @@ export interface PastelSaveStore extends VersionedStore<PastelSaveData> {
   readJoined(): { ok: true; data: PastelSaveData } | { ok: false };
   writeSlot(writerId: string, state: PastelSaveData): boolean;
   writeCanonical(state: PastelSaveData): boolean;
-  reclaimDominatedSlots(excludeWriterId: string, dominatedBy: PastelSaveData): number;
 }
 
 export function createPastelSaveStore(storage?: EnumerableStorageLike): PastelSaveStore {
@@ -394,51 +393,11 @@ export function createPastelSaveStore(storage?: EnumerableStorageLike): PastelSa
     return base.save(state);
   };
 
-  const reclaimDominatedSlots = (excludeWriterId: string, dominatedBy: PastelSaveData): number => {
-    const target = resolveStorage();
-    if (!target) return 0;
-    const listed = listWriterKeys(target);
-    if (!listed.ok) return 0;
-    const excludeKey = `${WRITER_KEY_PREFIX}${excludeWriterId}`;
-    let removed = 0;
-    for (const wk of listed.keys) {
-      if (wk === excludeKey) continue;
-      try {
-        const raw = target.getItem(wk);
-        if (raw === null) continue;
-        const parsed = base.parse(raw);
-        const joined = mergePastelSaveData(dominatedBy, parsed);
-        // Only remove if every single field & dailyBest of parsed is already subsumed by dominatedBy
-        const sameScalar =
-          joined.bestScore === dominatedBy.bestScore &&
-          joined.bestCombo === dominatedBy.bestCombo &&
-          joined.bestServed === dominatedBy.bestServed &&
-          joined.bestGolden === dominatedBy.bestGolden &&
-          joined.bestGradeRank === dominatedBy.bestGradeRank &&
-          joined.dailyDate === dominatedBy.dailyDate &&
-          joined.dailyBest === dominatedBy.dailyBest;
-        const sameDaily =
-          sameScalar &&
-          Object.keys(joined.dailyBests).length === Object.keys(dominatedBy.dailyBests).length &&
-          Object.keys(joined.dailyBests).every((k) => joined.dailyBests[k] === dominatedBy.dailyBests[k]);
-        if (sameDaily) {
-          target.removeItem(wk);
-          memoryWriterKeyIndex.get(target)?.delete(wk);
-          removed++;
-        }
-      } catch {
-        /* ignore unreadable slot during reclaim */
-      }
-    }
-    return removed;
-  };
-
   return {
     parse: base.parse,
     readJoined,
     writeSlot,
     writeCanonical,
-    reclaimDominatedSlots,
     load() {
       const res = readJoined();
       return res.ok ? res.data : base.parse(null);
@@ -622,19 +581,17 @@ export class PastelSim {
   }
 
   /**
-   * Executes a single read-merge-write pass with zero blind overwrites:
+   * Executes a single read-merge-write pass with zero blind overwrites and zero
+   * cross-tab slot deletion:
    * 1. Fails closed on any read error (never writes over unreadable storage).
    * 2. Persists our monotonic per-writer CRDT slot first and verifies it succeeded.
-   *    If slot write fails near quota:
-   *    - Under an exclusive Web Lock (`underLock === true`), safely reclaims strictly
-   *      dominated stale slots and retries `writeSlot()`.
-   *    - Without a durable slot (`!slotOk`), refuses to report committed and refuses to
-   *      issue an unguarded canonical write outside a Web Lock, retaining `pendingPersist`
-   *      until durable reconciliation succeeds.
+   *    Never deletes another tab's slot (eliminating stale-comparison delete races);
+   *    if `writeSlot()` fails near quota, refuses to issue an unguarded canonical
+   *    write and retains `pendingPersist = true` until durable reconciliation succeeds.
    * 3. Re-reads all slots + canonical immediately before writing canonical, then
    *    re-verifies post-write and reconciles if an interleaved write raised any field.
    */
-  private commitJoinedSync(underLock = false): { committed: boolean; priorDiskBest: number } {
+  private commitJoinedSync(): { committed: boolean; priorDiskBest: number } {
     const read1 = this.store.readJoined();
     if (!read1.ok) {
       return { committed: false, priorDiskBest: this.saveData.bestScore };
@@ -645,19 +602,7 @@ export class PastelSim {
     this.saveData = merged;
 
     // 1. Persist our non-colliding per-writer CRDT slot first (never ignore failure!)
-    let slotOk = this.store.writeSlot(this.writerId, merged);
-    if (!slotOk && underLock) {
-      // Safe under exclusive Web Lock: ensure canonical holds the join, reclaim dominated
-      // stale slots to free quota, and retry our slot write.
-      if (this.store.writeCanonical(merged)) {
-        const reclaimed = this.store.reclaimDominatedSlots(this.writerId, merged);
-        if (reclaimed > 0) {
-          slotOk = this.store.writeSlot(this.writerId, merged);
-        }
-      }
-    }
-    if (!slotOk) {
-      // Do NOT perform an unguarded canonical write or clear pendingPersist when slot write failed.
+    if (!this.store.writeSlot(this.writerId, merged)) {
       this.state.bestScore = this.saveData.bestScore;
       this.state.dailyBest = this.saveData.dailyBests[this.state.dailyDate] ?? 0;
       return { committed: false, priorDiskBest };
@@ -719,7 +664,7 @@ export class PastelSim {
       this.enqueueLockedReconcile();
       return true;
     }
-    const res = this.commitJoinedSync(false);
+    const res = this.commitJoinedSync();
     if (res.committed) {
       this.pendingPersist = false;
       this.retryAttempts = 0;
@@ -738,6 +683,7 @@ export class PastelSim {
     this.state.bestScore = this.saveData.bestScore;
     this.state.dailyBest = this.saveData.dailyBests[this.state.dailyDate] ?? 0;
     if (this.pendingPersist) {
+      this.retryAttempts = 0;
       this.flushPendingSave();
     }
     return true;
@@ -750,7 +696,7 @@ export class PastelSim {
       .then(() =>
         locks.request(LOCK_NAME, () => {
           if (this.disposed) return;
-          const res = this.commitJoinedSync(true);
+          const res = this.commitJoinedSync();
           if (res.committed) {
             this.pendingPersist = false;
             this.retryAttempts = 0;
@@ -763,7 +709,7 @@ export class PastelSim {
       )
       .catch(() => {
         if (this.disposed) return;
-        const res = this.commitJoinedSync(false);
+        const res = this.commitJoinedSync();
         if (res.committed) {
           this.pendingPersist = false;
           this.retryAttempts = 0;
@@ -829,7 +775,7 @@ export class PastelSim {
     }
 
     // Without Web Locks: synchronous fail-closed read + mandatory per-writer slot + reconciled canonical write
-    const res = this.commitJoinedSync(false);
+    const res = this.commitJoinedSync();
     const priorKnownBest = Math.max(priorMemoryBest, res.priorDiskBest);
     if (res.committed) {
       this.pendingPersist = false;

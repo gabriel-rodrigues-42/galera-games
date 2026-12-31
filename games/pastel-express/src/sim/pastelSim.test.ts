@@ -551,4 +551,85 @@ describe('Pastel Express! headless simulation', () => {
       vi.useRealTimers();
     }
   });
+
+  it('never deletes another tab slot under Web Locks quota pressure even when popup updates synchronously and closes', async () => {
+    const backing = createEnumerableMemoryStorage();
+    let chain = Promise.resolve();
+    const lockQueue: LockManagerLike = {
+      request<T>(_name: string, cb: () => Promise<T> | T): Promise<T> {
+        const next = chain.then(() => cb());
+        chain = next.then(
+          () => undefined,
+          () => undefined,
+        );
+        return next;
+      },
+    };
+
+    const fixedNow = () => new Date('2026-12-31T15:00:00.000Z');
+    // 1. Popup tab (seed 51) persists its initial opening score (~218)
+    const sim51 = new PastelSim({
+      storage: backing,
+      locks: lockQueue,
+      writerId: 'popup-51',
+      now: fixedNow,
+      seed: 51,
+    });
+    sim51.start('daily');
+    sim51.smartExpressAction();
+    await sim51.whenPersistSettled();
+    const first51Score = sim51.state.score;
+    expect(first51Score).toBeGreaterThan(150);
+
+    // 2. Storage hits quota for NEW keys (sim76's new slot fails), while updating existing popup-51 slot in-place succeeds
+    let removedKeys = 0;
+    const quotaStorageFor76: EnumerableStorageLike = {
+      get length() {
+        return backing.length;
+      },
+      key: (i) => backing.key!(i),
+      getItem: (k) => backing.getItem(k),
+      removeItem(k) {
+        removedKeys++;
+        backing.removeItem(k);
+      },
+      setItem(k, v) {
+        if (k === `${SAVE_STORAGE_KEY}:tab:tab-76`) {
+          throw new Error('QuotaExceededError');
+        }
+        backing.setItem(k, v);
+      },
+    };
+
+    const sim76 = new PastelSim({
+      storage: quotaStorageFor76,
+      locks: lockQueue,
+      writerId: 'tab-76',
+      now: fixedNow,
+      seed: 76,
+    });
+    sim76.start('daily');
+    sim76.smartExpressAction(); // enters locked reconcile under quota pressure
+
+    // 3. Concurrently, popup-51 advances to a higher score (e.g. ~480+), synchronously writes its slot, and closes BEFORE its lock settles!
+    for (let i = 0; i < 120 && sim51.state.score <= first51Score; i++) {
+      sim51.step(0.05);
+      if (i % 4 === 0) sim51.smartExpressAction();
+    }
+    const higher51Score = sim51.state.score;
+    expect(higher51Score).toBeGreaterThan(first51Score);
+    sim51.dispose(); // popup closes immediately before its queued lock reconcile runs
+
+    await sim76.whenPersistSettled();
+    expect(removedKeys).toBe(0);
+    expect(sim76.hasPendingPersist()).toBe(true);
+
+    // 4. Reload reads joined storage and preserves popup-51's higher overall AND daily score!
+    const reloaded = createPastelSaveStore(backing).load();
+    expect(reloaded.bestScore).toBe(higher51Score);
+    expect(reloaded.dailyDate).toBe('2026-12-31');
+    expect(reloaded.dailyBest).toBe(higher51Score);
+
+    sim76.dispose();
+  });
 });
